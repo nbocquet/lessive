@@ -13,7 +13,7 @@
  * Formes générées pour « Jean-Pierre Lambert » :
  *  - nom : « Lambert », « Jean-Pierre Lambert », « Lambert Jean-Pierre » ;
  *  - prénom : « Jean-Pierre » (le prénom composé en entier, jamais « Jean » seul) ;
- *  - identifiants : jplambert, lambertjp, jp.lambert, jean-pierre.lambert, jean-pierre_lambert,
+ *  - identifiants : jplambert, lambertjp, lambert.jp, jeanpierrel (prénom + initiale du nom), jp.lambert, jean-pierre.lambert, jean-pierre_lambert,
  *    jean-pierre-lambert, jean-pierrelambert, jeanpierre.lambert, jeanpierrelambert, lambert.jean-pierre…
  * Particules : pour « de La Tour », « de La Tour » et « La Tour ».
  *

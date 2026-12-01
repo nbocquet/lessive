@@ -147,7 +147,7 @@ Fichier dans `src/core/transform/operators/` (un `Operator` : `id` et `apply`), 
 
 ## Adaptateur CLI Node
 
-`src/cli/main.ts` exécute `run.ts` : arguments validés, packs distribués chargés une fois, NER local facultatif, puis lignes UTF-8 strictes (`lines.ts`) analysées séquentiellement par le moteur existant. La transformation utilise `masking` et `categorize`, sans session. Aucun contrat public du moteur ne change.
+`src/cli/main.ts` exécute `run.ts` : arguments validés, packs distribués chargés une fois, NER local facultatif, puis lignes UTF-8 strictes (`lines.ts`) analysées séquentiellement par le moteur existant. Sans sous-commande, la transformation utilise `masking` et `categorize`, sans session. `profiles.ts` décrit `wash`, `tidy` et `clean` : `tidy` retire les détections IP et date avant `transform`, `clean` passe en `pseudonymization` avec une session propre au CLI (`session.ts`, valeurs sans stockage des formes, IPv6 canonisées, secrets masqués). Aucun contrat public du moteur ne change.
 
 `output.ts` attend chaque écriture. Pour un fichier, il crée un temporaire privé dans le dossier de destination, le ferme puis publie par lien physique sans remplacement ; une collision fait échouer la publication. `ner.ts` confine les fichiers du modèle à leur dossier réel, désactive réseau et caches persistants, et mémorise les échecs de reconnaissance pour empêcher le mode dégradé silencieux de l'analyseur.
 

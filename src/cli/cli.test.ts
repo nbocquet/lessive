@@ -53,6 +53,48 @@ describe("binaire CLI compilé", () => {
       expect(result.stderr).toBe("Échec du traitement (ARGUMENTS).\n");
     },
   );
+  it("wash masque tout, dates et IP comprises", async () => {
+    const input = "2026-11-19 192.0.2.1 test@example.org\n";
+    expect(await execute(["wash"], input)).toMatchObject({
+      code: 0,
+      stdout: "[DATE] [IP] [EMAIL]\n",
+    });
+  });
+  it("tidy conserve IP et dates, masque le reste", async () => {
+    const input = "2026-11-19 192.0.2.1 test@example.org\n";
+    expect(await execute(["tidy"], input)).toMatchObject({
+      code: 0,
+      stdout: "2026-11-19 192.0.2.1 [EMAIL]\n",
+    });
+  });
+  it("clean donne un repère stable par valeur, y compris pour deux écritures d'une IPv6", async () => {
+    const input =
+      "192.0.2.1 a@example.org\n192.0.2.2 a@example.org\n192.0.2.1 B@example.org\n" +
+      "2001:db8::1 2001:0db8:0:0:0:0:0:1 2026-11-19 2026-11-19\n";
+    const result = await execute(["clean"], input);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe(
+      "IP_001 EMAIL_001\nIP_002 EMAIL_001\nIP_001 EMAIL_002\nIP_003 IP_003 DATE_001 DATE_001\n",
+    );
+  });
+  it("clean masque toujours les secrets", async () => {
+    const result = await execute(["clean"], "password=Tr0ub4dor&3xyz token=abc\n");
+    expect(result.stdout).toContain("[SECRET]");
+    expect(result.stdout).not.toMatch(/SECRET_\d/);
+  });
+  it("traite les logins : masqués par wash et tidy, repères stables par clean", async () => {
+    const input =
+      "192.0.2.1 - jdupont [10/Oct/2026:13:55:36 +0000] x\nsshd: Failed password for invalid user JDUPONT from 192.0.2.2\nuser=ldurand\n";
+    expect((await execute(["tidy"], input)).stdout).toBe(
+      "192.0.2.1 - [LOGIN] [10/Oct/2026:13:55:36 +0000] x\nsshd: Failed password for invalid user [LOGIN] from 192.0.2.2\nuser=[LOGIN]\n",
+    );
+    expect((await execute(["clean"], input)).stdout).toBe(
+      "IP_001 - LOGIN_001 [DATE_001] x\nsshd: Failed password for invalid user LOGIN_002 from IP_002\nuser=LOGIN_003\n",
+    );
+  });
+  it("refuse --mask-dates avec une sous-commande", async () => {
+    expect(await execute(["tidy", "--mask-dates"])).toMatchObject({ code: 2, stdout: "" });
+  });
   it("les dates sont optionnelles", async () => {
     expect((await execute([], "2026-11-19")).stdout).toBe("2026-11-19");
     expect((await execute(["--mask-dates"], "2026-11-19")).stdout).toBe("[DATE]");

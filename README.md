@@ -55,7 +55,11 @@ lessive --help
 lessive app.log -o app.masque.log
 cat app.log | lessive --mask-dates > app.masque.log
 lessive app.log --ner ./models/Xenova/camembert-ner
+lessive tidy app.log -o app.tidy.log
+lessive clean app.log -o app.clean.log
 ```
+
+Trois sous-commandes préparent des logs : `wash` masque toutes les données détectées, dates comprises ; `tidy` conserve les IP et les dates et masque le reste ; `clean` remplace chaque valeur par un repère stable dans le fichier (`IP_001`, `EMAIL_001`, `DATE_001`…) pour garder les corrélations, sauf les secrets, toujours masqués. Les repères ne sont pas exportés et changent d’une exécution à l’autre : `clean` n’est pas réversible. Avec une sous-commande, `--mask-dates` est refusé. Un fichier nommé `wash`, `tidy` ou `clean` s’écrit `./wash`. Les logins sont reconnus par leur contexte (`user=`, `login:`, journaux SSH et d’accès) : `[LOGIN]` ou `LOGIN_001`. Un login dérivé d’un nom complet présent dans la même ligne (`cmartin`, `claire.martin`, `martin.c`…) est rattaché à la personne.
 
 Le CLI remplace les données détectées par leurs catégories (`[PERSONNE]`, `[EMAIL]`, `[IP]`…), sans correspondances ni réidentification. Il lit un seul fichier UTF-8 ou stdin, ligne par ligne ; les dates restent intactes sauf avec `--mask-dates`. `--language fr|en|all` filtre les règles, avec `all` par défaut. Sans `--ner`, seules les règles sont utilisées et des noms peuvent rester en clair. Le modèle facultatif est lu exclusivement sur le disque, sur CPU avec des poids q8 ; si les fichiers ou le runtime CPU manquent, le CLI échoue sans téléchargement ni installation automatique. Aucune publication npm n'est prévue.
 

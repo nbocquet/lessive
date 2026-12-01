@@ -63,6 +63,7 @@ describe("categorize", () => {
       IBAN: "[IBAN]",
       CREDIT_CARD: "[CARTE]",
       SECRET: "[SECRET]",
+      USERNAME: "[LOGIN]",
       DATE: "[DATE]",
       CH_AVS: "[AVS]",
       CH_UID: "[IDE]",

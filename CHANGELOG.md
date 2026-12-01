@@ -4,6 +4,13 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ## [Non publié]
 
+### Ajouté
+
+- CLI : sous-commandes `wash` (masque tout, dates comprises), `tidy` (conserve IP et dates, masque le reste) et `clean` (repères stables par fichier : `IP_001`, `EMAIL_001`, `DATE_001`…). Les secrets restent masqués (`[SECRET]`) dans `clean`, deux écritures d’une même IPv6 partagent un repère, et les repères ne sont ni exportés ni réutilisés d’une exécution à l’autre. Sans sous-commande, le comportement précédent est inchangé. Les logins sont traités (voir ci-dessous).
+
+- Nouveau type d’entité `USERNAME` (libellé `[LOGIN]`, repère `LOGIN_001`, rangé avec « Identité » dans les catégories de l’interface). Il est reconnu par le contexte : `user=`, `login:`, `uid=`, `utilisateur :`, lignes d’authentification SSH (`Accepted … for X from`, `Invalid user X from`, `session opened for user X`) et utilisateur authentifié des journaux d’accès nginx/Apache. Un mot isolé n’est jamais pris pour un compte ; les valeurs numériques (`uid=0`) et les courriels sont exclus. Navigateur et CLI.
+- Les logins dérivés d’un nom complet détecté dans le texte couvrent désormais `prenomn` (prénom + initiale du nom : `clairem`) et `nom.p` (`martin.c`), en plus de `prenom.nom`, `nom.prenom`, `pnom`, `nomp`, `prenomnom` et `p.nom`. Ils sont rattachés à la personne, à vérifier.
+
 ### Corrigé
 
 - Un échec d’enregistrement des catégories efface l’ancien choix pour éviter qu’une catégorie réactivée redevienne décochée au rechargement. Si l’effacement est aussi refusé, un message prévient que l’ancien choix peut revenir.

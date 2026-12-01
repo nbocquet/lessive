@@ -29,6 +29,13 @@ Seuil par défaut du moteur : 0,5. Un validateur réussi porte le score à 1,0 ;
 | `jwt` | SECRET | 0,9 | — | — | Trois segments base64url ; en-tête et charge commencent par `eyJ`. |
 | `pem-private-key` | SECRET | 0,98 | — | — | Bloc `-----BEGIN … PRIVATE KEY-----` jusqu'à `-----END … PRIVATE KEY-----`. Sans drapeau `s` (le corps utilise `\s`). |
 | `password-assignment` | SECRET | 0,4 (0,75 avec contexte) | — | **obligatoire** : password, passwd, pwd, mot de passe, mdp | Ne retient que la valeur, pas le mot-clé (lookbehind). 6 à 64 caractères dont un chiffre ou un symbole. |
+| `username-assignment` | USERNAME | 0,8 | — | — | Valeur après `user`, `username`, `user_id`, `login`, `uid`, `account`, `utilisateur` ou `identifiant`, suivi de `=` ou `:`. Jamais un mot isolé ; valeurs purement numériques (`uid=0`) et courriels exclus. |
+| `username-ssh-auth` | USERNAME | 0,8 | — | — | Compte de `Accepted\|Failed <méthode> for [invalid user ]X from`. |
+| `username-invalid-user` | USERNAME | 0,8 | — | — | Compte de `Invalid user X from` et `Illegal user X from`. |
+| `username-for-user` | USERNAME | 0,8 | — | — | Compte après `for user` (`session opened for user X`). |
+| `username-access-log` | USERNAME | 0,8 | — | — | Troisième champ d'un journal d'accès nginx/Apache avant la date entre crochets ; `-` signifie aucun utilisateur. |
+
+Les logins construits sur un nom complet détecté dans le texte (`claire.martin`, `cmartin`, `martinc`, `clairem`, `martin.c`…) sont rattachés à la personne par la propagation de noms du moteur, pas par ces règles.
 
 ## Interactions avec les autres types
 

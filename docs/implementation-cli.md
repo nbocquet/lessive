@@ -1,10 +1,10 @@
 # Implémentation du CLI Lessive
 
-**Statut :** implémentation V1 et recette locale terminées sur la branche `feat/cli` ; revue en PR à faire.
+**Statut :** implémentation V1 fusionnée dans `main` (#25), recette locale terminée.
 
-Ce document décrit le comportement de la première version du CLI. Le code est dans `src/cli` ; les commandes sont disponibles après `npm run build:cli` et installation locale. La revue en PR reste à faire.
+Ce document décrit le comportement de la première version du CLI. Le code est dans `src/cli` ; les commandes sont disponibles après `npm run build:cli` et installation locale. 
 
-Les futures sous-commandes `wash`, `tidy` et `clean` sont décrites séparément dans [evolution-cli.md](evolution-cli.md). Elles ne sont pas implémentées et ne changent pas le périmètre V1 ci-dessous.
+Les sous-commandes `wash`, `tidy` et `clean` sont décrites dans [evolution-cli.md](evolution-cli.md) ; ce document décrit le comportement sans sous-commande.
 
 ## 1. Objectif et décisions retenues
 
@@ -188,4 +188,4 @@ Implémentation et documentation V1 présentes. Recette relancée le 20 novembre
 
 La revue locale a corrigé l'ouverture bloquante des tubes nommés : un chemin d'entrée ou de modèle désignant un tube sans producteur est maintenant refusé sans attendre. L'ouverture non bloquante précède la vérification du descripteur comme fichier ordinaire ; les erreurs de vérification ferment ce descripteur. Deux tests de régression en sous-processus couvrent ces cas sur les systèmes disposant de tubes nommés (sautés sous Windows). Pour l'entrée, le test vérifie aussi l'absence de destination finale et le nettoyage du temporaire.
 
-La mesure sur logs synthétiques de 10 et 100 Mo est consignée dans [performances-cli.md](performances-cli.md). La mesure avec NER CPU q8 est également consignée : initialisation seule, 1 et 10 Mo (10 Mo en 693,19 s, pic RSS 1 179 376 Kio). Le passage de 100 Mo avec NER n’a pas été exécuté. L’essai WebGPU réalisé le 20 novembre réussit avec le modèle local q8, mais les trois séries courtes donnent une médiane de 145,97 ms/ligne contre 56,85 sur CPU ; le CLI reste sur CPU. Voir les conditions et limites dans le rapport de performances. La revue en PR reste à faire avant toute fusion ou publication.
+La mesure sur logs synthétiques de 10 et 100 Mo est consignée dans [performances-cli.md](performances-cli.md). La mesure avec NER CPU q8 est également consignée : initialisation seule, 1 et 10 Mo (10 Mo en 693,19 s, pic RSS 1 179 376 Kio). Le passage de 100 Mo avec NER n’a pas été exécuté. L’essai WebGPU réalisé le 20 novembre réussit avec le modèle local q8, mais les trois séries courtes donnent une médiane de 145,97 ms/ligne contre 56,85 sur CPU ; le CLI reste sur CPU. Voir les conditions et limites dans le rapport de performances.

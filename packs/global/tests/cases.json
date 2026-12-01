@@ -1166,6 +1166,84 @@
           "value": "Tr0ub4dor&3"
         }
       ]
+    },
+    {
+      "id": "login-user-egal",
+      "language": "en",
+      "text": "2026-11-19 login ok user=jdoe action=read",
+      "expect": [{ "type": "USERNAME", "value": "jdoe" }]
+    },
+    {
+      "id": "login-deux-points-fr",
+      "language": "fr",
+      "text": "Connexion refusée pour utilisateur : m.durand (3 essais)",
+      "expect": [{ "type": "USERNAME", "value": "m.durand" }]
+    },
+    {
+      "id": "login-entre-guillemets",
+      "language": "en",
+      "text": "auth uid=\"svc-backup01\" status=ok",
+      "expect": [{ "type": "USERNAME", "value": "svc-backup01" }]
+    },
+    {
+      "id": "login-ssh-accepte",
+      "language": "en",
+      "text": "sshd[812]: Accepted publickey for deploy from 192.0.2.7 port 52114 ssh2",
+      "expect": [
+        { "type": "USERNAME", "value": "deploy" },
+        { "type": "IP_ADDRESS", "value": "192.0.2.7" }
+      ]
+    },
+    {
+      "id": "login-ssh-echec-invalide",
+      "language": "en",
+      "text": "sshd[812]: Failed password for invalid user admin2 from 192.0.2.7 port 40022 ssh2",
+      "expect": [
+        { "type": "USERNAME", "value": "admin2" },
+        { "type": "IP_ADDRESS", "value": "192.0.2.7" }
+      ]
+    },
+    {
+      "id": "login-invalid-user",
+      "language": "en",
+      "text": "sshd[9]: Invalid user test.user from 192.0.2.8",
+      "expect": [
+        { "type": "USERNAME", "value": "test.user" },
+        { "type": "IP_ADDRESS", "value": "192.0.2.8" }
+      ]
+    },
+    {
+      "id": "login-session",
+      "language": "en",
+      "text": "pam_unix(sshd:session): session opened for user backup by (uid=0)",
+      "expect": [{ "type": "USERNAME", "value": "backup" }]
+    },
+    {
+      "id": "login-journal-acces",
+      "language": "en",
+      "text": "192.0.2.9 - jdupont [10/Oct/2026:13:55:36 +0000] \"GET / HTTP/1.1\" 200 12",
+      "expect": [
+        { "type": "USERNAME", "value": "jdupont" },
+        { "type": "IP_ADDRESS", "value": "192.0.2.9" }
+      ]
+    },
+    {
+      "id": "login-negatif-journal-sans-utilisateur",
+      "language": "en",
+      "text": "192.0.2.9 - - [10/Oct/2026:13:55:36 +0000] \"GET / HTTP/1.1\" 200 12",
+      "expect": [{ "type": "IP_ADDRESS", "value": "192.0.2.9" }]
+    },
+    {
+      "id": "login-negatif-mot-isole",
+      "language": "en",
+      "text": "Le user guide explique le login et le compte.",
+      "expect": []
+    },
+    {
+      "id": "login-negatif-courriel",
+      "language": "en",
+      "text": "user=jdoe@example.org",
+      "expect": [{ "type": "EMAIL", "value": "jdoe@example.org" }]
     }
   ]
 }

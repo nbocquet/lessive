@@ -18,6 +18,7 @@ const EXTRA_WORDS: Readonly<Record<EntityType, readonly string[]>> = {
   IBAN: [],
   CREDIT_CARD: ["CARD"],
   SECRET: [],
+  USERNAME: ["USERNAME"],
   DATE: [],
   CH_AVS: ["AHV", "OASI"],
   CH_UID: ["UID"],

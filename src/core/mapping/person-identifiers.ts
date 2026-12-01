@@ -61,12 +61,14 @@ export function derivedPersonIdentifiers(
   for (const f of familyCompact) {
     forms.add(`${initials}${f}`);
     forms.add(`${f}${initials}`);
+    forms.add(`${f}.${initials}`);
     forms.add(`${initials}.${f}`);
     for (const g of givenVariants) {
       forms.add(`${g}.${f}`);
       forms.add(`${g}_${f}`);
       forms.add(`${g}-${f}`);
       forms.add(`${g}${f}`);
+      forms.add(`${g}${f[0] ?? ""}`);
       forms.add(`${f}.${g}`);
     }
   }

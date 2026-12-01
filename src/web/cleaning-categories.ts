@@ -47,6 +47,7 @@ const CATEGORY_BY_TYPE: Readonly<Record<EntityType, CleaningCategory>> = {
   FR_SIREN: "administrative",
   FR_SIRET: "administrative",
   SECRET: "secrets",
+  USERNAME: "identity",
 };
 
 function isPostalAddress(d: Detection): boolean {
