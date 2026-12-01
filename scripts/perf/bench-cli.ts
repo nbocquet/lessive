@@ -16,11 +16,21 @@
  */
 import { spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
-import { access, constants, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  access,
+  constants,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { once } from "node:events";
 import { cpus, platform, release, tmpdir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import {
   ENGINE_VERSION,
   PackRegistry,
@@ -42,7 +52,7 @@ const USAGE = `Usage : node scripts/perf/bench-cli.ts [options]
   --scenarios a,b         threads, logs, extras, ou un nom parmi : memory, rules, latency,
                           coldstart, longlines, language, io, leak, consistency
                           (défaut : threads,logs,extras)
-  --dir <dossier>         données générées (défaut : <tmp>/lessive-bench ; un .gitignore « * » y est écrit)
+  --dir <dossier>         données générées (défaut : dossier privé créé dans <tmp> et supprimé en fin de run ; un .gitignore « * » y est écrit)
   --keep                  conserve les fichiers générés : logs, fils, échantillon (supprimés sinon)
   --json <fichier>        écrit aussi le rapport en JSON
   --seed <n>              graine (défaut : 20261201)
@@ -61,6 +71,8 @@ interface Options {
   sizes: number[];
   scenarios: Set<string>;
   dir: string;
+  /** Vrai si `--dir` est fourni ; sinon un dossier privé unique est créé par `mkdtemp`. */
+  dirGiven: boolean;
   keep: boolean;
   json?: string;
   seed: number;
@@ -148,7 +160,8 @@ function parseOptions(argv: string[]): Options {
     quick,
     sizes,
     scenarios,
-    dir: resolve(values.get("--dir") ?? join(tmpdir(), "lessive-bench")),
+    dir: values.has("--dir") ? resolve(values.get("--dir")!) : "",
+    dirGiven: values.has("--dir"),
     keep: values.has("--keep"),
     ...(values.has("--json") ? { json: resolve(values.get("--json")!) } : {}),
     seed: num("--seed", 20261201, 0, 2 ** 31),
@@ -224,8 +237,14 @@ interface CliRun {
   outBytes: number;
 }
 
-const rssHook = join(opt.dir, "rss-hook.mjs");
 const MARK = "LESSIVE_BENCH_RSS_KIB=";
+// Module de mesure passé en ligne (URL data:) : aucun fichier exécutable n'est écrit sur disque,
+// donc rien ne peut être substitué dans un dossier partagé entre l'écriture et le lancement.
+const rssHookUrl =
+  "data:text/javascript," +
+  encodeURIComponent(
+    `process.on("exit", () => process.stderr.write("${MARK}" + process.resourceUsage().maxRSS + "\\n"));`,
+  );
 
 /**
  * Lance le CLI dans un nouveau processus. Pic RSS : un module chargé par `--import` lit
@@ -241,13 +260,7 @@ async function runCli(
   const start = performance.now();
   const child = spawn(
     process.execPath,
-    [
-      "--import",
-      pathToFileURL(rssHook).href,
-      binary,
-      ...cliArgs,
-      ...(io.output ? ["-o", io.output] : []),
-    ],
+    ["--import", rssHookUrl, binary, ...cliArgs, ...(io.output ? ["-o", io.output] : [])],
     { stdio: [io.stdinFile ? "pipe" : "ignore", "ignore", "pipe"] },
   );
   let diagnostics = "";
@@ -809,12 +822,23 @@ const pseudoPlan: TransformPlan = { mode: "pseudonymization", defaultOperator: "
 
 // ---------- scénarios ----------
 
-await mkdir(opt.dir, { recursive: true });
+if (opt.dirGiven) {
+  await mkdir(opt.dir, { recursive: true });
+  // Un dossier partagé ou appartenant à un autre compte pourrait être manipulé pendant la mesure.
+  const info = await lstat(opt.dir);
+  const uid = process.getuid?.();
+  if (
+    !info.isDirectory() ||
+    (uid !== undefined && info.uid !== uid) ||
+    (platform() !== "win32" && (info.mode & 0o022) !== 0)
+  ) {
+    fail("--dir doit être un vrai dossier, à vous, non modifiable par le groupe ni les autres.");
+  }
+} else {
+  // Dossier privé (0700) et imprévisible, jamais un chemin fixe de /tmp.
+  opt.dir = await mkdtemp(join(tmpdir(), "lessive-bench-"));
+}
 await writeFile(join(opt.dir, ".gitignore"), "*\n");
-await writeFile(
-  rssHook,
-  `process.on("exit", () => process.stderr.write("${MARK}" + process.resourceUsage().maxRSS + "\\n"));\n`,
-);
 await checkNer();
 process.stdout.write(
   `# Banc du CLI Lessive\n\nMoteur ${ENGINE_VERSION}, Node ${process.version}, ${platform()} ${release()}, ` +
@@ -1482,8 +1506,8 @@ if (opt.scenarios.has("consistency")) {
 // ---------- nettoyage et JSON ----------
 
 for (const path of created) if (!keepers.has(path) && !opt.keep) await rm(path, { force: true });
+if (!opt.dirGiven && !opt.keep) await rm(opt.dir, { recursive: true, force: true });
 if (!opt.keep) await rm(join(opt.dir, "threads"), { recursive: true, force: true });
-await rm(rssHook, { force: true });
 
 if (opt.json) {
   await writeFile(
