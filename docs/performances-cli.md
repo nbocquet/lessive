@@ -117,3 +117,38 @@ Chaque processus charge une seule fois le modèle, effectue une inférence sur l
 Le chemin WebGPU charge le modèle q8 et exécute les inférences, mais sa médiane est environ **2,57 fois plus lente** que celle du CPU dans cet essai. Les deux essais comparés ont été exécutés hors du bac à sable avec les mêmes permissions. Le premier essai WebGPU dans le bac à sable échouait à obtenir un adaptateur (`No supported adapters`) ; la relance avec accès au GPU fonctionne.
 
 Il ne s'agit ni d'un benchmark GPU sur 10 Mo, ni d'une preuve que tous les opérateurs ont été placés sur le GPU : le placement et les éventuels replis sur CPU n'ont pas été profilés. Le coût des transferts, l'effet des petites inférences séquentielles et la compatibilité des opérateurs q8 restent à analyser avant de conclure sur la cause du ralentissement. Les résultats ne prédisent pas les performances avec un autre modèle, une autre précision, un traitement par lots ou des logs plus représentatifs. Aucun gain GPU ni réduction de mémoire n'est démontré ici. Le CLI reste configuré sur CPU.
+
+## Banc reproductible : `scripts/perf/bench-cli.ts`
+
+Script sans dépendance, sans réseau, sur données synthétiques fabriquées à l'exécution (graine fixe, noms inventés, `example.org`, plages IP de documentation ou de test, IBAN à clés calculées). Il complète `measure-cli.ts` : fils de 10 courriels, logs réalistes (nginx/Apache, sshd, application), et mesures annexes. Les diagnostics et le rapport ne contiennent que des durées, tailles et compteurs, jamais une valeur générée.
+
+```bash
+npm run build:cli
+node scripts/perf/bench-cli.ts --quick                  # validation, logs de 1 Mo
+node scripts/perf/bench-cli.ts --sizes 10 --json bench.json
+node scripts/perf/bench-cli.ts --full                   # logs de 10, 100 et 300 Mo (long)
+node scripts/perf/bench-cli.ts --scenarios logs,memory --ratio 0.2 --distinct 100000
+node scripts/perf/bench-cli.ts --ner models/Xenova/camembert-ner --ner-max-mb 1
+```
+
+`--help` liste les options. Par défaut : scénarios `threads`, `logs` (10 Mo) et `extras`. Les 100 et 300 Mo ne sont lancés que par `--full` ou `--sizes`. Les données vont dans `--dir` (défaut : `<tmp>/lessive-bench`), où un `.gitignore` contenant `*` est écrit pour qu'elles ne soient jamais versionnées ; les fichiers générés sont supprimés en fin d'exécution sauf avec `--keep`. Les logs sont générés en flux. Sortie : tableaux Markdown sur stdout, JSON optionnel (`--json`) avec version du moteur, Node, OS, CPU, date, graine et paramètres.
+
+Mesure du pic RSS : un module chargé par `node --import` relève `process.resourceUsage().maxRSS` à la sortie du CLI enfant (Kio, identique sur macOS et Linux), plutôt que `/usr/bin/time` dont l'option (`-l` ou `-v`) et le format diffèrent. Les durées sont celles du parent, démarrage du processus inclus.
+
+Scénarios : `threads` (fils de 10 courriels fr/en avec citations imbriquées, signatures, IBAN, téléphones, logins ; CLI en un fichier par fil, moteur en processus analyse + pseudonymisation + réidentification, fuite de wash) ; `logs` (wash, tidy, clean) ; annexes `memory` (RSS de clean selon les valeurs distinctes), `rules` (coût par pack, détections par type), `latency` (p50/p95/p99 par ligne), `coldstart`, `longlines` (≈ 200 000 unités UTF-16), `language`, `io` (fichier ou stdin), `leak` (valeurs fabriquées restant dans wash), `consistency` (une valeur, un repère pour clean). Le NER n'est mesuré que si `--ner` désigne un dossier lisible (sinon un message l'indique) et, pour les logs, jusqu'à `--ner-max-mb`.
+
+### Relevés du 1er décembre 2026
+
+Apple M4, macOS/Darwin 27.2.0, Node v26.13.1, sans NER (aucun modèle présent), un passage, caches et charge non contrôlés. Données par défaut : graine 20261201, 50 % de lignes avec données.
+
+| Logs | Commande | Durée | Mo/s | Lignes/s | Pic RSS (Kio) |
+|---|---|---:|---:|---:|---:|
+| 10 Mo (103 040 lignes, 19 992 indices distincts) | wash | 13,34 s | 0,75 | 7 726 | 116 112 |
+| idem | tidy | 15,15 s | 0,66 | 6 799 | 140 032 |
+| idem | clean | 14,36 s | 0,70 | 7 174 | 175 808 |
+
+Croissance de clean (`--scenarios memory`, 200 000 lignes de 23,4 Mo, toutes avec données) : pic RSS de wash de 114 528 à 118 064 Kio quelle que soit la diversité ; pic RSS de clean de 191 616 Kio (100 valeurs distinctes) à 267 216 Kio (99 724 indices distincts). Le pic RSS n'est pas la taille exacte de la table.
+
+Fils de 10 courriels (6 fils d'environ 17,8 Ko et 540 lignes), moteur en processus, règles seules : analyse p50 8 ms, parcours complet (analyse, pseudonymisation, réidentification) p50 9,5 ms ; CLI, un processus par fil : p50 environ 285 ms, dominé par le démarrage (voir `--scenarios coldstart`).
+
+Les passages de 100 et 300 Mo, ainsi que toutes les mesures NER, n'ont pas été exécutés avec ce script. Le mode `--quick` ne sert qu'à valider le script : ses chiffres sont trop petits pour être interprétés, notamment pour la mémoire.
