@@ -152,6 +152,9 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
       };
       const warnings: string[] = [];
       const raw: Detection[] = [];
+      // Chaque cache appartient à une seule vue de cette analyse (aucun texte retenu).
+      const prefilters = new Map<string, boolean>();
+      const emailPrefilters = view ? new Map<string, boolean>() : prefilters;
 
       for (const r of recognizers) {
         if (signal?.aborted) throw new AbortError();
@@ -159,7 +162,11 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
         // Un + de query sépare les mots et groupes téléphoniques, mais reste légal dans la
         // partie locale d'un courriel. La variante EMAIL garde exactement les mêmes positions.
         const input = view && r.supportedEntities.includes("EMAIL") ? view.emailText : text;
-        raw.push(...(await r.analyze(input, ctx)));
+        raw.push(
+          ...(await (r instanceof PatternRecognizer
+            ? r.analyze(input, ctx, input === text ? prefilters : emailPrefilters)
+            : r.analyze(input, ctx))),
+        );
       }
 
       if (ner) {
