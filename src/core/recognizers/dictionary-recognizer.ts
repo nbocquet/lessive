@@ -7,6 +7,11 @@ import type {
   Recognizer,
 } from "../types/index.ts";
 import { ABORT_CHECK_INTERVAL, assertInputLength, formatScore, throwIfAborted } from "./errors.ts";
+import {
+  DICTIONARY_INPUTS,
+  DictionaryInput,
+  type DictionaryAnalysisContext,
+} from "./dictionary-input.ts";
 import { foldText, tokenizeWords } from "./normalize.ts";
 
 /** Séparateurs « équivalents » entre deux mots : espaces, tirets, apostrophes. */
@@ -78,8 +83,9 @@ export class DictionaryRecognizer implements Recognizer {
   async analyze(text: string, ctx: AnalysisContext): Promise<Detection[]> {
     assertInputLength(text);
     throwIfAborted(ctx.signal);
-    const folded = foldText(text, { lowerCase: this.lowerCase });
-    const tokens = tokenizeWords(folded.text);
+    const inputs = (ctx as DictionaryAnalysisContext)[DICTIONARY_INPUTS];
+    const prepared = inputs?.forText(text) ?? new DictionaryInput(text);
+    const { folded, tokens } = prepared.forCase(this.lowerCase);
     const detections: Detection[] = [];
     let i = 0;
     while (i < tokens.length) {
