@@ -7,6 +7,7 @@ import type {
   Recognizer,
   Validator,
 } from "../types/index.ts";
+import { patternPrefilter } from "./pattern-prefilter.ts";
 import { ABORT_CHECK_INTERVAL, assertInputLength, formatScore, throwIfAborted } from "./errors.ts";
 
 const ALLOWED_FLAGS = new Set(["i", "m", "s", "u"]);
@@ -43,6 +44,8 @@ export class PatternRecognizer implements Recognizer {
   private readonly flags: string;
   private readonly rule: PatternRule;
   private readonly validator: Validator | undefined;
+  private readonly prefilter: RegExp | undefined;
+  private readonly prefilterKey: string | undefined;
 
   /**
    * @param validator fonction fournie par le registre ; obligatoire si la règle déclare un validateur.
@@ -68,11 +71,26 @@ export class PatternRecognizer implements Recognizer {
     } catch {
       throw new Error(`Règle « ${rule.id} » : expression régulière invalide.`);
     }
+    this.prefilter = patternPrefilter(this.source, this.flags);
+    this.prefilterKey = this.prefilter?.toString();
   }
 
-  async analyze(text: string, ctx: AnalysisContext): Promise<Detection[]> {
+  async analyze(
+    text: string,
+    ctx: AnalysisContext,
+    prefilterResults?: Map<string, boolean>,
+  ): Promise<Detection[]> {
     assertInputLength(text);
     throwIfAborted(ctx.signal);
+    if (this.prefilter) {
+      const key = this.prefilterKey!;
+      let possible = prefilterResults?.get(key);
+      if (possible === undefined) {
+        possible = this.prefilter.test(text);
+        prefilterResults?.set(key, possible);
+      }
+      if (!possible) return [];
+    }
     const { rule } = this;
     // Une instance par appel : lastIndex n'est jamais partagé entre analyses concurrentes.
     const re = new RegExp(this.source, this.flags);
