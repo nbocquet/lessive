@@ -1,6 +1,8 @@
 # Pistes d'amélioration des performances
 
-**Statut :** plan de travail du 1er décembre 2026. Rien ci-dessous n'est implémenté sauf mention contraire. Les chiffres cités sont ceux de [performances-cli.md](performances-cli.md) ou mesurés pour ce document ; tout le reste est une **hypothèse à vérifier** par mesure avant de modifier le code. Le script de benchmark `scripts/perf/bench-cli.ts` (en préparation) doit servir de référence unique.
+**Statut :** plan de travail du 1er décembre 2026. Rien ci-dessous n'est implémenté sauf mention contraire. Les chiffres cités sont ceux de [performances-cli.md](performances-cli.md) ou mesurés pour ce document ; tout le reste est une **hypothèse à vérifier** par mesure avant de modifier le code. Le script de benchmark `scripts/perf/bench-cli.ts` doit servir de référence unique.
+
+Le [plan pour la mission de nuit](plan-performances-nuit.md) précise l’ordre de réalisation après analyse du benchmark complet : cardinalités, session de `clean`, moteur TypeScript, puis prototype Rust. Le [prompt des agents](prompt-agents-performances.md) permet de lancer cette mission dans une nouvelle session.
 
 ## 1. Où part le temps
 
