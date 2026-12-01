@@ -13,6 +13,9 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ### Corrigé
 
+- Les logins contextualisés couvrent entièrement les comptes `DOMAINE\compte` et les valeurs longues, sans laisser de suffixe lisible. Les logins dérivés d’un nom complet détecté retrouvent le repère de la personne, y compris après `user=` ou `for user`.
+- Le benchmark CLI crée un sous-dossier privé à chaque exécution : `--dir` désigne son parent, dont les fichiers préexistants sont préservés pendant la génération et le nettoyage.
+
 - Un échec d’enregistrement des catégories efface l’ancien choix pour éviter qu’une catégorie réactivée redevienne décochée au rechargement. Si l’effacement est aussi refusé, un message prévient que l’ancien choix peut revenir.
 
 - Les adresses suisses incluent le numéro d’office postal final (`Case postale 312, 1211 Genève 3`), sans absorber une quantité suivie de texte (#33).

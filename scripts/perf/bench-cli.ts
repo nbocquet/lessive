@@ -52,7 +52,7 @@ const USAGE = `Usage : node scripts/perf/bench-cli.ts [options]
   --scenarios a,b         threads, logs, extras, ou un nom parmi : memory, rules, latency,
                           coldstart, longlines, language, io, leak, consistency
                           (défaut : threads,logs,extras)
-  --dir <dossier>         données générées (défaut : dossier privé créé dans <tmp> et supprimé en fin de run ; un .gitignore « * » y est écrit)
+  --dir <dossier>         parent du dossier privé de cette exécution (défaut : <tmp>)
   --keep                  conserve les fichiers générés : logs, fils, échantillon (supprimés sinon)
   --json <fichier>        écrit aussi le rapport en JSON
   --seed <n>              graine (défaut : 20261201)
@@ -834,10 +834,11 @@ if (opt.dirGiven) {
   ) {
     fail("--dir doit être un vrai dossier, à vous, non modifiable par le groupe ni les autres.");
   }
-} else {
-  // Dossier privé (0700) et imprévisible, jamais un chemin fixe de /tmp.
-  opt.dir = await mkdtemp(join(tmpdir(), "lessive-bench-"));
 }
+// Même avec --dir, tous les fichiers appartiennent à un sous-dossier privé de cette exécution.
+// Le nettoyage ne doit jamais atteindre les fichiers préexistants du dossier parent.
+opt.dir = await mkdtemp(join(opt.dirGiven ? opt.dir : tmpdir(), "lessive-bench-"));
+if (opt.keep) log(`Fichiers conservés dans ${opt.dir}.`);
 await writeFile(join(opt.dir, ".gitignore"), "*\n");
 await checkNer();
 process.stdout.write(
@@ -1506,8 +1507,7 @@ if (opt.scenarios.has("consistency")) {
 // ---------- nettoyage et JSON ----------
 
 for (const path of created) if (!keepers.has(path) && !opt.keep) await rm(path, { force: true });
-if (!opt.dirGiven && !opt.keep) await rm(opt.dir, { recursive: true, force: true });
-if (!opt.keep) await rm(join(opt.dir, "threads"), { recursive: true, force: true });
+if (!opt.keep) await rm(opt.dir, { recursive: true, force: true });
 
 if (opt.json) {
   await writeFile(

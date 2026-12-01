@@ -1,7 +1,7 @@
 import { beforeAll, describe, it, expect } from "vitest";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, writeFile, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -94,6 +94,52 @@ describe("binaire CLI compilé", () => {
   });
   it("refuse --mask-dates avec une sous-commande", async () => {
     expect(await execute(["tidy", "--mask-dates"])).toMatchObject({ code: 2, stdout: "" });
+  });
+  it("le benchmark préserve le contenu de --dir et isole les fichiers conservés", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "lessive-bench-parent-"));
+    const bench = fileURLToPath(new URL("../../scripts/perf/bench-cli.ts", import.meta.url));
+    try {
+      await mkdir(join(dir, "threads"));
+      await writeFile(join(dir, "threads", "existant.txt"), "témoin synthétique");
+      await writeFile(join(dir, ".gitignore"), "règle existante\n");
+      await writeFile(join(dir, "sample.log"), "journal synthétique existant\n");
+      const before = (await readdir(dir)).sort();
+      const args = [bench, "--quick", "--scenarios", "leak", "--sample-lines", "100", "--dir", dir];
+      await promisify(execFile)(process.execPath, args);
+      expect((await readdir(dir)).sort()).toEqual(before);
+      await promisify(execFile)(process.execPath, [...args, "--keep"]);
+      const generated = (await readdir(dir)).filter((name) => !before.includes(name));
+      expect(generated).toHaveLength(1);
+      expect(generated[0]).toMatch(/^lessive-bench-/);
+      expect(await readdir(join(dir, generated[0]!))).toContain("sample.log");
+      expect(await readFile(join(dir, "threads", "existant.txt"), "utf8")).toBe(
+        "témoin synthétique",
+      );
+      expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe("règle existante\n");
+      expect(await readFile(join(dir, "sample.log"), "utf8")).toBe(
+        "journal synthétique existant\n",
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+  it("remplace entièrement les comptes de domaine et les logins longs", async () => {
+    const long = "a".repeat(64);
+    const input = `user=DOMAIN\\alice\nuser=DOMAIN\\bob\nuser=${long}1\nuser=${long}2\nuser=DOMAIN\\alice\n`;
+    expect(await execute(["wash"], input)).toMatchObject({
+      code: 0,
+      stdout: "user=[LOGIN]\n".repeat(5),
+    });
+    expect(await execute(["clean"], input)).toMatchObject({
+      code: 0,
+      stdout: "user=LOGIN_001\nuser=LOGIN_002\nuser=LOGIN_003\nuser=LOGIN_004\nuser=LOGIN_001\n",
+    });
+  });
+  it("rattache le login contextualisé au nom complet sur la même ligne", async () => {
+    expect(await execute(["clean"], "Jean Dupont user=jdupont\n")).toMatchObject({
+      code: 0,
+      stdout: "PERSONNE_001 user=PERSONNE_001\n",
+    });
   });
   it("les dates sont optionnelles", async () => {
     expect((await execute([], "2026-11-19")).stdout).toBe("2026-11-19");

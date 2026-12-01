@@ -421,9 +421,14 @@ function propagateWithAmbiguity(
   };
 
   const blockers: Array<readonly [number, number]> = [];
+  const usernames: Array<readonly [number, number]> = [];
   for (const d of detections) {
     const manual = d.source === "manual";
-    if (manual || d.score >= minScore) blockers.push([d.start, d.end]);
+    if (manual || d.score >= minScore) {
+      // Un login automatique peut être précisé en personne, uniquement si un identifiant
+      // dérivé couvre sa valeur entière. Les corrections manuelles restent prioritaires.
+      (d.entityType === "USERNAME" && !manual ? usernames : blockers).push([d.start, d.end]);
+    }
     if (d.entityType !== "PERSON" || (!manual && d.score < minScore)) continue;
     const raw = text.slice(d.start, d.end);
     if (raw.length === 0 || raw.length > 80 || /[\r\n]/u.test(raw)) continue;
@@ -456,7 +461,9 @@ function propagateWithAmbiguity(
   const { norm, start, end } = normalizeWithMap(text);
   const n = norm.length;
   const covered = unionIntervals(blockers);
+  const coveredUsernames = unionIntervals(usernames);
   let bi = 0;
+  let ui = 0;
   const overlapsCovered = (s: number, e: number): boolean => {
     while (bi < covered.length && (covered[bi] as [number, number])[1] <= s) bi++;
     const c = covered[bi];
@@ -491,6 +498,14 @@ function propagateWithAmbiguity(
         if (f.midSentence && followsSentenceEnd(text, s)) continue;
         const e = end[j - 1] as number;
         if (overlapsCovered(s, e)) continue;
+        while (ui < coveredUsernames.length && coveredUsernames[ui]![1] <= s) ui++;
+        const username = coveredUsernames[ui];
+        if (
+          username &&
+          username[0] < e &&
+          (f.kind !== "id" || username[0] !== s || username[1] !== e)
+        )
+          continue;
         out.push({
           id: ctx.nextId(),
           start: s,

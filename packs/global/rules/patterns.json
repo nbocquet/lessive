@@ -229,7 +229,7 @@
       "id": "username-assignment",
       "entityType": "USERNAME",
       "score": 0.8,
-      "pattern": "(?<=\\b(?:user|username|user_name|userid|user_id|login|uid|account|utilisateur|identifiant)[ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\\\"']?)(?![-.]|\\d+(?![\\w.-]))[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(?![\\w.+-]*@)",
+      "pattern": "(?<=\\b(?:user|username|user_name|userid|user_id|login|uid|account|utilisateur|identifiant)[ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\\\"']?)(?![-.]|\\d+(?![\\w.-]))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\\\[A-Za-z0-9_][A-Za-z0-9._-]*)?\\$?(?=$|[\\s\"',;:()\\[\\]{}<>])",
       "flags": "i",
       "description": "Identifiant de connexion affecté à user=, login:, uid=, utilisateur : ou identifiant : ; jamais un mot isolé. Un courriel reste un courriel."
     },
@@ -255,7 +255,7 @@
       "id": "username-for-user",
       "entityType": "USERNAME",
       "score": 0.8,
-      "pattern": "(?<=\\b(?:session[ ](?:opened|closed)[ ]for|for)[ ]user[ ])[A-Za-z0-9_][A-Za-z0-9._-]{0,31}(?![\\w.+-]*@)",
+      "pattern": "(?<=\\b(?:session[ ](?:opened|closed)[ ]for|for)[ ]user[ ])[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\\\[A-Za-z0-9_][A-Za-z0-9._-]*)?\\$?(?=$|[\\s\"',;:()\\[\\]{}<>])",
       "flags": "i",
       "description": "Compte après « for user » : « session opened for user X »."
     },
