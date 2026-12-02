@@ -38,7 +38,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             drop(spans);
             samples.push(start.elapsed().as_secs_f64() * 1000.0);
         }
-        write!(output, "{{\"engine\":\"rust-scanner\",\"initializationMs\":{initialization_ms},\"inputReadDecodeMs\":{input_read_decode_ms},\"warmupMs\":{warmup_ms},\"count\":{count},\"checksum\":{sum},\"processingMs\":[")?;
+        write!(
+            output,
+            "{{\"engine\":\"rust-scanner\",\"initializationMs\":{initialization_ms},\"inputReadDecodeMs\":{input_read_decode_ms},\"warmupMs\":{warmup_ms},\"count\":{count},\"checksum\":{sum},\"processingMs\":["
+        )?;
         for (i, sample) in samples.iter().enumerate() {
             if i > 0 {
                 write!(output, ",")?;

@@ -10,7 +10,9 @@ fn word(c: u8) -> bool {
 }
 
 fn pair(bytes: &[u8], at: usize, max: u8) -> bool {
-    digit(bytes[at]) && digit(bytes[at + 1]) && (bytes[at] - b'0') * 10 + bytes[at + 1] - b'0' <= max
+    digit(bytes[at])
+        && digit(bytes[at + 1])
+        && (bytes[at] - b'0') * 10 + bytes[at + 1] - b'0' <= max
 }
 
 fn end_at(bytes: &[u8], at: usize) -> Option<usize> {
@@ -100,7 +102,10 @@ mod tests {
     #[test]
     fn utf16_and_case() {
         assert_eq!(intervals("😀é 2026-12-01t00:00:00.1z!"), vec![(4, 26)]);
-        assert_eq!(intervals("é😀 1900-02-31T23:59:59.123456789Z"), vec![(4, 34)]);
+        assert_eq!(
+            intervals("é😀 1900-02-31T23:59:59.123456789Z"),
+            vec![(4, 34)]
+        );
     }
 
     #[test]
@@ -140,7 +145,10 @@ mod tests {
     #[test]
     fn repeated_and_adjacent() {
         let stamp = "2026-12-01T00:00:00.1Z";
-        assert_eq!(intervals(&format!("{stamp} {stamp}")), vec![(0, 22), (23, 45)]);
+        assert_eq!(
+            intervals(&format!("{stamp} {stamp}")),
+            vec![(0, 22), (23, 45)]
+        );
         assert!(intervals(&format!("{stamp}{stamp}")).is_empty());
     }
 }

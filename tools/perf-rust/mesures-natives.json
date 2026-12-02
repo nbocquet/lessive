@@ -1,0 +1,1310 @@
+{
+  "formatVersion": 1,
+  "date": "2026-12-02T18:57:52.800Z",
+  "environment": {
+    "node": "v26.13.1",
+    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)\nbinary: rustc\ncommit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a\ncommit-date: 2026-11-09\nhost: aarch64-apple-darwin\nrelease: 1.100.0\nLLVM version: 23.1.5",
+    "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)\nrelease: 1.100.0\ncommit-hash: 3acc79c0c841844675bc53a605922dbfc441e750\ncommit-date: 2026-11-05\nhost: aarch64-apple-darwin\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.7.1 (sys:0.4.90+curl-8.21.0 system ssl:(SecureTransport) LibreSSL/3.3.6)\nssl: OpenSSL 3.6.3 9 Jun 2026\nos: Mac OS 27.0.1 [64-bit]",
+    "expectedBuildCommand": "cargo build --release --offline --verbose",
+    "profile": "release",
+    "rustflags": null,
+    "cargoEncodedRustflags": null,
+    "platform": "darwin",
+    "cpu": "Apple M5",
+    "cpuCount": 10,
+    "totalMemoryBytes": 25769803776,
+    "installedTargets": "aarch64-apple-darwin"
+  },
+  "reference": {
+    "tsRoot": "/tmp/lessive-perf-nuit-combinaison",
+    "tsSha": "b9f00e8d06d97602eb9843bf528a52c4f72e167c",
+    "tsModified": false,
+    "prototypeSha": "cf9919cde7b50406d3af478922f68248af7d4814",
+    "prototypeModified": true,
+    "packSha256": "b1393850c387467f09b05d49ce36778b6284275c5bec5db3c9a4a1c66ee8beb0",
+    "patternSha256": "2a9b77a76763d3cd44b95cede1e7e74dfe2fe4c2e432782b20854bc67264f393",
+    "optimizedPrefilterSha256": "b1e023223bbda022bce5f48449e4ab74beba4cf5cd7be6c3916ff679783112a0",
+    "nativeBinarySha256": "6d326656473573efbf6f998b5350132f1b8ce602218b1814b491d4e9654a3808",
+    "prototypeSourcesSha256": {
+      "Cargo.toml": "0c8d32b507f1084d3cee302da26f6ee63f622be8bab588d2a359c2e5c74204b1",
+      "Cargo.lock": "df58455f4fefa59975153d9c6a36aeaf738db36cbf9a51e92f7843a6056671e8",
+      "src/lib.rs": "f10b6988352d60a1b3ef219b36a42ec1a588917af96335ca0e5f678ed0120b83",
+      "src/main.rs": "ec9f37d2006c2eadfd14926c9d0a158ffe67f278181e681a6d0ac0aca737a104",
+      "scanner.ts": "803e4d68dafd653305d791e41ad172d4b22394d7040c64afee5c2d3c6953ffb7",
+      "statistics.ts": "3cecfe21e4cbd956f400902d2fb093c1a72d5fded69118d6e37c872ebb511609",
+      "statistics.test.ts": "80cfcff8ff142f4a7d696d657f437dc35aea9427fb226aaa7a9be82ed88218c8",
+      "kernel-worker.ts": "6e409bb9738a9527e1456ffdec3b90bec7c7f059e44f4850a6c60d5f9137c7de",
+      "compare.ts": "5fd16f40a5aa0ed11984316987425c6477a41a4811256683c66afee758d12b30"
+    }
+  },
+  "protocol": {
+    "operation": "Tous les intervalles UTF-16 du seul motif timestamp-iso-utc-fraction, puis checksum u32 ; aucun contexte, métadonnée Detection, décodage URL ni transformation CLI.",
+    "seed": 20261201,
+    "sizesMb": [
+      0.001,
+      1,
+      10
+    ],
+    "processes": 3,
+    "measuredRoundsPerProcess": 5,
+    "warmupRoundsPerProcess": 1,
+    "order": "regex,prefiltre+regex optimisé,scannerTS,Rust aux tours impairs ; inverse aux tours pairs",
+    "rss": "Pic processus entier via /usr/bin/time, normalisé Kio",
+    "transfer": "UTF-8 encodé une fois par taille ; stdin, lecture+décodage et sorties numériques inclus dans wallMs. inputEnqueueMs mesure la fin d'écriture du parent, pas un coût de copie pur.",
+    "wasm": "Non mesuré : cible absente ; aucune installation.",
+    "units": {
+      "times": "ms",
+      "memory": "KiB",
+      "sizeMb": "1000000 bytes",
+      "positions": "UTF-16 code units"
+    }
+  },
+  "parity": {
+    "cases": 190942,
+    "inputBytes": 5156698,
+    "inputUtf16Units": 5156498,
+    "matches": 165183,
+    "spansSha256": "c35cdb16993ff6efbb3212ee865c48efc21932c78f297c4dc2e3bf776f1ebf35",
+    "tsScannerEqual": true,
+    "tsOptimizedEqual": true,
+    "prefilterRejectedPositiveCases": 0,
+    "rustScannerEqual": true,
+    "note": "Exhaustif par domaine déclaré, sans produit cartésien date×heure×fraction×bornes."
+  },
+  "corpusParities": [
+    {
+      "sizeMb": 0.001,
+      "inputBytes": 1013,
+      "inputUtf16Units": 998,
+      "matches": 7,
+      "spansSha256": "68abea2e03b9b4778f4aa63b26745fdb0a344584ed4d5c6dd56b8535067777ce",
+      "tsScannerEqual": true,
+      "tsOptimizedEqual": true,
+      "rustScannerEqual": true
+    },
+    {
+      "sizeMb": 1,
+      "inputBytes": 1000064,
+      "inputUtf16Units": 987320,
+      "matches": 7281,
+      "spansSha256": "8d9e828d1901b1d8076aa10d6e6e77f96c0be0f896e4f14d3f7d6ccbe8b8f255",
+      "tsScannerEqual": true,
+      "tsOptimizedEqual": true,
+      "rustScannerEqual": true
+    },
+    {
+      "sizeMb": 10,
+      "inputBytes": 10000010,
+      "inputUtf16Units": 9872579,
+      "matches": 72816,
+      "spansSha256": "cdb9f6838043f60189e0f2c8923700fd76b45b195486a468c0c274e32dca2b66",
+      "tsScannerEqual": true,
+      "tsOptimizedEqual": true,
+      "rustScannerEqual": true
+    }
+  ],
+  "measurements": [
+    {
+      "engine": "ts-regex",
+      "processRound": 1,
+      "sizeMb": 0.001,
+      "inputBytes": 1013,
+      "inputUtf16Units": 998,
+      "inputSha256": "342ed6a1b51d0461e7cb745f094bb27f3d3e7d6226dd171f50bf1067c2de4672",
+      "utf8EncodingMs": 0.009583999999961179,
+      "wallMs": 101.92791599999998,
+      "inputEnqueueMs": 1.7725409999999897,
+      "status": 0,
+      "maxRssKiB": 70608,
+      "metrics": {
+        "engine": "ts-regex",
+        "initializationMs": 0.07324999999999449,
+        "inputReadDecodeMs": 0.007666000000000395,
+        "warmupMs": 0.20270800000000122,
+        "processingMs": [
+          0.008624999999994998,
+          0.006833999999997786,
+          0.002332999999993035,
+          0.0018750000000054001,
+          0.0030409999999960746
+        ],
+        "count": 7,
+        "checksum": 125170
+      }
+    },
+    {
+      "engine": "ts-optimized",
+      "processRound": 1,
+      "sizeMb": 0.001,
+      "inputBytes": 1013,
+      "inputUtf16Units": 998,
+      "inputSha256": "342ed6a1b51d0461e7cb745f094bb27f3d3e7d6226dd171f50bf1067c2de4672",
+      "utf8EncodingMs": 0.009583999999961179,
+      "wallMs": 95.08633399999997,
+      "inputEnqueueMs": 0.37008400000001984,
+      "status": 0,
+      "maxRssKiB": 76864,
+      "metrics": {
+        "engine": "ts-optimized",
+        "initializationMs": 1.2110839999999996,
+        "inputReadDecodeMs": 0.009707999999999828,
+        "warmupMs": 0.22266600000000025,
+        "processingMs": [
+          0.014583000000001789,
+          0.006208999999998355,
+          0.0027079999999983784,
+          0.002375000000000682,
+          0.0022079999999995437
+        ],
+        "count": 7,
+        "checksum": 125170
+      }
+    },
+    {
+      "engine": "ts-scanner",
+      "processRound": 1,
+      "sizeMb": 0.001,
+      "inputBytes": 1013,
+      "inputUtf16Units": 998,
+      "inputSha256": "342ed6a1b51d0461e7cb745f094bb27f3d3e7d6226dd171f50bf1067c2de4672",
+      "utf8EncodingMs": 0.009583999999961179,
+      "wallMs": 93.53554099999997,
+      "inputEnqueueMs": 0.40554099999997106,
+      "status": 0,
+      "maxRssKiB": 70624,
+      "metrics": {
+        "engine": "ts-scanner",
+        "initializationMs": 0.07204199999999972,
+        "inputReadDecodeMs": 0.010624999999997442,
+        "warmupMs": 0.11550000000000082,
+        "processingMs": [
+          0.040749999999999176,
+          0.02641699999999858,
+          0.01916699999999949,
+          0.016458000000000084,
+          0.01737500000000125
+        ],
+        "count": 7,
+        "checksum": 125170
+      }
+    },
+    {
+      "engine": "rust-scanner",
+      "processRound": 1,
+      "sizeMb": 0.001,
+      "inputBytes": 1013,
+      "inputUtf16Units": 998,
+      "inputSha256": "342ed6a1b51d0461e7cb745f094bb27f3d3e7d6226dd171f50bf1067c2de4672",
+      "utf8EncodingMs": 0.009583999999961179,
+      "wallMs": 5.146332999999913,
+      "inputEnqueueMs": 0.35149999999998727,
+      "status": 0,
+      "maxRssKiB": 1872,
+      "metrics": {
+        "engine": "rust-scanner",
+        "initializationMs": 0.001667,
+        "inputReadDecodeMs": 0.006959,
+        "warmupMs": 0.001583,
+        "count": 7,
+        "checksum": 125170,
+        "processingMs": [
+          0.0007080000000000001,
+          0.0005,
+          0.000458,
+          0.0005,
+          0.000458
+        ]
+      }
+    },
+    {
+      "engine": "rust-scanner",
+      "processRound": 2,
+      "sizeMb": 0.001,
+      "inputBytes": 1013,
+      "inputUtf16Units": 998,
+      "inputSha256": "342ed6a1b51d0461e7cb745f094bb27f3d3e7d6226dd171f50bf1067c2de4672",
+      "utf8EncodingMs": 0.009583999999961179,
+      "wallMs": 3.9937090000000808,
+      "inputEnqueueMs": 0.2913340000000062,
+      "status": 0,
+      "maxRssKiB": 1872,
+      "metrics": {
+        "engine": "rust-scanner",
+        "initializationMs": 0.001333,
+        "inputReadDecodeMs": 0.005542,
+        "warmupMs": 0.001542,
+        "count": 7,
+        "checksum": 125170,
+        "processingMs": [
+          0.0007080000000000001,
+          0.000541,
+          0.0005,
+          0.0005,
+          0.0005
+        ]
+      }
+    },
+    {
+      "engine": "ts-scanner",
+      "processRound": 2,
+      "sizeMb": 0.001,
+      "inputBytes": 1013,
+      "inputUtf16Units": 998,
+      "inputSha256": "342ed6a1b51d0461e7cb745f094bb27f3d3e7d6226dd171f50bf1067c2de4672",
+      "utf8EncodingMs": 0.009583999999961179,
+      "wallMs": 94.539625,
+      "inputEnqueueMs": 0.2357080000000451,
+      "status": 0,
+      "maxRssKiB": 70640,
+      "metrics": {
+        "engine": "ts-scanner",
+        "initializationMs": 0.07666700000000048,
+        "inputReadDecodeMs": 0.005832999999999089,
+        "warmupMs": 0.11450000000000315,
+        "processingMs": [
+          0.04554200000000108,
+          0.031165999999998917,
+          0.01966600000000085,
+          0.01654100000000014,
+          0.017500000000001847
+        ],
+        "count": 7,
+        "checksum": 125170
+      }
+    },
+    {
+      "engine": "ts-optimized",
+      "processRound": 2,
+      "sizeMb": 0.001,
+      "inputBytes": 1013,
+      "inputUtf16Units": 998,
+      "inputSha256": "342ed6a1b51d0461e7cb745f094bb27f3d3e7d6226dd171f50bf1067c2de4672",
+      "utf8EncodingMs": 0.009583999999961179,
+      "wallMs": 95.41558399999997,
+      "inputEnqueueMs": 0.3362919999999576,
+      "status": 0,
+      "maxRssKiB": 76704,
+      "metrics": {
+        "engine": "ts-optimized",
+        "initializationMs": 1.1867920000000005,
+        "inputReadDecodeMs": 0.00795800000000213,
+        "warmupMs": 0.22108300000000014,
+        "processingMs": [
+          0.014791999999999916,
+          0.005917000000000172,
+          0.00274999999999892,
+          0.0022079999999995437,
+          0.0024160000000001958
+        ],
+        "count": 7,
+        "checksum": 125170
+      }
+    },
+    {
+      "engine": "ts-regex",
+      "processRound": 2,
+      "sizeMb": 0.001,
+      "inputBytes": 1013,
+      "inputUtf16Units": 998,
+      "inputSha256": "342ed6a1b51d0461e7cb745f094bb27f3d3e7d6226dd171f50bf1067c2de4672",
+      "utf8EncodingMs": 0.009583999999961179,
+      "wallMs": 93.246125,
+      "inputEnqueueMs": 0.331957999999986,
+      "status": 0,
+      "maxRssKiB": 70528,
+      "metrics": {
+        "engine": "ts-regex",
+        "initializationMs": 0.07424999999999926,
+        "inputReadDecodeMs": 0.009624999999999773,
+        "warmupMs": 0.20233299999999943,
+        "processingMs": [
+          0.008583000000001562,
+          0.0066670000000002005,
+          0.0022090000000005716,
+          0.0019999999999988916,
+          0.0030420000000006553
+        ],
+        "count": 7,
+        "checksum": 125170
+      }
+    },
+    {
+      "engine": "ts-regex",
+      "processRound": 3,
+      "sizeMb": 0.001,
+      "inputBytes": 1013,
+      "inputUtf16Units": 998,
+      "inputSha256": "342ed6a1b51d0461e7cb745f094bb27f3d3e7d6226dd171f50bf1067c2de4672",
+      "utf8EncodingMs": 0.009583999999961179,
+      "wallMs": 95.35404199999994,
+      "inputEnqueueMs": 0.33008399999994253,
+      "status": 0,
+      "maxRssKiB": 70352,
+      "metrics": {
+        "engine": "ts-regex",
+        "initializationMs": 0.07520799999999994,
+        "inputReadDecodeMs": 0.009624999999999773,
+        "warmupMs": 0.2222079999999984,
+        "processingMs": [
+          0.00804199999999966,
+          0.012125000000001052,
+          0.0023339999999976158,
+          0.0019169999999988363,
+          0.003083000000000169
+        ],
+        "count": 7,
+        "checksum": 125170
+      }
+    },
+    {
+      "engine": "ts-optimized",
+      "processRound": 3,
+      "sizeMb": 0.001,
+      "inputBytes": 1013,
+      "inputUtf16Units": 998,
+      "inputSha256": "342ed6a1b51d0461e7cb745f094bb27f3d3e7d6226dd171f50bf1067c2de4672",
+      "utf8EncodingMs": 0.009583999999961179,
+      "wallMs": 94.68545800000004,
+      "inputEnqueueMs": 0.3458330000000842,
+      "status": 0,
+      "maxRssKiB": 76784,
+      "metrics": {
+        "engine": "ts-optimized",
+        "initializationMs": 1.1673340000000003,
+        "inputReadDecodeMs": 0.009249999999997982,
+        "warmupMs": 0.20908299999999969,
+        "processingMs": [
+          0.014416999999998126,
+          0.005791999999999575,
+          0.0023330000000001405,
+          0.0021249999999994884,
+          0.002208999999997019
+        ],
+        "count": 7,
+        "checksum": 125170
+      }
+    },
+    {
+      "engine": "ts-scanner",
+      "processRound": 3,
+      "sizeMb": 0.001,
+      "inputBytes": 1013,
+      "inputUtf16Units": 998,
+      "inputSha256": "342ed6a1b51d0461e7cb745f094bb27f3d3e7d6226dd171f50bf1067c2de4672",
+      "utf8EncodingMs": 0.009583999999961179,
+      "wallMs": 95.75675000000001,
+      "inputEnqueueMs": 0.321833000000197,
+      "status": 0,
+      "maxRssKiB": 70608,
+      "metrics": {
+        "engine": "ts-scanner",
+        "initializationMs": 0.07462500000000105,
+        "inputReadDecodeMs": 0.009790999999999883,
+        "warmupMs": 0.11404199999999776,
+        "processingMs": [
+          0.04350000000000165,
+          0.026709000000000316,
+          0.0193329999999996,
+          0.01620799999999889,
+          0.016875000000002416
+        ],
+        "count": 7,
+        "checksum": 125170
+      }
+    },
+    {
+      "engine": "rust-scanner",
+      "processRound": 3,
+      "sizeMb": 0.001,
+      "inputBytes": 1013,
+      "inputUtf16Units": 998,
+      "inputSha256": "342ed6a1b51d0461e7cb745f094bb27f3d3e7d6226dd171f50bf1067c2de4672",
+      "utf8EncodingMs": 0.009583999999961179,
+      "wallMs": 5.312208000000055,
+      "inputEnqueueMs": 0.3267080000000533,
+      "status": 0,
+      "maxRssKiB": 1872,
+      "metrics": {
+        "engine": "rust-scanner",
+        "initializationMs": 0.0015,
+        "inputReadDecodeMs": 0.00725,
+        "warmupMs": 0.001667,
+        "count": 7,
+        "checksum": 125170,
+        "processingMs": [
+          0.0007080000000000001,
+          0.000542,
+          0.00045900000000000004,
+          0.0005,
+          0.0005
+        ]
+      }
+    },
+    {
+      "engine": "ts-regex",
+      "processRound": 1,
+      "sizeMb": 1,
+      "inputBytes": 1000064,
+      "inputUtf16Units": 987320,
+      "inputSha256": "c92cd0271cdece252101ee32b2b2155af555bc0d93c97ad616961ab51113694a",
+      "utf8EncodingMs": 0.30083300000001145,
+      "wallMs": 99.46662500000002,
+      "inputEnqueueMs": 90.57820900000002,
+      "status": 0,
+      "maxRssKiB": 84704,
+      "metrics": {
+        "engine": "ts-regex",
+        "initializationMs": 0.07483299999999815,
+        "inputReadDecodeMs": 0.5827910000000003,
+        "warmupMs": 1.6952500000000015,
+        "processingMs": [
+          0.6615419999999972,
+          0.7455829999999963,
+          0.393375000000006,
+          0.5457090000000022,
+          0.33695900000000023
+        ],
+        "count": 7281,
+        "checksum": 3346113348
+      }
+    },
+    {
+      "engine": "ts-optimized",
+      "processRound": 1,
+      "sizeMb": 1,
+      "inputBytes": 1000064,
+      "inputUtf16Units": 987320,
+      "inputSha256": "c92cd0271cdece252101ee32b2b2155af555bc0d93c97ad616961ab51113694a",
+      "utf8EncodingMs": 0.30083300000001145,
+      "wallMs": 104.69270799999981,
+      "inputEnqueueMs": 95.26041699999996,
+      "status": 0,
+      "maxRssKiB": 92160,
+      "metrics": {
+        "engine": "ts-optimized",
+        "initializationMs": 1.3171670000000049,
+        "inputReadDecodeMs": 0.720084,
+        "warmupMs": 1.6943749999999937,
+        "processingMs": [
+          0.669832999999997,
+          0.7622500000000016,
+          0.42491700000000066,
+          0.5573750000000004,
+          0.39195799999999537
+        ],
+        "count": 7281,
+        "checksum": 3346113348
+      }
+    },
+    {
+      "engine": "ts-scanner",
+      "processRound": 1,
+      "sizeMb": 1,
+      "inputBytes": 1000064,
+      "inputUtf16Units": 987320,
+      "inputSha256": "c92cd0271cdece252101ee32b2b2155af555bc0d93c97ad616961ab51113694a",
+      "utf8EncodingMs": 0.30083300000001145,
+      "wallMs": 110.06833400000005,
+      "inputEnqueueMs": 90.40112500000009,
+      "status": 0,
+      "maxRssKiB": 89184,
+      "metrics": {
+        "engine": "ts-scanner",
+        "initializationMs": 0.07883299999999949,
+        "inputReadDecodeMs": 0.43541700000000105,
+        "warmupMs": 4.060791000000002,
+        "processingMs": [
+          3.008082999999999,
+          2.4877910000000014,
+          1.9711660000000037,
+          1.7185830000000024,
+          1.5282499999999999
+        ],
+        "count": 7281,
+        "checksum": 3346113348
+      }
+    },
+    {
+      "engine": "rust-scanner",
+      "processRound": 1,
+      "sizeMb": 1,
+      "inputBytes": 1000064,
+      "inputUtf16Units": 987320,
+      "inputSha256": "c92cd0271cdece252101ee32b2b2155af555bc0d93c97ad616961ab51113694a",
+      "utf8EncodingMs": 0.30083300000001145,
+      "wallMs": 8.569791000000123,
+      "inputEnqueueMs": 5.153166000000056,
+      "status": 0,
+      "maxRssKiB": 3136,
+      "metrics": {
+        "engine": "rust-scanner",
+        "initializationMs": 0.0020829999999999998,
+        "inputReadDecodeMs": 0.22075,
+        "warmupMs": 0.5413749999999999,
+        "count": 7281,
+        "checksum": 3346113348,
+        "processingMs": [
+          0.483875,
+          0.474,
+          0.469917,
+          0.464167,
+          0.48375
+        ]
+      }
+    },
+    {
+      "engine": "rust-scanner",
+      "processRound": 2,
+      "sizeMb": 1,
+      "inputBytes": 1000064,
+      "inputUtf16Units": 987320,
+      "inputSha256": "c92cd0271cdece252101ee32b2b2155af555bc0d93c97ad616961ab51113694a",
+      "utf8EncodingMs": 0.30083300000001145,
+      "wallMs": 9.088209000000006,
+      "inputEnqueueMs": 4.760584000000108,
+      "status": 0,
+      "maxRssKiB": 3312,
+      "metrics": {
+        "engine": "rust-scanner",
+        "initializationMs": 0.001667,
+        "inputReadDecodeMs": 0.775041,
+        "warmupMs": 0.853875,
+        "count": 7281,
+        "checksum": 3346113348,
+        "processingMs": [
+          0.713791,
+          0.506208,
+          0.6393749999999999,
+          0.504375,
+          0.49549999999999994
+        ]
+      }
+    },
+    {
+      "engine": "ts-scanner",
+      "processRound": 2,
+      "sizeMb": 1,
+      "inputBytes": 1000064,
+      "inputUtf16Units": 987320,
+      "inputSha256": "c92cd0271cdece252101ee32b2b2155af555bc0d93c97ad616961ab51113694a",
+      "utf8EncodingMs": 0.30083300000001145,
+      "wallMs": 109.38045799999986,
+      "inputEnqueueMs": 90.0012079999999,
+      "status": 0,
+      "maxRssKiB": 89296,
+      "metrics": {
+        "engine": "ts-scanner",
+        "initializationMs": 0.08116600000000318,
+        "inputReadDecodeMs": 0.45137499999999875,
+        "warmupMs": 4.166292000000002,
+        "processingMs": [
+          2.922957999999994,
+          2.6347079999999963,
+          1.7596249999999998,
+          1.6241249999999994,
+          1.5405410000000046
+        ],
+        "count": 7281,
+        "checksum": 3346113348
+      }
+    },
+    {
+      "engine": "ts-optimized",
+      "processRound": 2,
+      "sizeMb": 1,
+      "inputBytes": 1000064,
+      "inputUtf16Units": 987320,
+      "inputSha256": "c92cd0271cdece252101ee32b2b2155af555bc0d93c97ad616961ab51113694a",
+      "utf8EncodingMs": 0.30083300000001145,
+      "wallMs": 101.1260420000001,
+      "inputEnqueueMs": 91.48441700000012,
+      "status": 0,
+      "maxRssKiB": 92224,
+      "metrics": {
+        "engine": "ts-optimized",
+        "initializationMs": 1.1610000000000014,
+        "inputReadDecodeMs": 0.7164160000000024,
+        "warmupMs": 1.7191659999999978,
+        "processingMs": [
+          0.7793339999999986,
+          0.7824580000000054,
+          0.41100000000000136,
+          0.5974999999999966,
+          0.35958300000000065
+        ],
+        "count": 7281,
+        "checksum": 3346113348
+      }
+    },
+    {
+      "engine": "ts-regex",
+      "processRound": 2,
+      "sizeMb": 1,
+      "inputBytes": 1000064,
+      "inputUtf16Units": 987320,
+      "inputSha256": "c92cd0271cdece252101ee32b2b2155af555bc0d93c97ad616961ab51113694a",
+      "utf8EncodingMs": 0.30083300000001145,
+      "wallMs": 99.64345800000001,
+      "inputEnqueueMs": 90.56662499999993,
+      "status": 0,
+      "maxRssKiB": 84672,
+      "metrics": {
+        "engine": "ts-regex",
+        "initializationMs": 0.07324999999999804,
+        "inputReadDecodeMs": 0.4492909999999988,
+        "warmupMs": 1.7062500000000007,
+        "processingMs": [
+          0.7593749999999986,
+          0.7195420000000006,
+          0.40562500000000057,
+          0.5552919999999943,
+          0.35070799999999736
+        ],
+        "count": 7281,
+        "checksum": 3346113348
+      }
+    },
+    {
+      "engine": "ts-regex",
+      "processRound": 3,
+      "sizeMb": 1,
+      "inputBytes": 1000064,
+      "inputUtf16Units": 987320,
+      "inputSha256": "c92cd0271cdece252101ee32b2b2155af555bc0d93c97ad616961ab51113694a",
+      "utf8EncodingMs": 0.30083300000001145,
+      "wallMs": 99.6243750000001,
+      "inputEnqueueMs": 90.522917,
+      "status": 0,
+      "maxRssKiB": 84880,
+      "metrics": {
+        "engine": "ts-regex",
+        "initializationMs": 0.07558300000000173,
+        "inputReadDecodeMs": 0.45362499999999883,
+        "warmupMs": 1.6741670000000006,
+        "processingMs": [
+          0.7162089999999992,
+          0.7644999999999982,
+          0.4079589999999982,
+          0.5747920000000022,
+          0.3308329999999984
+        ],
+        "count": 7281,
+        "checksum": 3346113348
+      }
+    },
+    {
+      "engine": "ts-optimized",
+      "processRound": 3,
+      "sizeMb": 1,
+      "inputBytes": 1000064,
+      "inputUtf16Units": 987320,
+      "inputSha256": "c92cd0271cdece252101ee32b2b2155af555bc0d93c97ad616961ab51113694a",
+      "utf8EncodingMs": 0.30083300000001145,
+      "wallMs": 100.82629199999997,
+      "inputEnqueueMs": 91.26308399999994,
+      "status": 0,
+      "maxRssKiB": 92112,
+      "metrics": {
+        "engine": "ts-optimized",
+        "initializationMs": 1.2212919999999983,
+        "inputReadDecodeMs": 0.7695830000000008,
+        "warmupMs": 1.7118749999999956,
+        "processingMs": [
+          0.6898330000000001,
+          0.7696250000000049,
+          0.46887500000000415,
+          0.550292000000006,
+          0.36341600000000085
+        ],
+        "count": 7281,
+        "checksum": 3346113348
+      }
+    },
+    {
+      "engine": "ts-scanner",
+      "processRound": 3,
+      "sizeMb": 1,
+      "inputBytes": 1000064,
+      "inputUtf16Units": 987320,
+      "inputSha256": "c92cd0271cdece252101ee32b2b2155af555bc0d93c97ad616961ab51113694a",
+      "utf8EncodingMs": 0.30083300000001145,
+      "wallMs": 110.11287500000026,
+      "inputEnqueueMs": 90.72250000000031,
+      "status": 0,
+      "maxRssKiB": 89408,
+      "metrics": {
+        "engine": "ts-scanner",
+        "initializationMs": 0.07745900000000105,
+        "inputReadDecodeMs": 0.5495419999999989,
+        "warmupMs": 4.177541999999999,
+        "processingMs": [
+          2.972749999999998,
+          2.5373340000000013,
+          1.7399169999999984,
+          1.659125000000003,
+          1.5323330000000013
+        ],
+        "count": 7281,
+        "checksum": 3346113348
+      }
+    },
+    {
+      "engine": "rust-scanner",
+      "processRound": 3,
+      "sizeMb": 1,
+      "inputBytes": 1000064,
+      "inputUtf16Units": 987320,
+      "inputSha256": "c92cd0271cdece252101ee32b2b2155af555bc0d93c97ad616961ab51113694a",
+      "utf8EncodingMs": 0.30083300000001145,
+      "wallMs": 8.48070800000005,
+      "inputEnqueueMs": 5.121082999999999,
+      "status": 0,
+      "maxRssKiB": 3200,
+      "metrics": {
+        "engine": "rust-scanner",
+        "initializationMs": 0.001625,
+        "inputReadDecodeMs": 0.199542,
+        "warmupMs": 0.502417,
+        "count": 7281,
+        "checksum": 3346113348,
+        "processingMs": [
+          0.49045800000000006,
+          0.483333,
+          0.476834,
+          0.47275,
+          0.472208
+        ]
+      }
+    },
+    {
+      "engine": "ts-regex",
+      "processRound": 1,
+      "sizeMb": 10,
+      "inputBytes": 10000010,
+      "inputUtf16Units": 9872579,
+      "inputSha256": "cc2902b032d39ef7603395b6c94975ab05da0f9282a2545497131e78dc639bd2",
+      "utf8EncodingMs": 3.1935419999999795,
+      "wallMs": 133.72454199999993,
+      "inputEnqueueMs": 95.32849999999962,
+      "status": 0,
+      "maxRssKiB": 141520,
+      "metrics": {
+        "engine": "ts-regex",
+        "initializationMs": 0.08587500000000148,
+        "inputReadDecodeMs": 3.9087500000000013,
+        "warmupMs": 9.751666999999998,
+        "processingMs": [
+          4.679333,
+          3.941749999999999,
+          3.9067910000000055,
+          5.900666000000001,
+          3.668083000000003
+        ],
+        "count": 72816,
+        "checksum": 83751301
+      }
+    },
+    {
+      "engine": "ts-optimized",
+      "processRound": 1,
+      "sizeMb": 10,
+      "inputBytes": 10000010,
+      "inputUtf16Units": 9872579,
+      "inputSha256": "cc2902b032d39ef7603395b6c94975ab05da0f9282a2545497131e78dc639bd2",
+      "utf8EncodingMs": 3.1935419999999795,
+      "wallMs": 136.20375000000013,
+      "inputEnqueueMs": 95.27145900000005,
+      "status": 0,
+      "maxRssKiB": 147856,
+      "metrics": {
+        "engine": "ts-optimized",
+        "initializationMs": 1.2250419999999984,
+        "inputReadDecodeMs": 4.159958,
+        "warmupMs": 10.2545,
+        "processingMs": [
+          4.6712909999999965,
+          4.100083000000005,
+          4.7081249999999955,
+          6.467791999999996,
+          4.030833000000001
+        ],
+        "count": 72816,
+        "checksum": 83751301
+      }
+    },
+    {
+      "engine": "ts-scanner",
+      "processRound": 1,
+      "sizeMb": 10,
+      "inputBytes": 10000010,
+      "inputUtf16Units": 9872579,
+      "inputSha256": "cc2902b032d39ef7603395b6c94975ab05da0f9282a2545497131e78dc639bd2",
+      "utf8EncodingMs": 3.1935419999999795,
+      "wallMs": 283.56283399999984,
+      "inputEnqueueMs": 90.81158399999958,
+      "status": 0,
+      "maxRssKiB": 166112,
+      "metrics": {
+        "engine": "ts-scanner",
+        "initializationMs": 0.10945800000000006,
+        "inputReadDecodeMs": 3.6418750000000024,
+        "warmupMs": 26.297666999999997,
+        "processingMs": [
+          19.407999999999994,
+          17.245874999999998,
+          51.44233299999999,
+          54.188500000000005,
+          16.964082999999988
+        ],
+        "count": 72816,
+        "checksum": 83751301
+      }
+    },
+    {
+      "engine": "rust-scanner",
+      "processRound": 1,
+      "sizeMb": 10,
+      "inputBytes": 10000010,
+      "inputUtf16Units": 9872579,
+      "inputSha256": "cc2902b032d39ef7603395b6c94975ab05da0f9282a2545497131e78dc639bd2",
+      "utf8EncodingMs": 3.1935419999999795,
+      "wallMs": 34.00929099999985,
+      "inputEnqueueMs": 5.247291000000132,
+      "status": 0,
+      "maxRssKiB": 13920,
+      "metrics": {
+        "engine": "rust-scanner",
+        "initializationMs": 0.001625,
+        "inputReadDecodeMs": 1.772666,
+        "warmupMs": 4.211042,
+        "count": 72816,
+        "checksum": 83751301,
+        "processingMs": [
+          4.792707999999999,
+          4.4479999999999995,
+          4.772,
+          4.606667,
+          4.854917
+        ]
+      }
+    },
+    {
+      "engine": "rust-scanner",
+      "processRound": 2,
+      "sizeMb": 10,
+      "inputBytes": 10000010,
+      "inputUtf16Units": 9872579,
+      "inputSha256": "cc2902b032d39ef7603395b6c94975ab05da0f9282a2545497131e78dc639bd2",
+      "utf8EncodingMs": 3.1935419999999795,
+      "wallMs": 35.824167000000216,
+      "inputEnqueueMs": 6.282583000000159,
+      "status": 0,
+      "maxRssKiB": 13920,
+      "metrics": {
+        "engine": "rust-scanner",
+        "initializationMs": 0.001708,
+        "inputReadDecodeMs": 1.8003330000000002,
+        "warmupMs": 4.814167,
+        "count": 72816,
+        "checksum": 83751301,
+        "processingMs": [
+          4.7511660000000004,
+          4.812583,
+          4.733459,
+          4.495709,
+          4.844167
+        ]
+      }
+    },
+    {
+      "engine": "ts-scanner",
+      "processRound": 2,
+      "sizeMb": 10,
+      "inputBytes": 10000010,
+      "inputUtf16Units": 9872579,
+      "inputSha256": "cc2902b032d39ef7603395b6c94975ab05da0f9282a2545497131e78dc639bd2",
+      "utf8EncodingMs": 3.1935419999999795,
+      "wallMs": 282.609833,
+      "inputEnqueueMs": 91.76062499999989,
+      "status": 0,
+      "maxRssKiB": 166384,
+      "metrics": {
+        "engine": "ts-scanner",
+        "initializationMs": 0.07920899999999875,
+        "inputReadDecodeMs": 3.5552090000000014,
+        "warmupMs": 27.229542000000002,
+        "processingMs": [
+          19.209334000000005,
+          17.149833,
+          50.84425,
+          52.148292,
+          17.316292000000004
+        ],
+        "count": 72816,
+        "checksum": 83751301
+      }
+    },
+    {
+      "engine": "ts-optimized",
+      "processRound": 2,
+      "sizeMb": 10,
+      "inputBytes": 10000010,
+      "inputUtf16Units": 9872579,
+      "inputSha256": "cc2902b032d39ef7603395b6c94975ab05da0f9282a2545497131e78dc639bd2",
+      "utf8EncodingMs": 3.1935419999999795,
+      "wallMs": 132.63687500000015,
+      "inputEnqueueMs": 93.50083399999994,
+      "status": 0,
+      "maxRssKiB": 154672,
+      "metrics": {
+        "engine": "ts-optimized",
+        "initializationMs": 1.2809170000000023,
+        "inputReadDecodeMs": 4.353209000000003,
+        "warmupMs": 9.929541999999998,
+        "processingMs": [
+          4.618083000000006,
+          4.189875000000001,
+          4.208624999999998,
+          4.309249999999999,
+          4.1299999999999955
+        ],
+        "count": 72816,
+        "checksum": 83751301
+      }
+    },
+    {
+      "engine": "ts-regex",
+      "processRound": 2,
+      "sizeMb": 10,
+      "inputBytes": 10000010,
+      "inputUtf16Units": 9872579,
+      "inputSha256": "cc2902b032d39ef7603395b6c94975ab05da0f9282a2545497131e78dc639bd2",
+      "utf8EncodingMs": 3.1935419999999795,
+      "wallMs": 129.97929099999965,
+      "inputEnqueueMs": 91.965416,
+      "status": 0,
+      "maxRssKiB": 149872,
+      "metrics": {
+        "engine": "ts-regex",
+        "initializationMs": 0.07787500000000236,
+        "inputReadDecodeMs": 3.753083,
+        "warmupMs": 10.196332999999996,
+        "processingMs": [
+          4.403375000000004,
+          4.0000420000000005,
+          4.028165999999999,
+          4.116374999999998,
+          3.773834000000001
+        ],
+        "count": 72816,
+        "checksum": 83751301
+      }
+    },
+    {
+      "engine": "ts-regex",
+      "processRound": 3,
+      "sizeMb": 10,
+      "inputBytes": 10000010,
+      "inputUtf16Units": 9872579,
+      "inputSha256": "cc2902b032d39ef7603395b6c94975ab05da0f9282a2545497131e78dc639bd2",
+      "utf8EncodingMs": 3.1935419999999795,
+      "wallMs": 130.95558299999993,
+      "inputEnqueueMs": 91.84662499999968,
+      "status": 0,
+      "maxRssKiB": 147936,
+      "metrics": {
+        "engine": "ts-regex",
+        "initializationMs": 0.07654199999999989,
+        "inputReadDecodeMs": 3.696665999999997,
+        "warmupMs": 9.583041999999999,
+        "processingMs": [
+          5.001541000000003,
+          3.9816670000000016,
+          3.9840409999999977,
+          4.114041,
+          5.767834000000001
+        ],
+        "count": 72816,
+        "checksum": 83751301
+      }
+    },
+    {
+      "engine": "ts-optimized",
+      "processRound": 3,
+      "sizeMb": 10,
+      "inputBytes": 10000010,
+      "inputUtf16Units": 9872579,
+      "inputSha256": "cc2902b032d39ef7603395b6c94975ab05da0f9282a2545497131e78dc639bd2",
+      "utf8EncodingMs": 3.1935419999999795,
+      "wallMs": 133.78816700000016,
+      "inputEnqueueMs": 95.1442920000004,
+      "status": 0,
+      "maxRssKiB": 154640,
+      "metrics": {
+        "engine": "ts-optimized",
+        "initializationMs": 1.232999999999997,
+        "inputReadDecodeMs": 4.136582999999995,
+        "warmupMs": 10.249749999999999,
+        "processingMs": [
+          4.634708999999994,
+          4.2258330000000015,
+          4.332917000000002,
+          4.354500000000002,
+          4.08925
+        ],
+        "count": 72816,
+        "checksum": 83751301
+      }
+    },
+    {
+      "engine": "ts-scanner",
+      "processRound": 3,
+      "sizeMb": 10,
+      "inputBytes": 10000010,
+      "inputUtf16Units": 9872579,
+      "inputSha256": "cc2902b032d39ef7603395b6c94975ab05da0f9282a2545497131e78dc639bd2",
+      "utf8EncodingMs": 3.1935419999999795,
+      "wallMs": 285.91399999999976,
+      "inputEnqueueMs": 92.59537499999988,
+      "status": 0,
+      "maxRssKiB": 165888,
+      "metrics": {
+        "engine": "ts-scanner",
+        "initializationMs": 0.08304199999999895,
+        "inputReadDecodeMs": 3.611083999999998,
+        "warmupMs": 26.676959000000004,
+        "processingMs": [
+          19.868208000000003,
+          18.811041000000003,
+          50.59125,
+          53.77129199999999,
+          16.55854199999999
+        ],
+        "count": 72816,
+        "checksum": 83751301
+      }
+    },
+    {
+      "engine": "rust-scanner",
+      "processRound": 3,
+      "sizeMb": 10,
+      "inputBytes": 10000010,
+      "inputUtf16Units": 9872579,
+      "inputSha256": "cc2902b032d39ef7603395b6c94975ab05da0f9282a2545497131e78dc639bd2",
+      "utf8EncodingMs": 3.1935419999999795,
+      "wallMs": 35.81220799999983,
+      "inputEnqueueMs": 6.000625000000127,
+      "status": 0,
+      "maxRssKiB": 13920,
+      "metrics": {
+        "engine": "rust-scanner",
+        "initializationMs": 0.001833,
+        "inputReadDecodeMs": 1.8435000000000001,
+        "warmupMs": 4.7947500000000005,
+        "count": 72816,
+        "checksum": 83751301,
+        "processingMs": [
+          4.7397089999999995,
+          4.868375,
+          4.763958000000001,
+          4.818084000000001,
+          4.75275
+        ]
+      }
+    }
+  ],
+  "summaries": [
+    {
+      "sizeMb": 0.001,
+      "engine": "ts-regex",
+      "processes": 3,
+      "roundsPerProcess": 5,
+      "processingProcessMediansMs": [
+        0.0030409999999960746,
+        0.0030420000000006553,
+        0.003083000000000169
+      ],
+      "processingMedianMs": 0.0030420000000006553,
+      "processingMedianMinMs": 0.0030409999999960746,
+      "processingMedianMaxMs": 0.003083000000000169,
+      "wallMedianMs": 95.35404199999994,
+      "maxRssKiB": 70608
+    },
+    {
+      "sizeMb": 0.001,
+      "engine": "ts-optimized",
+      "processes": 3,
+      "roundsPerProcess": 5,
+      "processingProcessMediansMs": [
+        0.0027079999999983784,
+        0.00274999999999892,
+        0.0023330000000001405
+      ],
+      "processingMedianMs": 0.0027079999999983784,
+      "processingMedianMinMs": 0.0023330000000001405,
+      "processingMedianMaxMs": 0.00274999999999892,
+      "wallMedianMs": 95.08633399999997,
+      "maxRssKiB": 76864
+    },
+    {
+      "sizeMb": 0.001,
+      "engine": "ts-scanner",
+      "processes": 3,
+      "roundsPerProcess": 5,
+      "processingProcessMediansMs": [
+        0.01916699999999949,
+        0.01966600000000085,
+        0.0193329999999996
+      ],
+      "processingMedianMs": 0.0193329999999996,
+      "processingMedianMinMs": 0.01916699999999949,
+      "processingMedianMaxMs": 0.01966600000000085,
+      "wallMedianMs": 94.539625,
+      "maxRssKiB": 70640
+    },
+    {
+      "sizeMb": 0.001,
+      "engine": "rust-scanner",
+      "processes": 3,
+      "roundsPerProcess": 5,
+      "processingProcessMediansMs": [
+        0.0005,
+        0.0005,
+        0.0005
+      ],
+      "processingMedianMs": 0.0005,
+      "processingMedianMinMs": 0.0005,
+      "processingMedianMaxMs": 0.0005,
+      "wallMedianMs": 5.146332999999913,
+      "maxRssKiB": 1872
+    },
+    {
+      "sizeMb": 1,
+      "engine": "ts-regex",
+      "processes": 3,
+      "roundsPerProcess": 5,
+      "processingProcessMediansMs": [
+        0.5457090000000022,
+        0.5552919999999943,
+        0.5747920000000022
+      ],
+      "processingMedianMs": 0.5552919999999943,
+      "processingMedianMinMs": 0.5457090000000022,
+      "processingMedianMaxMs": 0.5747920000000022,
+      "wallMedianMs": 99.6243750000001,
+      "maxRssKiB": 84880
+    },
+    {
+      "sizeMb": 1,
+      "engine": "ts-optimized",
+      "processes": 3,
+      "roundsPerProcess": 5,
+      "processingProcessMediansMs": [
+        0.5573750000000004,
+        0.5974999999999966,
+        0.550292000000006
+      ],
+      "processingMedianMs": 0.5573750000000004,
+      "processingMedianMinMs": 0.550292000000006,
+      "processingMedianMaxMs": 0.5974999999999966,
+      "wallMedianMs": 101.1260420000001,
+      "maxRssKiB": 92224
+    },
+    {
+      "sizeMb": 1,
+      "engine": "ts-scanner",
+      "processes": 3,
+      "roundsPerProcess": 5,
+      "processingProcessMediansMs": [
+        1.9711660000000037,
+        1.7596249999999998,
+        1.7399169999999984
+      ],
+      "processingMedianMs": 1.7596249999999998,
+      "processingMedianMinMs": 1.7399169999999984,
+      "processingMedianMaxMs": 1.9711660000000037,
+      "wallMedianMs": 110.06833400000005,
+      "maxRssKiB": 89408
+    },
+    {
+      "sizeMb": 1,
+      "engine": "rust-scanner",
+      "processes": 3,
+      "roundsPerProcess": 5,
+      "processingProcessMediansMs": [
+        0.474,
+        0.506208,
+        0.476834
+      ],
+      "processingMedianMs": 0.476834,
+      "processingMedianMinMs": 0.474,
+      "processingMedianMaxMs": 0.506208,
+      "wallMedianMs": 8.569791000000123,
+      "maxRssKiB": 3312
+    },
+    {
+      "sizeMb": 10,
+      "engine": "ts-regex",
+      "processes": 3,
+      "roundsPerProcess": 5,
+      "processingProcessMediansMs": [
+        3.941749999999999,
+        4.028165999999999,
+        4.114041
+      ],
+      "processingMedianMs": 4.028165999999999,
+      "processingMedianMinMs": 3.941749999999999,
+      "processingMedianMaxMs": 4.114041,
+      "wallMedianMs": 130.95558299999993,
+      "maxRssKiB": 149872
+    },
+    {
+      "sizeMb": 10,
+      "engine": "ts-optimized",
+      "processes": 3,
+      "roundsPerProcess": 5,
+      "processingProcessMediansMs": [
+        4.6712909999999965,
+        4.208624999999998,
+        4.332917000000002
+      ],
+      "processingMedianMs": 4.332917000000002,
+      "processingMedianMinMs": 4.208624999999998,
+      "processingMedianMaxMs": 4.6712909999999965,
+      "wallMedianMs": 133.78816700000016,
+      "maxRssKiB": 154672
+    },
+    {
+      "sizeMb": 10,
+      "engine": "ts-scanner",
+      "processes": 3,
+      "roundsPerProcess": 5,
+      "processingProcessMediansMs": [
+        19.407999999999994,
+        19.209334000000005,
+        19.868208000000003
+      ],
+      "processingMedianMs": 19.407999999999994,
+      "processingMedianMinMs": 19.209334000000005,
+      "processingMedianMaxMs": 19.868208000000003,
+      "wallMedianMs": 283.56283399999984,
+      "maxRssKiB": 166384
+    },
+    {
+      "sizeMb": 10,
+      "engine": "rust-scanner",
+      "processes": 3,
+      "roundsPerProcess": 5,
+      "processingProcessMediansMs": [
+        4.772,
+        4.7511660000000004,
+        4.763958000000001
+      ],
+      "processingMedianMs": 4.763958000000001,
+      "processingMedianMinMs": 4.7511660000000004,
+      "processingMedianMaxMs": 4.772,
+      "wallMedianMs": 35.81220799999983,
+      "maxRssKiB": 13920
+    }
+  ]
+}
