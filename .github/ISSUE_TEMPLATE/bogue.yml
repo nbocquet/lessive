@@ -1,5 +1,5 @@
 name: Signaler un bogue
-description: Un comportement incorrect de l'application ou du moteur.
+description: Un comportement incorrect de l'application web, du CLI ou du moteur.
 labels: ["bogue"]
 body:
   - type: markdown
@@ -18,17 +18,30 @@ body:
     id: exemple
     attributes:
       label: Exemple inventé qui reproduit le problème
+      description: Pour le CLI, ajoutez la commande exacte et quelques lignes inventées du fichier d'entrée.
       render: text
   - type: input
     id: version
     attributes:
       label: Version
-      description: Affichée en bas de la page (par exemple « Lessive 0.1.0 »), ou le commit.
+      description: Affichée en bas de la page (par exemple « Lessive 0.2.0 »), donnée par `lessive --version` pour le CLI, ou le commit.
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Interface
+      options:
+        - Application web
+        - CLI sans sous-commande
+        - CLI wash
+        - CLI tidy
+        - CLI clean
+    validations:
+      required: true
   - type: input
     id: navigateur
     attributes:
-      label: Navigateur et système
-      placeholder: Firefox 133, macOS 15
+      label: Navigateur (ou Node.js pour le CLI) et système
+      placeholder: Firefox 133, macOS 15 — ou Node.js 26, Ubuntu 24.04
   - type: dropdown
     id: modele
     attributes:

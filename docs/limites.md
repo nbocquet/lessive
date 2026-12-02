@@ -121,7 +121,7 @@ Lessive traite votre texte dans votre navigateur, sans l'envoyer à un serveur d
 
 ## 8. L'état du projet
 
-Lessive en est à sa première version publique (0.1.0). Ses tests automatiques couvrent le moteur et la confidentialité dans Chrome, mais aucune relecture de sécurité indépendante n'a été faite, et il n'est pas validé pour des données de santé ou couvertes par un secret professionnel. N'envoyez pas de données réellement sensibles à un assistant sur la seule foi de Lessive.
+Lessive en est à sa version 0.2.0, la deuxième version publique. Ses tests automatiques couvrent le moteur et la confidentialité dans Chrome, mais aucune relecture de sécurité indépendante n'a été faite, et il n'est pas validé pour des données de santé ou couvertes par un secret professionnel. N'envoyez pas de données réellement sensibles à un assistant sur la seule foi de Lessive.
 
 ## En résumé : avant d'envoyer un texte
 
