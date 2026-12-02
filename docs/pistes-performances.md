@@ -2,7 +2,7 @@
 
 **Statut :** plan de travail du 1er décembre 2026, mis à jour après la campagne du 2 décembre (#50). Les pistes 4.2 (préfiltre) et 4.7 (mémoire de `clean`) sont réalisées, ainsi que le partage du texte normalisé entre dictionnaires ; le reste n'est pas implémenté. La [section 7](#7-suite--prochaine-campagne) prépare la campagne suivante. Les chiffres cités sont ceux de [performances-cli.md](performances-cli.md) ou mesurés pour ce document ; tout le reste est une **hypothèse à vérifier** par mesure avant de modifier le code. Le script de benchmark `scripts/perf/bench-cli.ts` doit servir de référence unique.
 
-La mission de nuit des 1er et 2 décembre 2026 a suivi son [plan](plan-performances-nuit.md) et son [prompt](prompt-agents-performances.md), conservés pour mémoire : cardinalités, session de `clean`, moteur TypeScript, puis prototype Rust. Le prototype Rust n'a pas été retenu, et le moteur reste en TypeScript ([résultats](performances-nuit/resultats.md)).
+La mission de nuit des 1er et 2 décembre 2026 a suivi son [plan](plan-performances-nuit.md), conservé pour mémoire : cardinalités, session de `clean`, moteur TypeScript, puis prototype Rust. Le prototype Rust n'a pas été retenu, et le moteur reste en TypeScript ([résultats](performances-nuit/resultats.md)).
 
 ## 1. Où part le temps
 
