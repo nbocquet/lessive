@@ -84,3 +84,8 @@ Hypothèses à vérifier par profil (`node --cpu-prof`) avant de coder :
 - CoreML accepte-t-il le modèle q8, ou faut-il fp16 ?
 - Le préfiltre du NER (2) préserve-t-il le rappel sur les logs réels ? Les entrées réelles ne doivent pas servir de tests versionnés.
 - Faut-il documenter une recommandation de matériel (Apple Silicon, nombre de cœurs) selon la taille du fichier ?
+
+
+## Résultats partiels du 2 décembre 2026
+
+La session compacte de `clean` est réalisée : RSS médian −35,24 % sur 100 Mo à durée pratiquement identique, repères inchangés ; aucun gain mémoire établi à 10 Mo. La cardinalité exacte inclut désormais les dates dans le banc livré. Les préfiltres et la normalisation partagée ont passé leurs contrôles de parité et une mesure exploratoire d’analyse, mais la matrice CLI reste à terminer : ils ne sont pas intégrés. Rust n’a pas encore été compilé ni mesuré. Voir [le rapport contrôlé](performances-nuit/resultats.md) ; les autres pistes ci-dessus restent des hypothèses.
