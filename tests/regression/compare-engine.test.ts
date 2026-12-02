@@ -49,12 +49,18 @@ describe("comparaison isolée des moteurs", () => {
         { mode: 0o600 },
       );
       const result = run([
-        "--generator", generator,
-        "--variants", `reference=${root},temoin=${root}`,
-        "--lines", "20",
-        "--warmup-lines", "5",
-        "--rounds", "2",
-        "--json", json,
+        "--generator",
+        generator,
+        "--variants",
+        `reference=${root},temoin=${root}`,
+        "--lines",
+        "20",
+        "--warmup-lines",
+        "5",
+        "--rounds",
+        "2",
+        "--json",
+        json,
       ]);
       expect(result.error).toBeUndefined();
       expect(result.status, result.stderr).toBe(0);
@@ -67,16 +73,21 @@ describe("comparaison isolée des moteurs", () => {
       expect(report.corpus.bytes).toBeGreaterThan(0);
       expect(report.corpus.sha256).toMatch(/^[a-f0-9]{64}$/);
       expect(report.warmup.map((r) => [r.label, r.lines])).toEqual([
-        ["reference", 5], ["temoin", 5],
+        ["reference", 5],
+        ["temoin", 5],
       ]);
       expect(report.runs.map((r) => [r.label, r.round, r.order])).toEqual([
-        ["reference", 1, 1], ["temoin", 1, 2],
-        ["temoin", 2, 1], ["reference", 2, 2],
+        ["reference", 1, 1],
+        ["temoin", 1, 2],
+        ["temoin", 2, 1],
+        ["reference", 2, 2],
       ]);
       expect(report.summaries).toHaveLength(2);
       for (const summary of report.summaries) {
         expect(summary.repetitions).toBe(2);
-        const times = report.runs.filter((r) => r.label === summary.label).map((r) => r.milliseconds);
+        const times = report.runs
+          .filter((r) => r.label === summary.label)
+          .map((r) => r.milliseconds);
         expect(times.every((n) => Number.isFinite(n) && n >= 0)).toBe(true);
         expect(summary.milliseconds.median).toBe((times[0]! + times[1]!) / 2);
         expect(summary.milliseconds.mad).toBeCloseTo(Math.abs(times[0]! - times[1]!) / 2, 10);
@@ -105,9 +116,12 @@ describe("comparaison isolée des moteurs", () => {
     try {
       const json = join(dir, "absent.json");
       const base = [
-        "--generator", join(dir, "absent.mjs"),
-        "--variants", "reference=/absent,temoin=/absent",
-        "--json", json,
+        "--generator",
+        join(dir, "absent.mjs"),
+        "--variants",
+        "reference=/absent,temoin=/absent",
+        "--json",
+        json,
       ];
       for (const args of [
         [...base, "--lines", "0"],
