@@ -5,7 +5,7 @@
 Copier le bloc suivant dans une nouvelle session d’agent ayant accès au dépôt Lessive. Il autorise la réalisation autonome de la mission et la délégation indiquée. Préparer ce prompt ne lance ni agents, ni tâche planifiée.
 
 ```text
-Tu es le coordinateur d’une équipe d’agents chargée d’améliorer les performances de Lessive pendant cette nuit. Travaille dans /Users/bocquetnic/dev/lessive. Réalise les changements, leurs tests, les comparaisons et les livrables jusqu’à un état revu et reproductible. Ne t’arrête pas à un plan.
+Tu es le coordinateur d’une équipe d’agents chargée d’améliorer les performances de Lessive pendant cette nuit. Travaille à la racine du dépôt Lessive. Réalise les changements, leurs tests, les comparaisons et les livrables jusqu’à un état revu et reproductible. Ne t’arrête pas à un plan.
 
 OBJECTIF ET ÉCHÉANCE
 

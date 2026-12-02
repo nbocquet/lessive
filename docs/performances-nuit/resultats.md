@@ -120,7 +120,7 @@ Chrome local a exécuté 24 tests avec succès et en a sauté un faute de modèl
 
 ## Artefacts et reprise
 
-Archive durable : [artefacts-2026-12-02.tar.gz](artefacts-2026-12-02.tar.gz), SHA-256 **`605e7bbd2fb15f90983909f8cad5498f15cdf13c6ce6255712f83bbedbedf5d0`**. Elle contient les JSON bruts complets, inventaires de build, commandes de rejeu, journaux de validation et un manifeste d’empreintes de chaque fichier ; aucun corpus ni table de correspondance. Les originaux restent sous `/tmp/lessive-perf-nuit-artifacts/`.
+Archive durable : [artefacts-2026-12-02.tar.gz](artefacts-2026-12-02.tar.gz), SHA-256 **`79865433921b6c248db86fe7514792415836d409c2c375a07525d030843f50e5`**. Elle contient les JSON bruts complets, inventaires de build, commandes de rejeu, journaux de validation et un manifeste d’empreintes de chaque fichier ; aucun corpus ni table de correspondance. Les originaux restent sous `/tmp/lessive-perf-nuit-artifacts/`.
 
 [Archive complémentaire](mesures-complementaires-2026-12-02.tar.gz), SHA-256 `9274ee3b669b10c8f8ade3090d10d9806d55013fee018ac53658258ebcc031e6`. Elle contient les 51 fichiers de la matrice reprise, des contrôles courriels et lignes longues, du profil mémoire, de la parité et de la validation, avec un manifeste d’empreintes individuelles. Le JSON natif Rust a pour SHA-256 `213b1ac761af68874b30d1c2c19c39c367ba8ad6bda46fe69f7ea717bf68a4cc`.
 
