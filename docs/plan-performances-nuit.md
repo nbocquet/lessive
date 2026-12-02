@@ -2,7 +2,9 @@
 
 Préparer des améliorations mesurées du CLI et du moteur partagé pendant une nuit de travail autonome : corriger les mesures de cardinalité, réduire la mémoire de `clean`, accélérer les règles et les dictionnaires, puis comparer un prototype Rust au TypeScript optimisé. Les sorties et les détections doivent rester identiques. Les changements proposés seront livrés pour revue, sans fusion ni publication automatique.
 
-Le [prompt d’exécution](prompt-agents-performances.md) contient les instructions directement transmissibles à un agent coordinateur. Ce plan définit les étapes et leurs critères de décision ; aucune optimisation décrite ici n’est encore réalisée.
+**Statut :** mission exécutée les 1er et 2 décembre 2026 et livrée par la PR #50 ; ce plan est conservé pour mémoire. Les [résultats](performances-nuit/resultats.md) donnent ce qui a été retenu (session compacte, préfiltres, normalisation partagée) et écarté (prototype Rust, resté sur sa branche expérimentale).
+
+Le [prompt d’exécution](prompt-agents-performances.md) contient les instructions transmises à l’agent coordinateur. Ce plan définit les étapes et leurs critères de décision.
 
 ## Référence et périmètre
 

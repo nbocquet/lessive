@@ -1,5 +1,7 @@
 # Prompt pour les agents de la mission performances
 
+**Statut :** utilisé pour la mission des 1er et 2 décembre 2026 (PR #50), conservé pour mémoire. Voir les [résultats](performances-nuit/resultats.md).
+
 Copier le bloc suivant dans une nouvelle session d’agent ayant accès au dépôt Lessive. Il autorise la réalisation autonome de la mission et la délégation indiquée. Préparer ce prompt ne lance ni agents, ni tâche planifiée.
 
 ```text
