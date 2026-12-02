@@ -135,6 +135,8 @@ try {
   );
 } catch {
   // Ne jamais recopier une exception de sous-processus ou le contenu d'une sortie.
-  process.stderr.write("Impossible de créer le rapport JSON ; sa destination doit être nouvelle.\n");
+  process.stderr.write(
+    "Impossible de créer le rapport JSON ; sa destination doit être nouvelle.\n",
+  );
   process.exitCode = 1;
 }
