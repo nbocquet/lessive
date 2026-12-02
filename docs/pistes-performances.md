@@ -1,6 +1,8 @@
 # Pistes d'amélioration des performances
 
-**Statut :** plan de travail du 1er décembre 2026. Rien ci-dessous n'est implémenté sauf mention contraire. Les chiffres cités sont ceux de [performances-cli.md](performances-cli.md) ou mesurés pour ce document ; tout le reste est une **hypothèse à vérifier** par mesure avant de modifier le code. Le script de benchmark `scripts/perf/bench-cli.ts` (en préparation) doit servir de référence unique.
+**Statut :** plan de travail du 1er décembre 2026, mis à jour après la campagne du 2 décembre (#50). Les pistes 4.2 (préfiltre) et 4.7 (mémoire de `clean`) sont réalisées, ainsi que le partage du texte normalisé entre dictionnaires ; le reste n'est pas implémenté. Les chiffres cités sont ceux de [performances-cli.md](performances-cli.md) ou mesurés pour ce document ; tout le reste est une **hypothèse à vérifier** par mesure avant de modifier le code. Le script de benchmark `scripts/perf/bench-cli.ts` doit servir de référence unique.
+
+Le [plan pour la mission de nuit](plan-performances-nuit.md) précise l’ordre de réalisation après analyse du benchmark complet : cardinalités, session de `clean`, moteur TypeScript, puis prototype Rust. Le [prompt des agents](prompt-agents-performances.md) permet de lancer cette mission dans une nouvelle session.
 
 ## 1. Où part le temps
 
@@ -61,19 +63,19 @@ Déposer le modèle à la main dans `models/Xenova/camembert-ner` (jamais télé
 Hypothèses à vérifier par profil (`node --cpu-prof`) avant de coder :
 
 1. **Coût par catégorie de règle** : mesurer chaque pack et chaque règle (désactivation une à une). Les lignes courtes à 20 000 lignes/s laissent supposer un coût fixe par ligne (allocations, passes d'expressions régulières) plus qu'un coût par caractère.
-2. **Préfiltre par littéraux** : sauter une règle quand la ligne ne contient aucun caractère ou mot indispensable (`@` pour les courriels, `:` pour les IPv6, chiffres pour les téléphones). Gain probable sur les logs, à valider sans perte de détections (tests de pack inchangés).
+2. **Préfiltre par littéraux** — *réalisé (#50)* : `src/core/recognizers/pattern-prefilter.ts` déduit de chaque motif des fragments littéraux nécessaires et saute la règle quand aucun n'est présent. Avec le partage du texte normalisé entre dictionnaires, l'analyse seule est 23,9 % plus rapide sur 30 000 lignes de logs synthétiques, avec une parité complète des détections.
 3. **`--language fr|en`** déjà disponible : mesurer son effet réel ; en faire le défaut conseillé pour de gros fichiers si le gain est net.
 4. **Écriture par lots** : le CLI attend chaque écriture ligne par ligne ; regrouper plusieurs lignes par écriture réduit les attentes, à condition de garder la contre-pression et la mémoire bornée.
 5. **Lecture et analyse en parallèle** : séparer lecture/écriture et analyse (un worker) pour recouvrir les entrées-sorties et le calcul.
 6. **Découpage d'un gros fichier en tronçons traités en parallèle** : sans conséquence pour `wash` et `tidy`, **incompatible tel quel avec `clean`** (la table de repères est partagée et l'ordre d'apparition fixe les numéros). Pour `clean`, il faudrait deux passes ou une table partagée ; ne pas l'envisager avant les gains simples.
-7. **Mémoire de `clean`** : proportionnelle aux valeurs distinctes (mesure : +140 Mo pour 400 000 valeurs distinctes). Mesurer la courbe, puis décider si un plafond ou un avertissement est utile. Ne pas promettre la borne mémoire du masquage V1.
+7. **Mémoire de `clean`** — *réalisé (#50)* : la session ne retient qu'une clé et un numéro par valeur (−35,24 % de pic mémoire médian sur 100 Mo). La mémoire reste proportionnelle aux valeurs distinctes : aucun plafond ni avertissement n'est ajouté, et la borne mémoire du masquage V1 n'est pas promise.
 8. **Démarrage à froid** (chargement des packs, import dynamique du NER) : mesurer `--help`, fichier vide et petit fichier ; utile pour les nombreux petits fichiers.
 
 ## 5. Méthode
 
 - Une mesure sans protocole n'est pas une mesure : même machine, charge notée, plusieurs passages, médiane et écart, un seul paramètre qui change à la fois.
 - Chaque optimisation s'accompagne de son avant/après dans [performances-cli.md](performances-cli.md), avec la commande exacte, et ne dégrade ni les détections ni la confidentialité (R5, R7).
-- Ordre proposé : (1) mesurer avec le script de benchmark, (2) profil des règles et gains simples de la section 4, (3) lots NER, (4) CoreML, (5) parallélisme, (6) le reste selon les chiffres.
+- Ordre proposé : (1) mesurer avec le script de benchmark, (2) profil des règles et gains simples de la section 4 (préfiltre et mémoire de `clean` faits), (3) lots NER, (4) CoreML, (5) parallélisme, (6) le reste selon les chiffres.
 - Données de test : uniquement synthétiques, générées à l'exécution et jamais versionnées (R10).
 
 ## 6. Questions ouvertes
@@ -82,3 +84,10 @@ Hypothèses à vérifier par profil (`node --cpu-prof`) avant de coder :
 - CoreML accepte-t-il le modèle q8, ou faut-il fp16 ?
 - Le préfiltre du NER (2) préserve-t-il le rappel sur les logs réels ? Les entrées réelles ne doivent pas servir de tests versionnés.
 - Faut-il documenter une recommandation de matériel (Apple Silicon, nombre de cœurs) selon la taille du fichier ?
+
+
+## Résultats du 2 décembre 2026
+
+La session compacte de `clean` réduit le RSS médian de 35,24 % sur 100 Mo. La durée médiane est pratiquement identique et les repères sont inchangés. Le comptage exact confirme que les dates dominent la cardinalité des logs de cette campagne.
+
+Les préfiltres réduisent le temps d’analyse de 16,3 % et la normalisation partagée de 3,4 % sur les 30 000 lignes testées. Ensemble, ils le réduisent de 23,9 %. La comparaison CLI avec session compacte donne environ 23 % de temps en moins à 100 Mo. Les mesures de courriels et de lignes longues confirment l’intérêt de la combinaison sur ces cas. Le moteur de production reste en TypeScript. Voir [le rapport contrôlé](performances-nuit/resultats.md) pour les cas, la parité et les résultats bruts.

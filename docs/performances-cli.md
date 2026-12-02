@@ -152,3 +152,10 @@ Croissance de clean (`--scenarios memory`, 200 000 lignes de 23,4 Mo, toutes ave
 Fils de 10 courriels (6 fils d'environ 17,8 Ko et 540 lignes), moteur en processus, règles seules : analyse p50 8 ms, parcours complet (analyse, pseudonymisation, réidentification) p50 9,5 ms ; CLI, un processus par fil : p50 environ 285 ms, dominé par le démarrage (voir `--scenarios coldstart`).
 
 Les passages de 100 et 300 Mo, ainsi que toutes les mesures NER, n'ont pas été exécutés avec ce script. Le mode `--quick` ne sert qu'à valider le script : ses chiffres sont trop petits pour être interprétés, notamment pour la mémoire.
+
+
+## Campagne contrôlée du 2 décembre 2026 — règles seules
+
+Référence de code `1a21183`, Node 26.13.1, Apple M5, graine 20261201 ; banc corrigé, données synthétiques, sans NER. La session compacte de `clean` réduit le RSS médian sur 100 Mo de 503 568 à 326 112 Kio (−35,24 %, trois paires alternées), avec temps médian de 114,5138 contre 114,3452 s, pratiquement identique. Sur 10 Mo, aucun gain mémoire établi. Sur 300 Mo, un passage donne 1 620 976 contre 573 264 Kio (−64,63 %) ; ce passage ne prouve pas un gain de vitesse.
+
+Le comptage exact à 300 Mo établit 2 765 990 clés DATE et 2 845 992 entrées au total ; le dénominateur indices × 3 était incomplet. Δ RSS / entrée n’est pas la taille exacte de la table. Les corrections login/personne/dossier privé sont préservées. Les préfiltres et la normalisation partagée sont retenus. Avec la session compacte, la combinaison réduit le temps médian à 100 Mo de 23,26 % pour `wash` et de 23,49 % pour `clean`. Les lots de courriels et les trois cas longs mesurés sont aussi plus rapides. Le prototype Rust est documenté sur sa branche expérimentale. [Protocole, mesures brutes, tests et limites](performances-nuit/resultats.md).

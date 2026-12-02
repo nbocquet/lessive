@@ -10,7 +10,6 @@ import type { ActiveRule } from "../registry/index.ts";
 import { AbortError, DictionaryRecognizer, PatternRecognizer } from "../recognizers/index.ts";
 import {
   MAX_INPUT_LENGTH,
-  type AnalysisContext,
   type AnalysisResult,
   type Detection,
   type Language,
@@ -18,6 +17,11 @@ import {
   type Recognizer,
   type Rule,
 } from "../types/index.ts";
+import {
+  DICTIONARY_INPUTS,
+  DictionaryInputs,
+  type DictionaryAnalysisContext,
+} from "../recognizers/dictionary-input.ts";
 import { getValidator } from "../validators/index.ts";
 import { mergeAddressParts } from "./merge-addresses.ts";
 import { mergeAdjacentPersons } from "./merge-persons.ts";
@@ -145,13 +149,17 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
       const view = urlQueryView(original, signal);
       text = view?.text ?? original;
       let counter = 0;
-      const ctx: AnalysisContext = {
+      const ctx: DictionaryAnalysisContext = {
+        [DICTIONARY_INPUTS]: new DictionaryInputs(),
         nextId: () => `d${++counter}`,
         ...(language ? { language } : {}),
         ...(signal ? { signal } : {}),
       };
       const warnings: string[] = [];
       const raw: Detection[] = [];
+      // Chaque cache appartient à une seule vue de cette analyse (aucun texte retenu).
+      const prefilters = new Map<string, boolean>();
+      const emailPrefilters = view ? new Map<string, boolean>() : prefilters;
 
       for (const r of recognizers) {
         if (signal?.aborted) throw new AbortError();
@@ -159,7 +167,11 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
         // Un + de query sépare les mots et groupes téléphoniques, mais reste légal dans la
         // partie locale d'un courriel. La variante EMAIL garde exactement les mêmes positions.
         const input = view && r.supportedEntities.includes("EMAIL") ? view.emailText : text;
-        raw.push(...(await r.analyze(input, ctx)));
+        raw.push(
+          ...(await (r instanceof PatternRecognizer
+            ? r.analyze(input, ctx, input === text ? prefilters : emailPrefilters)
+            : r.analyze(input, ctx))),
+        );
       }
 
       if (ner) {

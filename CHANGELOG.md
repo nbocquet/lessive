@@ -13,6 +13,10 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ### Corrigé
 
+- Le banc CLI compte les dates et les clés normalisées par type dans une passe séparée, expose les métriques brutes et les répétitions réelles, et préserve le contenu du dossier parent.
+- Le CLI `clean` retient moins de mémoire pour les fichiers contenant de nombreuses dates distinctes, sans modifier les repères ni les normalisations ; les gains mesurés et leurs limites sont documentés dans `docs/performances-cli.md`.
+- Le moteur accélère l’analyse des règles et des dictionnaires en écartant les motifs dont un fragment nécessaire est absent et en partageant le texte normalisé entre dictionnaires compatibles.
+
 - Les logins contextualisés couvrent entièrement les comptes `DOMAINE\compte` et les valeurs longues, sans laisser de suffixe lisible. Les logins dérivés d’un nom complet détecté retrouvent le repère de la personne, y compris après `user=` ou `for user`.
 - Le benchmark CLI crée un sous-dossier privé à chaque exécution : `--dir` désigne son parent, dont les fichiers préexistants sont préservés pendant la génération et le nettoyage.
 
