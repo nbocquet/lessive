@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -68,6 +69,50 @@ describe("métrologie du CLI", () => {
     });
     expect(Object.values(counter.result()).reduce((n, c) => n + c.sessionEntries, 0)).toBe(6);
     expect(normalizedKey("fr14 2004 1010", "IBAN")).toBe("FR1420041010");
+  });
+
+  it("préserve le corpus contrôlé de référence après instrumentation des URL", () => {
+    // Empreinte du warmup-reference.json de la campagne initiale, banc 9ef7180.
+    const generator = new LogGen(20261201, 0.5, 20000);
+    const hash = createHash("sha256");
+    let bytes = 0;
+    while (bytes < 1000000) {
+      const line = generator.next() + "\n";
+      bytes += Buffer.byteLength(line);
+      hash.update(line);
+    }
+    expect(hash.digest("hex")).toBe(
+      "be42a755ed53bf75e5acca2ba57e972757982efe6ef64e2c58c0709548c975eb",
+    );
+  });
+
+  it("compte les URL générées sans modifier le texte ni le PRNG", () => {
+    const generator = new LogGen(20261201, 1, 20000);
+    const untracked = new LogGen(20261201, 1, 20000);
+    const counter = new CardinalityCounter();
+    let renderedOccurrences = 0;
+    for (let i = 0; i < 200; i++) {
+      const planted: Planted[] = [];
+      const line = generator.next(planted);
+      expect(line).toBe(untracked.next());
+      renderedOccurrences += line.includes("https://app.example.org/") ? 1 : 0;
+      counter.addGenerated(planted);
+    }
+    expect(renderedOccurrences).toBeGreaterThan(0);
+    expect(counter.result().URL).toMatchObject({
+      generatedOccurrences: renderedOccurrences,
+      generatedDistinctRawValues: 1,
+      generatedDistinctNormalizedForms: 1,
+      detectedOccurrences: 0,
+    });
+    const known = new CardinalityCounter();
+    known.addGenerated(
+      Array.from({ length: 3 }, () => ({ type: "URL", value: "https://app.example.org/" })),
+    );
+    expect(known.result().URL).toMatchObject({
+      generatedOccurrences: 3,
+      generatedDistinctRawValues: 1,
+    });
   });
 
   it("distingue formes normalisées de noms et entités réellement résolues", () => {

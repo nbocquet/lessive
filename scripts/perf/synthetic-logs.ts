@@ -237,6 +237,7 @@ export class LogGen {
         note("IP", v4);
         return `${v4} - ${who.login} [${this.stamp(0)}] "GET ${PATHS[n % PATHS.length]} HTTP/1.1" 200 ${n} "-" "Mozilla/5.0 (X11; Linux x86_64)"`;
       case 1:
+        note("URL", "https://app.example.org/");
         note("LOGIN", who.login);
         note("IP", v6);
         return `${v6} - ${who.login} [${this.stamp(0)}] "POST /api/v1/items HTTP/1.1" 201 ${n} "https://app.example.org/" "curl/8.4"`;
