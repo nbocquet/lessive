@@ -40,7 +40,7 @@ describe("binaire CLI compilé", () => {
     expect((await execute([])).stdout).toBe("");
     expect(await execute(["--version", "--ner", "/absent"])).toMatchObject({
       code: 0,
-      stdout: "0.1.0\n",
+      stdout: "0.2.0\n",
       stderr: "",
     });
     expect((await execute(["--help"])).stdout).toContain("--mask-dates");

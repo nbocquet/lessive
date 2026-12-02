@@ -62,7 +62,7 @@ Aucune étape d'enregistrement : le dossier est découvert automatiquement.
 |---|---|
 | `id` | kebab-case, unique, stable (`country-ze`). Il apparaît dans les identifiants de règles. |
 | `version` | version sémantique du pack. |
-| `engineVersion` | version minimale du moteur (`ENGINE_VERSION` dans `src/core/index.ts`, aujourd'hui `0.1.0`). Un moteur plus ancien refuse le pack. |
+| `engineVersion` | version minimale du moteur (`ENGINE_VERSION` dans `src/core/index.ts`, aujourd'hui `0.2.0`). Un moteur plus ancien refuse le pack. |
 | `type` | `global`, `country`, `language` ou `domain`. |
 | `name`, `description` | affichés dans les réglages. |
 | `dependencies` | facultatif : identifiants des packs requis. Dépendances manquantes ou cycle : le chargement échoue. |
