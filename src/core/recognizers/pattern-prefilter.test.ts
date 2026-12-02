@@ -119,6 +119,18 @@ describe("préfiltre des littéraux nécessaires", () => {
     }
   });
 
+  it("laisse les assemblages de substitutions UTF-16 au moteur natif", () => {
+    for (const source of [
+      "\\uD83D\\uDE00",
+      "\\uD83D" + String.fromCharCode(0xde00),
+      String.fromCharCode(0xd83d) + "\\uDE00",
+      "\\u{1f600}",
+    ]) {
+      assertNecessary(source, "u", ["😀", "😀abc"]);
+      expect(patternPrefilter(source, "u")).toBeUndefined();
+    }
+  });
+
   it("se désactive quand une branche n'impose aucun littéral", () => {
     expect(patternPrefilter("abc|[0-9]+", "")).toBeUndefined();
     expect(patternPrefilter("(?:abc)?", "")).toBeUndefined();
