@@ -8,7 +8,7 @@ Le CLI V1 (#25), puis ses sous-commandes `wash`, `tidy` et `clean` avec le type 
 
 ## Performances
 
-Suite des [pistes d'amélioration](docs/pistes-performances.md), par ordre de priorité. Chaque gain se mesure avec `scripts/perf/bench-cli.ts` avant d'être retenu.
+Suite des [pistes d'amélioration](docs/pistes-performances.md), par ordre de priorité ; le détail et les critères sont dans [sa section 7](docs/pistes-performances.md#7-suite--prochaine-campagne). Chaque gain se mesure avec `scripts/perf/bench-cli.ts` avant d'être retenu.
 
 - [ ] NER : regrouper les segments en lots (1, 8, 32 et 128) et mesurer le débit. C'est le principal levier : le NER est plusieurs centaines de fois plus lent que les règles.
 - [ ] NER : essayer CoreML via onnxruntime (`--ner-device coreml`), selon les critères d'acceptation de la section 3 des pistes.

@@ -1,8 +1,8 @@
 # Pistes d'amélioration des performances
 
-**Statut :** plan de travail du 1er décembre 2026, mis à jour après la campagne du 2 décembre (#50). Les pistes 4.2 (préfiltre) et 4.7 (mémoire de `clean`) sont réalisées, ainsi que le partage du texte normalisé entre dictionnaires ; le reste n'est pas implémenté. Les chiffres cités sont ceux de [performances-cli.md](performances-cli.md) ou mesurés pour ce document ; tout le reste est une **hypothèse à vérifier** par mesure avant de modifier le code. Le script de benchmark `scripts/perf/bench-cli.ts` doit servir de référence unique.
+**Statut :** plan de travail du 1er décembre 2026, mis à jour après la campagne du 2 décembre (#50). Les pistes 4.2 (préfiltre) et 4.7 (mémoire de `clean`) sont réalisées, ainsi que le partage du texte normalisé entre dictionnaires ; le reste n'est pas implémenté. La [section 7](#7-suite--prochaine-campagne) prépare la campagne suivante. Les chiffres cités sont ceux de [performances-cli.md](performances-cli.md) ou mesurés pour ce document ; tout le reste est une **hypothèse à vérifier** par mesure avant de modifier le code. Le script de benchmark `scripts/perf/bench-cli.ts` doit servir de référence unique.
 
-Le [plan pour la mission de nuit](plan-performances-nuit.md) précise l’ordre de réalisation après analyse du benchmark complet : cardinalités, session de `clean`, moteur TypeScript, puis prototype Rust. Le [prompt des agents](prompt-agents-performances.md) permet de lancer cette mission dans une nouvelle session.
+La mission de nuit des 1er et 2 décembre 2026 a suivi son [plan](plan-performances-nuit.md) et son [prompt](prompt-agents-performances.md), conservés pour mémoire : cardinalités, session de `clean`, moteur TypeScript, puis prototype Rust. Le prototype Rust n'a pas été retenu, et le moteur reste en TypeScript ([résultats](performances-nuit/resultats.md)).
 
 ## 1. Où part le temps
 
@@ -16,7 +16,15 @@ Le [plan pour la mission de nuit](plan-performances-nuit.md) précise l’ordre 
 | NER CPU q8, 10 Mo | 693 s (environ 14 Ko/s), pic RSS 1,18 Go | performances-cli.md |
 | NER WebGPU q8, ligne de 999 caractères | 145,97 ms/ligne, soit 2,57 fois plus lent que le CPU | performances-cli.md |
 
+Ces mesures datent du 1er décembre 2026, **avant** les optimisations de la #50 : elles décrivent l'ordre de grandeur, pas l'état actuel des règles ni de `clean`.
+
 Conclusion : le **NER domine très largement** dès qu'il est activé (plusieurs centaines de fois plus lent que les règles sur des lignes de 1 000 caractères : 56,85 ms contre environ 0,13 ms par ligne). Les règles seules sont déjà rapides ; leurs gains possibles sont d'un autre ordre et concernent surtout les lignes courtes.
+
+### Après la campagne du 2 décembre 2026
+
+La session compacte de `clean` réduit le RSS médian de 35,24 % sur 100 Mo. La durée médiane est pratiquement identique et les repères sont inchangés. Le comptage exact confirme que les dates dominent la cardinalité des logs de cette campagne.
+
+Les préfiltres réduisent le temps d’analyse de 16,3 % et la normalisation partagée de 3,4 % sur les 30 000 lignes testées. Ensemble, ils le réduisent de 23,9 %. La comparaison CLI avec session compacte donne environ 23 % de temps en moins à 100 Mo. Les mesures de courriels et de lignes longues confirment l’intérêt de la combinaison sur ces cas. Le moteur de production reste en TypeScript. Voir [le rapport contrôlé](performances-nuit/resultats.md) pour les cas, la parité et les résultats bruts.
 
 ## 2. NER : leviers par ordre de rapport gain / effort
 
@@ -82,12 +90,44 @@ Hypothèses à vérifier par profil (`node --cpu-prof`) avant de coder :
 
 - Le gain d'un lot NER est-il suffisant pour que le NER devienne praticable sur des logs de 100 Mo ?
 - CoreML accepte-t-il le modèle q8, ou faut-il fp16 ?
-- Le préfiltre du NER (2) préserve-t-il le rappel sur les logs réels ? Les entrées réelles ne doivent pas servir de tests versionnés.
+- Ne pas appeler le NER sur certaines lignes (section 2, piste 2) préserve-t-il le rappel sur les logs réels ? Les entrées réelles ne doivent pas servir de tests versionnés.
 - Faut-il documenter une recommandation de matériel (Apple Silicon, nombre de cœurs) selon la taille du fichier ?
 
+## 7. Suite : prochaine campagne
 
-## Résultats du 2 décembre 2026
+Plan préparé le 2 décembre 2026, après la version 0.2.0. Rien n'est commencé. Chaque étape est livrée par sa propre PR, avec son avant/après dans [performances-cli.md](performances-cli.md), une ligne au CHANGELOG si le gain est visible, et l'abandon consigné quand le critère n'est pas atteint.
 
-La session compacte de `clean` réduit le RSS médian de 35,24 % sur 100 Mo. La durée médiane est pratiquement identique et les repères sont inchangés. Le comptage exact confirme que les dates dominent la cardinalité des logs de cette campagne.
+### 7.1 Référence
 
-Les préfiltres réduisent le temps d’analyse de 16,3 % et la normalisation partagée de 3,4 % sur les 30 000 lignes testées. Ensemble, ils le réduisent de 23,9 %. La comparaison CLI avec session compacte donne environ 23 % de temps en moins à 100 Mo. Les mesures de courriels et de lignes longues confirment l’intérêt de la combinaison sur ces cas. Le moteur de production reste en TypeScript. Voir [le rapport contrôlé](performances-nuit/resultats.md) pour les cas, la parité et les résultats bruts.
+- Figer la référence sur l'étiquette `v0.2.0`, et refaire sur la même machine les scénarios `logs`, `rules`, `coldstart`, `language` et `latency` de `scripts/perf/bench-cli.ts`. Les chiffres du 1er décembre cités ci-dessous datent d'avant la #50 : ils orientent le choix des étapes, ils ne servent pas de référence.
+- Pour le NER, déposer le modèle à la main dans `models/Xenova/camembert-ner` (jamais téléchargé par un agent) et mesurer `scripts/perf/compare-ner-devices.ts` sur la référence : débit par ligne, lignes courtes et longues, pic RSS.
+
+### 7.2 Règles seules : gains simples (risque faible)
+
+Ordre de grandeur mesuré le 1er décembre (rapport [2026-12-01-m5-before.json](benchmarks/2026-12-01-m5-before.json)) : le pack Dates représente 762 ms sur 2 684 ms d'analyse (28 %), `lang-fr-en` 549 ms ; `--language fr` réduit la durée de `wash` de 16 % à sortie identique ; le CLI démarre en 99 ms (`--version`) et en 127 ms avec les packs chargés (fichier vide), pic RSS de 60 à 108 Mo.
+
+1. **Coût par règle** : étendre le scénario `rules` du pack au niveau de la règle, puis réécrire les motifs les plus coûteux du pack Dates. Les packs restent des données (R8) ; critère : tests de packs et parité inchangés.
+2. **Écriture groupée** : la boucle de `src/cli/run.ts` attend chaque écriture ligne par ligne (`output.write`). Regrouper les sorties dans un tampon borné (par exemple 64 Kio), vidé à la fin et avant toute erreur. Critère : sorties octet pour octet identiques, contre-pression et codes de sortie conservés, gain d'au moins 10 % sur les lignes courtes, sinon abandon.
+3. **Démarrage à froid** : décomposer les 127 ms (import du moteur, chargement et validation des packs, compilation des motifs et des préfiltres). Ne charger que les packs utiles à la langue demandée est une piste ; critère : au moins 20 % de moins sur un fichier vide, détections identiques.
+4. **`--language`** : remesurer après la #50 et, si le gain reste net, recommander `--language fr` ou `en` pour les gros fichiers dans le README.
+
+### 7.3 NER par lots (le principal levier)
+
+Le contrat `NerEngine.recognize(text, ctx)` (`src/core/types/recognizer.ts`) traite un texte à la fois, et le CLI analyse une ligne puis attend son écriture avant de lire la suivante. Deux façons d'obtenir des lots :
+
+- **Sans changer de contrat (à privilégier)** : un moteur NER qui regroupe les appels `recognize` reçus dans un court intervalle et les envoie en un seul appel au pipeline Transformers.js, puis rend à chacun ses détections. Le CLI analyse alors une fenêtre bornée de lignes en parallèle. La pseudonymisation et l'écriture restent séquentielles, dans l'ordre des lignes : la numérotation des repères de `clean` dépend de l'ordre d'apparition. L'application web n'est pas concernée.
+- **Avec un nouveau contrat** (`recognizeBatch`) : plus simple à raisonner, mais il modifie `src/core/types` et demande l'accord explicite du mainteneur (R11).
+
+À vérifier d'abord : que le pipeline `token-classification` de Transformers.js 4.3 accepte un tableau d'entrées sans agrégation et rend, pour chaque entrée, les jetons bruts avec leur `index`, dont dépend `src/ner/postprocess.ts`. Mesurer des lots de 1, 8, 32 et 128 segments, triés par longueur.
+
+Critères : débit au moins doublé sur 1 Mo et 10 Mo ; détections identiques au traitement ligne par ligne sur le corpus d'évaluation, ou écarts relus et inférieurs à 1 % ; pic RSS documenté, fenêtre de lignes bornée.
+
+### 7.4 CoreML, après les lots
+
+Le GPU n'est rentable qu'avec des lots. La voie A de la section 3 (CoreML via onnxruntime) se mesure donc sur le meilleur lot de l'étape 7.3, avec les mêmes critères d'acceptation.
+
+### 7.5 Plus tard, selon les chiffres
+
+- Parallélisme par `worker_threads` pour `wash` et `tidy` (pas `clean`, voir la piste 4.6), seulement si les étapes précédentes laissent un écart significatif.
+- Pistes 2 à 6 de la section 2 (éviter des appels au NER, cache, modèle plus léger), chacune évaluée contre le rappel.
+- Le prototype Rust n'est pas repris : sur le motif mesuré, la RegExp du chemin TypeScript optimisé était déjà aussi rapide ([résultats](performances-nuit/resultats.md)).
