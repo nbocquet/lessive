@@ -14,7 +14,9 @@
  * Confidentialité (R5) : les diagnostics et le rapport ne contiennent que des compteurs, des
  * durées et des tailles, jamais une ligne ni une valeur générée.
  */
-import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import process from "node:process";
+import { spawn, execFileSync } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import {
   access,
@@ -29,7 +31,7 @@ import {
 } from "node:fs/promises";
 import { once } from "node:events";
 import { cpus, platform, release, tmpdir, totalmem } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   ENGINE_VERSION,
@@ -41,6 +43,18 @@ import {
   type TransformPlan,
 } from "../../src/core/index.ts";
 import { bundledPackDirs, loadPackDir } from "../../packs/_tools/load.ts";
+
+import type { TypeCardinality } from "./cardinality.ts";
+import {
+  rng,
+  person,
+  ip4,
+  ip6,
+  FIRST,
+  LogGen,
+  type Planted,
+  type LogVariation,
+} from "./synthetic-logs.ts";
 
 // ---------- arguments ----------
 
@@ -57,16 +71,26 @@ const USAGE = `Usage : node scripts/perf/bench-cli.ts [options]
   --json <fichier>        écrit aussi le rapport en JSON
   --seed <n>              graine (défaut : 20261201)
   --ratio <0..1>          proportion de lignes de log contenant des données (défaut : 0.5)
-  --distinct <n>          valeurs distinctes par type dans les logs (défaut : 20000)
+  --distinct <n>          indices possibles des identités/IP (défaut : 20000 ; dates indépendantes)
   --threads <n>           fils de 10 courriels par langue (défaut : 10)
   --sample-lines <n>      lignes de l'échantillon des mesures annexes (défaut : 30000)
-  --repeat <n>            répétitions des petites mesures CLI, médiane retenue (défaut : 3)
+  --repeat <n>            répétitions logs, mémoire et petites mesures CLI (défaut : 3 ; fils : un passage par fil)
+  --commands a,b         commandes logs/fils : wash,tidy,clean (défaut : les trois)
+  --binary <chemin>      binaire CLI compilé à mesurer (défaut : dist-cli local)
+  --cardinality <mode>   exact (défaut), skip ; passe séparée hors temps/RSS du CLI
+  --warmup <n>           passages CLI exclus avant chaque cas répété (défaut : 0)
+  --variation <mode>     both (défaut), dates, identities : dimensions variables des logs
   --ner <dossier>         modèle NER local : ajoute des lignes « +NER » si le dossier est lisible
   --ner-max-mb <n>        taille maximale des logs mesurés avec NER (défaut : 1)
   --help                  cette aide
 `;
 
 interface Options {
+  commands: ("wash" | "tidy" | "clean")[];
+  binary: string;
+  cardinality: "exact" | "skip";
+  warmup: number;
+  variation: LogVariation;
   quick: boolean;
   sizes: number[];
   scenarios: Set<string>;
@@ -111,6 +135,11 @@ function parseOptions(argv: string[]): Options {
       values.set(arg, "1");
     } else if (
       [
+        "--commands",
+        "--binary",
+        "--cardinality",
+        "--warmup",
+        "--variation",
         "--sizes",
         "--scenarios",
         "--dir",
@@ -156,7 +185,21 @@ function parseOptions(argv: string[]): Options {
     else if (name === "threads" || name === "logs" || EXTRAS.includes(name)) scenarios.add(name);
     else fail(`Scénario inconnu : ${name}.`);
   }
+  const commands = (values.get("--commands") ?? "wash,tidy,clean").split(",");
+  if (!commands.length || commands.some((c) => !["wash", "tidy", "clean"].includes(c)))
+    fail("Commandes invalides.");
+  const cardinality = values.get("--cardinality") ?? "exact";
+  if (cardinality !== "exact" && cardinality !== "skip") fail("Mode de cardinalité invalide.");
+  const variation = values.get("--variation") ?? "both";
+  if (!["both", "dates", "identities"].includes(variation)) fail("Variation invalide.");
   return {
+    commands: commands as Options["commands"],
+    binary: values.has("--binary")
+      ? resolve(values.get("--binary")!)
+      : fileURLToPath(new URL("../../dist-cli/src/cli/main.js", import.meta.url)),
+    cardinality,
+    warmup: Math.floor(num("--warmup", 0, 0, 20)),
+    variation: variation as LogVariation,
     quick,
     sizes,
     scenarios,
@@ -175,22 +218,11 @@ function parseOptions(argv: string[]): Options {
   };
 }
 
+const startedAt = new Date().toISOString();
 const opt = parseOptions(process.argv.slice(2));
 const log = (message: string) => process.stderr.write(`${message}\n`);
 
 // ---------- utilitaires ----------
-
-/** PRNG mulberry32 : graine fixe, suite reproductible. */
-function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function percentile(sorted: number[], p: number): number {
   if (sorted.length === 0) return NaN;
@@ -198,10 +230,10 @@ function percentile(sorted: number[], p: number): number {
 }
 
 function median(values: number[]): number {
-  return percentile(
-    [...values].sort((a, b) => a - b),
-    50,
-  );
+  const sorted = [...values].sort((a, b) => a - b);
+  if (!sorted.length) return NaN;
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
 
 const fmt = (n: number, digits = 2) =>
@@ -216,6 +248,13 @@ interface Section {
   rows: (string | number)[][];
 }
 const report: Section[] = [];
+const engineMeasurements: {
+  scenario: string;
+  label: string;
+  unit: "ms" | "us";
+  values: number[];
+  phase: "measurement" | "warmup";
+}[] = [];
 
 function emit(section: Section): void {
   report.push(section);
@@ -228,9 +267,62 @@ function emit(section: Section): void {
 
 // ---------- lancement du CLI ----------
 
-const binary = fileURLToPath(new URL("../../dist-cli/src/cli/main.js", import.meta.url));
+const binary = opt.binary;
+const gitState = (directory: string) => {
+  try {
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-C", directory, ...args], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+    return { sha: git("rev-parse", "HEAD"), dirty: git("status", "--porcelain").length > 0 };
+  } catch {
+    return { sha: null, dirty: null };
+  }
+};
+const benchmarkGit = gitState(fileURLToPath(new URL("../../", import.meta.url)));
+const productGit = gitState(dirname(binary));
+const rawRuns: (CliRun & {
+  sequence: number;
+  caseId: string;
+  arguments: string[];
+  phase: "measurement" | "warmup";
+})[] = [];
+const summaries: {
+  caseId: string;
+  arguments: string[];
+  repetitions: number;
+  seconds: { median: number; min: number; max: number; mad: number };
+  maxRssKiB: { median: number; min: number; max: number };
+  statuses: number[];
+}[] = [];
+let phase: "measurement" | "warmup" = "measurement";
+let caseId = "";
+const corpora: {
+  scenario: string;
+  bytes: number;
+  lines: number;
+  sha256: string;
+  seed: number;
+  ratio: number;
+  distinct: number;
+  variation: LogVariation;
+}[] = [];
+const cardinalities: {
+  scenario: string;
+  countingSeconds: number;
+  engine: ReturnType<typeof gitState>;
+  inputSha256: string;
+  lines: number;
+  exact: true;
+  sampled: false;
+  byType: Record<string, TypeCardinality>;
+}[] = [];
 
 interface CliRun {
+  processId: number;
+  exitCode: number | null;
+  signal: string | null;
   seconds: number;
   maxRssKiB: number;
   status: number;
@@ -272,10 +364,13 @@ async function runCli(
     child.stdin!.on("error", () => undefined);
     source.pipe(child.stdin!);
   }
-  const status = await new Promise<number>((res, rej) => {
-    child.on("error", () => rej(new Error("Impossible de lancer le binaire compilé.")));
-    child.on("close", (code) => res(code ?? 1));
-  });
+  const termination = await new Promise<{ exitCode: number | null; signal: string | null }>(
+    (res, rej) => {
+      child.on("error", () => rej(new Error("Impossible de lancer le binaire compilé.")));
+      child.on("close", (code, signal) => res({ exitCode: code, signal }));
+    },
+  );
+  const status = termination.exitCode ?? 1;
   const seconds = (performance.now() - start) / 1000;
   const rss = new RegExp(`${MARK}(\\d+)`, "u").exec(diagnostics);
   let outBytes = 0;
@@ -284,7 +379,16 @@ async function runCli(
       (s) => s.size,
       () => 0,
     );
-  return { seconds, maxRssKiB: rss ? Number(rss[1]) : NaN, status, outBytes };
+  const run = {
+    processId: child.pid!,
+    ...termination,
+    seconds,
+    maxRssKiB: rss ? Number(rss[1]) : NaN,
+    status,
+    outBytes,
+  };
+  rawRuns.push({ ...run, caseId, sequence: rawRuns.length + 1, arguments: cliArgs, phase });
+  return run;
 }
 
 /** Répète une mesure et retient la médiane de la durée (et le pic RSS le plus haut). */
@@ -294,8 +398,30 @@ async function runCliMedian(
   n = opt.repeat,
 ): Promise<CliRun> {
   const runs: CliRun[] = [];
+  phase = "warmup";
+  for (let i = 0; i < opt.warmup; i++) await runCli(cliArgs, io);
+  phase = "measurement";
   for (let i = 0; i < n; i++) runs.push(await runCli(cliArgs, io));
+  const seconds = runs.map((r) => r.seconds);
+  const rss = runs.map((r) => r.maxRssKiB);
+  const mid = median(seconds);
+  summaries.push({
+    caseId,
+    arguments: cliArgs,
+    repetitions: n,
+    seconds: {
+      median: mid,
+      min: Math.min(...seconds),
+      max: Math.max(...seconds),
+      mad: median(seconds.map((s) => Math.abs(s - mid))),
+    },
+    maxRssKiB: { median: median(rss), min: Math.min(...rss), max: Math.max(...rss) },
+    statuses: runs.map((r) => r.status),
+  });
   return {
+    processId: runs[0]!.processId,
+    exitCode: runs.find((r) => r.status !== 0)?.exitCode ?? runs[0]!.exitCode,
+    signal: runs.find((r) => r.signal !== null)?.signal ?? null,
     seconds: median(runs.map((r) => r.seconds)),
     maxRssKiB: Math.max(...runs.map((r) => r.maxRssKiB)),
     status: runs.find((r) => r.status !== 0)?.status ?? 0,
@@ -318,126 +444,6 @@ async function checkNer(): Promise<void> {
 }
 
 // ---------- générateur de valeurs synthétiques ----------
-
-const FIRST = [
-  "camille",
-  "julien",
-  "sophie",
-  "lucas",
-  "emma",
-  "hugo",
-  "chloe",
-  "louis",
-  "marie",
-  "paul",
-  "alice",
-  "victor",
-  "lea",
-  "antoine",
-  "claire",
-  "thomas",
-  "laura",
-  "nicolas",
-  "julie",
-  "adrien",
-  "sarah",
-  "maxime",
-  "anna",
-  "pierre",
-  "ines",
-  "olivier",
-  "manon",
-  "david",
-  "elise",
-  "simon",
-  "lucie",
-  "robin",
-];
-const SYL1 = [
-  "bar",
-  "quis",
-  "mar",
-  "vel",
-  "dro",
-  "zan",
-  "fer",
-  "lou",
-  "pri",
-  "gal",
-  "tom",
-  "bru",
-  "sel",
-  "nor",
-  "cav",
-  "jul",
-];
-const SYL2 = [
-  "be",
-  "tre",
-  "vi",
-  "mo",
-  "ra",
-  "ni",
-  "co",
-  "du",
-  "le",
-  "sa",
-  "po",
-  "ga",
-  "ti",
-  "re",
-  "no",
-  "xa",
-];
-const SYL3 = [
-  "let",
-  "ron",
-  "dan",
-  "vais",
-  "gnol",
-  "quet",
-  "mont",
-  "zier",
-  "bel",
-  "nac",
-  "rec",
-  "tal",
-  "vor",
-  "lin",
-  "sic",
-  "dot",
-];
-
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const hex = (n: number) => n.toString(16);
-
-interface Person {
-  first: string;
-  last: string;
-  /** prenom.nom ou pnom */
-  login: string;
-  email: string;
-}
-
-/** Personne n° i, unique : nom inventé (syllabes), prénom courant, style de login selon i. */
-function person(i: number): Person {
-  const last = SYL1[i & 15]! + SYL2[(i >> 4) & 15]! + SYL3[(i >> 8) & 15]!;
-  const first = FIRST[(i >> 12) % FIRST.length]!;
-  const suffix = Math.floor(i / (4096 * FIRST.length));
-  const login = i % 2 === 0 ? `${first}.${last}` : `${first[0]}${last}`;
-  const tail = suffix ? String(suffix) : "";
-  return {
-    first: cap(first),
-    last: cap(last),
-    login: login + tail,
-    email: `${login}${tail}@example.org`,
-  };
-}
-const ip4 = (i: number) =>
-  i < 131072
-    ? `198.${18 + (i >> 16)}.${(i >> 8) & 255}.${i & 255}`
-    : `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`;
-const ip6 = (i: number) => `2001:db8:${hex((i >> 16) & 0xffff)}::${hex(i & 0xffff)}`;
 
 function mod97(digits: string): number {
   let r = 0;
@@ -470,10 +476,6 @@ function ibanGb(r: () => number): string {
 
 // ---------- fils de courriels ----------
 
-interface Planted {
-  type: string;
-  value: string;
-}
 interface Thread {
   language: "fr" | "en";
   text: string;
@@ -661,124 +663,13 @@ function makeThread(index: number, language: "fr" | "en", seed: number): Thread 
 
 // ---------- générateur de logs ----------
 
-const PATHS = [
-  "/api/v1/items",
-  "/static/js/app.js",
-  "/login",
-  "/health",
-  "/orders/42",
-  "/search?q=test",
-  "/static/css/site.css",
-];
-const MONTH_ABBR = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-const pad2 = (n: number) => String(n).padStart(2, "0");
-
-class LogGen {
-  private readonly r: () => number;
-  private readonly ratio: number;
-  private readonly distinct: number;
-  private readonly trackIndices: boolean;
-  private time = Date.UTC(2026, 10, 1, 0, 0, 0);
-  /** Indices distincts tirés, pour rapporter le nombre de valeurs distinctes réellement produites. */
-  readonly usedIndices = new Set<number>();
-
-  constructor(seed: number, ratio: number, distinct: number, trackIndices = false) {
-    this.ratio = ratio;
-    this.distinct = distinct;
-    this.trackIndices = trackIndices;
-    this.r = rng(seed);
-  }
-
-  private idx(): number {
-    const i = Math.floor(this.r() * this.distinct);
-    if (this.trackIndices) this.usedIndices.add(i);
-    return i;
-  }
-
-  private stamp(kind: 0 | 1 | 2): string {
-    this.time += 1 + Math.floor(this.r() * 900);
-    const d = new Date(this.time);
-    const hms = `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())}`;
-    if (kind === 0)
-      return `${pad2(d.getUTCDate())}/${MONTH_ABBR[d.getUTCMonth()]}/${d.getUTCFullYear()}:${hms} +0000`;
-    if (kind === 1)
-      return `${MONTH_ABBR[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2, " ")} ${hms}`;
-    return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}T${hms}.${String(d.getUTCMilliseconds()).padStart(3, "0")}Z`;
-  }
-
-  /** Une ligne (sans LF). Si `planted` est fourni, il reçoit les valeurs générées. */
-  next(planted?: Planted[]): string {
-    const r = this.r;
-    const pid = 1000 + Math.floor(r() * 30000);
-    const n = Math.floor(r() * 90000);
-    if (r() >= this.ratio) {
-      switch (Math.floor(r() * 4)) {
-        case 0:
-          return `${this.stamp(2)} INFO scheduler tick completed in ${n % 900} ms queue=default workers=4`;
-        case 1:
-          return `${this.stamp(2)} DEBUG cache hit ratio=0.${pad2(n % 100)} entries=${n}`;
-        case 2:
-          return `${this.stamp(0)} [info] ${pid}#0: worker process ${pid + 1} exited with code 0`;
-        default:
-          return `${this.stamp(1)} host sshd[${pid}]: Server listening on 0.0.0.0 port 22.`;
-      }
-    }
-    const who = person(this.idx());
-    const note = (type: string, value: string) => planted?.push({ type, value });
-    const v4 = ip4(this.idx());
-    const v6 = ip6(this.idx());
-    switch (Math.floor(r() * 7)) {
-      case 0:
-        note("LOGIN", who.login);
-        note("IP", v4);
-        return `${v4} - ${who.login} [${this.stamp(0)}] "GET ${PATHS[n % PATHS.length]} HTTP/1.1" 200 ${n} "-" "Mozilla/5.0 (X11; Linux x86_64)"`;
-      case 1:
-        note("LOGIN", who.login);
-        note("IP", v6);
-        return `${v6} - ${who.login} [${this.stamp(0)}] "POST /api/v1/items HTTP/1.1" 201 ${n} "https://app.example.org/" "curl/8.4"`;
-      case 2:
-        note("LOGIN", who.login);
-        note("IP", v4);
-        return `${this.stamp(1)} host sshd[${pid}]: Accepted publickey for ${who.login} from ${v4} port ${1024 + (n % 60000)} ssh2`;
-      case 3:
-        note("LOGIN", who.login);
-        note("IP", v6);
-        return `${this.stamp(1)} host sshd[${pid}]: Failed password for invalid user ${who.login} from ${v6} port ${1024 + (n % 60000)} ssh2`;
-      case 4:
-        note("LOGIN", who.login);
-        note("EMAIL", who.email);
-        note("IP", v4);
-        return `${this.stamp(2)} INFO auth user=${who.login} email=${who.email} session started ip=${v4}`;
-      case 5:
-        note("EMAIL", who.email);
-        return `${this.stamp(2)} WARN mailer delivery to ${who.email} deferred attempt=${n % 9}`;
-      default:
-        note("LOGIN", who.login);
-        note("IP", v6);
-        return `${this.stamp(2)} INFO request id=${n} user=${who.login} client=${v6} status=200 duration=${n % 700}ms`;
-    }
-  }
-}
-
 /** Écrit un fichier de logs en flux, jusqu'à la taille voulue (lignes entières). Jamais tout en mémoire. */
 async function writeLogs(
   path: string,
   gen: LogGen,
   limit: { bytes?: number; lines?: number },
-): Promise<{ bytes: number; lines: number }> {
+): Promise<{ bytes: number; lines: number; sha256: string }> {
+  const hash = createHash("sha256");
   const out = createWriteStream(path, { mode: 0o600 });
   let bytes = 0;
   let lines = 0;
@@ -795,6 +686,7 @@ async function writeLogs(
     (limit.lines === undefined || lines < limit.lines)
   ) {
     const line = gen.next() + "\n";
+    hash.update(line);
     const size = Buffer.byteLength(line);
     batch.push(line);
     batchBytes += size;
@@ -805,7 +697,7 @@ async function writeLogs(
   await flush();
   out.end();
   await once(out, "close");
-  return { bytes, lines };
+  return { bytes, lines, sha256: hash.digest("hex") };
 }
 
 // ---------- moteur en processus ----------
@@ -819,6 +711,69 @@ function loadEngine() {
 
 const washPlan: TransformPlan = { mode: "masking", defaultOperator: "categorize" };
 const pseudoPlan: TransformPlan = { mode: "pseudonymization", defaultOperator: "pseudonymize" };
+
+async function countLogs(
+  scenario: string,
+  info: { lines: number; sha256: string },
+  seed: number,
+  ratio: number,
+  distinct: number,
+  variation: LogVariation,
+) {
+  log(`  Comptage exact séparé (${scenario})…`);
+  const started = performance.now();
+  const child = spawn(
+    process.execPath,
+    [
+      fileURLToPath(new URL("./count-logs.ts", import.meta.url)),
+      JSON.stringify({ seed, ratio, distinct, lines: info.lines, variation }),
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  );
+  let output = "";
+  child.stdout.setEncoding("utf8").on("data", (c: string) => {
+    output += c;
+  });
+  child.stderr.resume(); // Aucun diagnostic externe ne doit recopier une valeur.
+  const status = await new Promise<number>((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (c) => resolve(c ?? 1));
+  });
+  if (status !== 0) throw new Error("Échec du comptage séparé.");
+  const counts = JSON.parse(output) as Omit<(typeof cardinalities)[number], "scenario">;
+  if (counts.inputSha256 !== info.sha256)
+    throw new Error("Le corpus de comptage diffère du corpus mesuré.");
+  cardinalities.push({
+    scenario,
+    ...counts,
+    countingSeconds: (performance.now() - started) / 1000,
+    engine: benchmarkGit,
+  });
+  emit({
+    id: `cardinality-${scenario}`,
+    title: `Cardinalités exactes — ${scenario}`,
+    note: "Passe distincte, hors chronométrage et hors RSS du CLI, sans échantillonnage. Détections retenues après seuil et conflits, comme le CLI. SHA-256 du corpus régénéré identique au fichier mesuré. Les formes de noms ne sont pas des entrées supplémentaires ; la résolution est comptée séparément. Les secrets ne reçoivent pas de repère.",
+    headers: [
+      "Type",
+      "Occurrences générées",
+      "Valeurs brutes générées",
+      "Formes normalisées générées",
+      "Détections",
+      "Formes normalisées détectées",
+      "Entrées de session",
+    ],
+    rows: Object.entries(counts.byType).map(([type, c]) => [
+      type,
+      c.generatedOccurrences,
+      c.generatedDistinctRawValues,
+      c.generatedDistinctNormalizedForms,
+      c.detectedOccurrences,
+      c.detectedDistinctNormalizedForms,
+      c.sessionEntries,
+    ]),
+  });
+  return counts;
+}
 
 // ---------- scénarios ----------
 
@@ -854,7 +809,7 @@ try {
 const created: string[] = [];
 const keepers = new Set<string>();
 
-const COMMANDS = ["wash", "tidy", "clean"] as const;
+const COMMANDS = opt.commands;
 
 async function sampleFile(): Promise<{ path: string; lines: string[]; planted: Planted[][] }> {
   const gen = new LogGen(opt.seed + 1, opt.ratio, opt.distinct);
@@ -874,6 +829,7 @@ async function sampleFile(): Promise<{ path: string; lines: string[]; planted: P
 // 1. Fils de 10 courriels -------------------------------------------------
 
 if (opt.scenarios.has("threads")) {
+  caseId = "threads";
   log(`Fils de courriels : ${opt.threads * 2} fils de 10 courriels…`);
   const threads: Thread[] = [];
   for (let i = 0; i < opt.threads; i++) {
@@ -914,10 +870,16 @@ if (opt.scenarios.has("threads")) {
           // Taux de fuite : valeurs fabriquées encore présentes dans la sortie de wash.
           const text = await readFile(output, "utf8");
           for (const p of t.planted) {
-            const e = leakByType.get(p.type) ?? { planted: 0, leaked: 0 };
+            const scope =
+              p.type === "PHONE"
+                ? t.language === "fr"
+                  ? "PHONE_FR_couvert"
+                  : "PHONE_GB_hors_perimetre"
+                : p.type;
+            const e = leakByType.get(scope) ?? { planted: 0, leaked: 0 };
             e.planted++;
             if (text.includes(p.value)) e.leaked++;
-            leakByType.set(p.type, e);
+            leakByType.set(scope, e);
           }
         }
         await rm(output, { force: true });
@@ -988,6 +950,19 @@ if (opt.scenarios.has("threads")) {
         diffLines += x.filter((l, n) => l !== y[n]).length;
       }
     }
+    for (const [label, values] of [
+      ["analyze", a],
+      ["transform", tr],
+      ["reidentify", re],
+      ["complete", all],
+    ] as const)
+      engineMeasurements.push({
+        scenario: "threads-engine",
+        label: `${i}:${label}`,
+        unit: "ms",
+        values,
+        phase: "measurement",
+      });
     per.a.push(median(a));
     per.t.push(median(tr));
     per.r.push(median(re));
@@ -1034,7 +1009,7 @@ if (opt.scenarios.has("threads")) {
     note:
       "Sortie CLI `wash` sans NER ; une valeur fuit si sa chaîne exacte figure encore dans la sortie. Les noms de famille " +
       "(`PERSON`) sont attendus en clair sans NER (le CLI l'avertit) ; les autres types dépendent des règles. " +
-      "Valeurs comptées une fois par fil.",
+      "Valeurs comptées une fois par fil. PHONE_FR : pack FR couvert ; PHONE_GB (+44) : hors périmètre des packs FR/CH. Aucun cas CH n’est généré dans ces fils. Recherche de chaîne entière uniquement : ce taux ne prouve pas l’absence de fragments en clair.",
     headers: ["Type", "Valeurs fabriquées", "Restées en clair", "Taux de fuite (%)"],
     rows: [...leakByType.entries()].map(([type, e]) => [
       type,
@@ -1048,15 +1023,25 @@ if (opt.scenarios.has("threads")) {
 // 2. Logs ---------------------------------------------------------------
 
 if (opt.scenarios.has("logs")) {
+  caseId = "logs";
   const rows: (string | number)[][] = [];
   const skipped: string[] = [];
   for (const size of opt.sizes) {
+    caseId = `logs-${size}`;
     const path = join(opt.dir, `logs-${size}mb.log`);
     log(
-      `Logs : génération de ${size} Mo (graine ${opt.seed}, ratio ${opt.ratio}, ${opt.distinct} valeurs distinctes)…`,
+      `Logs : génération de ${size} Mo (graine ${opt.seed}, ratio ${opt.ratio}, ${opt.distinct} indices possibles ; dates indépendantes)…`,
     );
-    const gen = new LogGen(opt.seed, opt.ratio, opt.distinct, true);
+    const gen = new LogGen(opt.seed, opt.ratio, opt.distinct, true, opt.variation);
     const info = await writeLogs(path, gen, { bytes: size * 1_000_000 });
+    corpora.push({
+      scenario: `logs-${size}`,
+      ...info,
+      seed: opt.seed,
+      ratio: opt.ratio,
+      distinct: opt.distinct,
+      variation: opt.variation,
+    });
     created.push(path);
     if (opt.keep) keepers.add(path);
     const variants: { label: string; ner: boolean }[] = [{ label: "", ner: false }];
@@ -1068,7 +1053,9 @@ if (opt.scenarios.has("logs")) {
       for (const command of COMMANDS) {
         log(`  ${command}${v.label} sur ${size} Mo…`);
         const output = join(opt.dir, `logs-sortie-${command}.log`);
-        const run = await runCli([command, path, ...(v.ner ? ["--ner", nerDir!] : [])], { output });
+        const run = await runCliMedian([command, path, ...(v.ner ? ["--ner", nerDir!] : [])], {
+          output,
+        });
         await rm(output, { force: true });
         rows.push([
           `${size} Mo`,
@@ -1082,14 +1069,18 @@ if (opt.scenarios.has("logs")) {
         ]);
       }
     }
-    log(`  valeurs distinctes tirées : ${gen.usedIndices.size}`);
+    if (opt.cardinality === "exact")
+      await countLogs(`logs-${size}`, info, opt.seed, opt.ratio, opt.distinct, opt.variation);
+    log(
+      `  indices distincts tirés (tous tirages, y compris valeurs non émises) : ${gen.usedIndices.size}`,
+    );
     emit({
       id: `logs-${size}`,
       title: `Logs de ${size} Mo`,
       note:
         `${fmt(info.lines, 0)} lignes, ${fmt(mb(info.bytes), 2)} Mo réels. Graine ${opt.seed} ; ${fmt(opt.ratio * 100, 0)} % de lignes avec ` +
-        `données (login, courriel, IPv4/IPv6) ; ${gen.usedIndices.size} indices distincts tirés sur ${opt.distinct} (une valeur par type et par indice). ` +
-        "Tous les horodatages sont détectés, y compris sur les lignes sans autres données. Mesure : un processus CLI, fichier en entrée et `-o`, " +
+        `données (login, courriel, IPv4/IPv6) ; ${gen.usedIndices.size} indices distincts tirés sur ${opt.distinct} (pas une cardinalité de session). ` +
+        `${opt.repeat} répétition(s), ${opt.warmup} échauffement(s) exclus ; variation ${opt.variation}. Cardinalités : ${opt.cardinality}, dans un processus distinct après les mesures. Mesure : un processus CLI, fichier en entrée et \`-o\`, ` +
         "durée du parent (démarrage inclus), pic RSS de l'enfant.",
       headers: [
         "Taille",
@@ -1120,6 +1111,7 @@ const needsSample = ["rules", "latency", "language", "io", "leak"].some((s) =>
 const sample = needsSample ? await sampleFile() : undefined;
 
 if (opt.scenarios.has("coldstart")) {
+  caseId = "coldstart";
   log("Démarrage à froid…");
   const empty = join(opt.dir, "vide.txt");
   await writeFile(empty, "");
@@ -1147,6 +1139,7 @@ if (opt.scenarios.has("coldstart")) {
 }
 
 if (opt.scenarios.has("longlines")) {
+  caseId = "longlines";
   log("Lignes longues…");
   const target = 199_900;
   const g = new LogGen(opt.seed + 2, 1, opt.distinct);
@@ -1183,6 +1176,7 @@ if (opt.scenarios.has("longlines")) {
 }
 
 if (opt.scenarios.has("language") && sample) {
+  caseId = "language";
   log("Effet de --language…");
   const rows: (string | number)[][] = [];
   for (const language of ["all", "fr", "en"]) {
@@ -1207,6 +1201,7 @@ if (opt.scenarios.has("language") && sample) {
 }
 
 if (opt.scenarios.has("io") && sample) {
+  caseId = "io";
   log("stdin et fichier…");
   const rows: (string | number)[][] = [];
   const cases: [string, string[], { stdinFile?: string; output?: string }][] = [
@@ -1234,46 +1229,71 @@ if (opt.scenarios.has("io") && sample) {
 }
 
 if (opt.scenarios.has("memory")) {
-  log("Mémoire de clean selon les valeurs distinctes…");
+  caseId = "memory";
+  log("Mémoire de clean : dates et identités isolées…");
   const steps = opt.quick ? [10, 100, 1000] : [100, 1000, 10_000, 100_000];
   const lines = opt.quick ? 4000 : 200_000;
   const rows: (string | number)[][] = [];
-  for (const distinct of steps) {
-    const path = join(opt.dir, "memoire.log");
-    const gen = new LogGen(opt.seed + 3, 1, distinct, true);
-    const info = await writeLogs(path, gen, { lines });
-    created.push(path);
-    const wash = await runCli(["wash", path], { output: join(opt.dir, "memoire-sortie.log") });
-    const clean = await runCli(["clean", path], { output: join(opt.dir, "memoire-sortie.log") });
-    await rm(join(opt.dir, "memoire-sortie.log"), { force: true });
-    await rm(path, { force: true });
-    const delta = clean.maxRssKiB - wash.maxRssKiB;
-    rows.push([
-      distinct,
-      gen.usedIndices.size,
-      fmt(mb(info.bytes), 1),
-      fmt(wash.maxRssKiB, 0),
-      fmt(clean.maxRssKiB, 0),
-      fmt(delta, 0),
-      delta > 0 ? fmt((delta * 1024) / (gen.usedIndices.size * 3), 0) : "—",
-    ]);
+  for (const variation of ["identities", "dates", "both"] as const) {
+    for (const distinct of steps) {
+      caseId = `memory-${variation}-${distinct}`;
+      const path = join(opt.dir, "memoire.log");
+      const gen = new LogGen(opt.seed + 3, 1, distinct, false, variation);
+      const info = await writeLogs(path, gen, { lines });
+      corpora.push({
+        scenario: `memory-${variation}-${distinct}`,
+        ...info,
+        seed: opt.seed + 3,
+        ratio: 1,
+        distinct,
+        variation,
+      });
+      created.push(path);
+      const output = join(opt.dir, "memoire-sortie.log");
+      const wash = await runCliMedian(["wash", path], { output });
+      const clean = await runCliMedian(["clean", path], { output });
+      await rm(output, { force: true });
+      const counts =
+        opt.cardinality === "exact"
+          ? await countLogs(
+              `memory-${variation}-${distinct}`,
+              info,
+              opt.seed + 3,
+              1,
+              distinct,
+              variation,
+            )
+          : undefined;
+      await rm(path, { force: true });
+      const entries = counts
+        ? Object.values(counts.byType).reduce((sum, c) => sum + c.sessionEntries, 0)
+        : undefined;
+      const delta = clean.maxRssKiB - wash.maxRssKiB;
+      rows.push([
+        variation,
+        distinct,
+        entries ?? "non compté",
+        fmt(mb(info.bytes), 1),
+        fmt(wash.maxRssKiB, 0),
+        fmt(clean.maxRssKiB, 0),
+        fmt(delta, 0),
+        entries && delta > 0 ? fmt((delta * 1024) / entries, 0) : "—",
+      ]);
+    }
   }
   emit({
     id: "memory",
-    title: "Croissance de la mémoire de clean selon les valeurs distinctes",
-    note:
-      `${fmt(lines, 0)} lignes par essai, toutes avec des données. « Indices tirés » : valeurs distinctes réellement produites ; ` +
-      "chaque indice donne un login, un courriel et deux IP (soit environ 3 entrées par indice en comptant les types distincts : " +
-      "colonne « octets/entrée » calculée sur 3 entrées par indice, indicative). Δ ≤ 0 : sous le bruit de mesure (« — »). Δ = pic RSS de clean − pic RSS de wash sur le même fichier : " +
-      "le pic RSS n'est pas la taille exacte de la table (ramasse-miettes, tampons).",
+    title: "Croissance mémoire : dates fixes / identités fixes / les deux variables",
+    note: `${lines} lignes par cas ; ${opt.repeat} répétition(s). identities : trois formes de date fixes, identités variables ; dates : identité fixe, dates variables ; both : les deux variables. Le dénominateur inclut DATE et les entrées résolues des noms. Δ RSS / entrée est un ratio descriptif entre deux pics de processus, jamais la taille exacte de la table. Pas de dénominateur lorsque le comptage est désactivé.`,
     headers: [
-      "Distinct demandé",
-      "Indices tirés",
+      "Dimension variable",
+      "Indices possibles",
+      "Entrées mesurées",
       "Taille (Mo)",
       "wash (Kio)",
       "clean (Kio)",
       "Δ (Kio)",
-      "octets/entrée",
+      "Δ RSS octets / entrée",
     ],
     rows,
   });
@@ -1297,8 +1317,25 @@ if ((opt.scenarios.has("rules") || opt.scenarios.has("latency")) && sample) {
       transform(line, res.detections, washPlan);
       const dt = (performance.now() - t0) * 1000;
       every.push(dt);
-      (sample.planted[i]!.length ? withData : without).push(dt);
+      (sample.planted[i]!.some(
+        (p) => p.type !== "DATE" && !(p.type === "IP_ADDRESS" && p.value === "0.0.0.0"),
+      )
+        ? withData
+        : without
+      ).push(dt);
     }
+    for (const [label, values] of [
+      ["all", every],
+      ["with-identities", withData],
+      ["without-identities", without],
+    ] as const)
+      engineMeasurements.push({
+        scenario: "latency",
+        label,
+        unit: "us",
+        values,
+        phase: "measurement",
+      });
     const stat = (label: string, v: number[]) => {
       const s = [...v].sort((a, b) => a - b);
       return [
@@ -1324,7 +1361,11 @@ if ((opt.scenarios.has("rules") || opt.scenarios.has("latency")) && sample) {
   }
 
   if (opt.scenarios.has("rules")) {
-    const timeAll = async (analyzer: ReturnType<typeof createAnalyzer>) => {
+    const timeAll = async (
+      analyzer: ReturnType<typeof createAnalyzer>,
+      label: string,
+      phase: "measurement" | "warmup" = "measurement",
+    ) => {
       const best: number[] = [];
       let count = 0;
       for (let k = 0; k < 3; k++) {
@@ -1334,10 +1375,11 @@ if ((opt.scenarios.has("rules") || opt.scenarios.has("latency")) && sample) {
           count += (await analyzer.analyze(line, {})).detections.length;
         best.push(performance.now() - t0);
       }
+      engineMeasurements.push({ scenario: "rules", label, unit: "ms", values: best, phase });
       return { ms: Math.min(...best), count };
     };
-    await timeAll(all);
-    const base = await timeAll(all);
+    await timeAll(all, "all", "warmup");
+    const base = await timeAll(all, "all");
     const rows: (string | number)[][] = [
       [
         "tous les packs",
@@ -1351,7 +1393,7 @@ if ((opt.scenarios.has("rules") || opt.scenarios.has("latency")) && sample) {
       const id = loadPackDir(dir).manifest.id;
       const r = loadEngine();
       r.setPackEnabled(id, false);
-      const t = await timeAll(createAnalyzer(r.activeRules()));
+      const t = await timeAll(createAnalyzer(r.activeRules()), `without-${id}`);
       rows.push([
         `sans ${id}`,
         fmt(t.ms, 0),
@@ -1385,6 +1427,7 @@ if ((opt.scenarios.has("rules") || opt.scenarios.has("latency")) && sample) {
 }
 
 if (opt.scenarios.has("leak") && sample) {
+  caseId = "leak";
   log("Taux de fuite de wash sur l'échantillon…");
   const output = join(opt.dir, "fuite-sortie.log");
   const run = await runCli(["wash", sample.path], { output });
@@ -1407,7 +1450,7 @@ if (opt.scenarios.has("leak") && sample) {
     title: "Taux de fuite de wash sur l'échantillon connu",
     note:
       `${sample.lines.length} lignes ; sortie alignée ligne à ligne : ${aligned ? "oui" : "NON (résultat invalide)"}. ` +
-      "Une occurrence fuit si la chaîne exacte fabriquée figure encore dans la même ligne de sortie. Sans NER, aucun nom n'est attendu ici.",
+      "Une occurrence fuit si la chaîne exacte fabriquée figure encore dans la même ligne de sortie. Ce contrôle ne prouve pas l’absence de fragments ; les régressions CLI vérifient séparément les remplacements complets. Sans NER, les noms restent une limite distincte.",
     headers: ["Type", "Occurrences", "En clair", "Taux de fuite (%)"],
     rows: [...byType.entries()].map(([t, e]) => [
       t,
@@ -1419,6 +1462,7 @@ if (opt.scenarios.has("leak") && sample) {
 }
 
 if (opt.scenarios.has("consistency")) {
+  caseId = "consistency";
   log("Cohérence de clean…");
   // Une valeur par ligne, gabarit connu : le repère se lit entre le préfixe et le suffixe.
   const kinds: { type: string; make: (i: number) => string; prefix: string; suffix: string }[] = [
@@ -1514,6 +1558,26 @@ if (opt.json) {
     opt.json,
     JSON.stringify(
       {
+        formatVersion: 2,
+        units: {
+          seconds: "s",
+          maxRssKiB: "KiB",
+          outBytes: "byte",
+          sizesMb: "decimal MB",
+          cardinalities: "count",
+        },
+        benchmark: benchmarkGit,
+        product: {
+          ...productGit,
+          binarySha256: createHash("sha256")
+            .update(await readFile(binary))
+            .digest("hex"),
+        },
+        rawRuns,
+        engineMeasurements,
+        summaries,
+        cardinalities,
+        corpora,
         engineVersion: ENGINE_VERSION,
         node: process.version,
         platform: platform(),
@@ -1522,6 +1586,7 @@ if (opt.json) {
         cpuCount: cpus().length,
         totalMemoryBytes: totalmem(),
         date: new Date().toISOString(),
+        startedAt,
         seed: opt.seed,
         parameters: {
           quick: opt.quick,
@@ -1532,6 +1597,16 @@ if (opt.json) {
           threadsPerLanguage: opt.threads,
           sampleLines: opt.sampleLines,
           repeat: opt.repeat,
+          warmup: opt.warmup,
+          commands: opt.commands,
+          binary: opt.binary,
+          cardinality: opt.cardinality,
+          cardinalityScope:
+            "Exact logs and memory scenarios only; no cardinality claimed for other scenarios",
+          variation: opt.variation,
+          cliTiming: "Fresh child process per pass; startup included; warmup passes excluded",
+          counting:
+            "Separate subprocess after CLI timing and RSS; regenerated corpus SHA-256 checked",
           ner: nerDir ? true : false,
           nerMaxMb: opt.nerMaxMb,
         },
