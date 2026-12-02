@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { cpus, platform, totalmem } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { EXPECTED_PATTERN, regexIntervals, scannerIntervals } from "./scanner.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -43,6 +43,10 @@ if (!rule || rule.pattern !== EXPECTED_PATTERN || rule.flags !== "i") {
 const binary = join(here, "target/release/lessive-perf-rust");
 const sha = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const regex = new RegExp(rule.pattern, "ig");
+const { patternPrefilter } = await import(
+  pathToFileURL(join(tsRoot, "src/core/recognizers/pattern-prefilter.ts")).href
+) as { patternPrefilter: (source: string, flags: string) => RegExp | undefined };
+const optimizedPrefilter = patternPrefilter(rule.pattern, "ig");
 const stamp = "2026-12-01T12:34:56.123Z";
 const cases: string[] = ["", stamp, `😀é ${stamp}`, `é😀 ${stamp}`, stamp + " " + stamp, stamp + stamp];
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -82,6 +86,12 @@ for (let at = 0; at < stamp.length; at++) {
 const parityText = cases.join("\n");
 const expected = regexIntervals(parityText, regex);
 const tsScanner = scannerIntervals(parityText);
+const tsOptimized = optimizedPrefilter && !optimizedPrefilter.test(parityText)
+  ? []
+  : regexIntervals(parityText, new RegExp(rule.pattern, "ig"));
+const prefilterRejectedPositiveCases = cases.filter((text) =>
+  optimizedPrefilter && !optimizedPrefilter.test(text) && regexIntervals(text, regex).length > 0,
+).length;
 const native = spawnSync(binary, ["--spans"], { input: parityText, maxBuffer: 32 * 1024 * 1024, timeout: 60_000 });
 if (native.status !== 0 || native.error) throw new Error("Le prototype Rust n'a pas terminé la parité.");
 const nativeSpans = JSON.parse(native.stdout.toString("utf8")) as [number, number][];
@@ -93,10 +103,12 @@ const parity = {
   matches: expected.length,
   spansSha256: sha(expectedSerialized),
   tsScannerEqual: JSON.stringify(tsScanner) === expectedSerialized,
+  tsOptimizedEqual: JSON.stringify(tsOptimized) === expectedSerialized,
+  prefilterRejectedPositiveCases,
   rustScannerEqual: JSON.stringify(nativeSpans) === expectedSerialized,
   note: "Exhaustif par domaine déclaré, sans produit cartésien date×heure×fraction×bornes.",
 };
-if (!parity.tsScannerEqual || !parity.rustScannerEqual) throw new Error("Parité exacte du sous-ensemble échouée.");
+if (!parity.tsScannerEqual || !parity.tsOptimizedEqual || !parity.rustScannerEqual || prefilterRejectedPositiveCases !== 0) throw new Error("Parité exacte du sous-ensemble échouée.");
 process.stderr.write(`Parité : ${parity.cases} cas, ${parity.matches} intervalles, accord exact.\n`);
 
 interface KernelMetrics {
