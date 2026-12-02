@@ -25,7 +25,9 @@ function best(a: Fragment, b: Fragment): Fragment {
 
 /** Compile seulement une condition nécessaire, avec les mêmes règles de casse. */
 export function patternPrefilter(source: string, flags: string): RegExp | undefined {
-  if (source.length > 16_384) return undefined;
+  // Les paires de substitution peuvent être assemblées par la grammaire de
+  // RegExp avec des échappements : on laisse ces motifs au moteur natif.
+  if (source.length > 16_384 || /[\uD800-\uDFFF]/.test(source)) return undefined;
   let depth = 0;
   let pos = 0;
   let supported = true;
@@ -122,8 +124,8 @@ export function patternPrefilter(source: string, flags: string): RegExp | undefi
         return { alternatives: [escaped], fixed: escaped };
       }
       // Ne pas confondre la fin d'un échappement avec un littéral obligatoire.
-      if (escaped === "x" || (escaped === "u" && source[pos] !== "{")) {
-        const width = escaped === "x" ? 2 : 4;
+      if (escaped === "x") {
+        const width = 2;
         if (!new RegExp(`^[0-9a-f]{${width}}$`, "i").test(source.slice(pos, pos + width))) {
           supported = false;
         }
@@ -132,7 +134,7 @@ export function patternPrefilter(source: string, flags: string): RegExp | undefi
         if (!/^[a-z]$/i.test(source[pos] ?? "")) supported = false;
         pos++;
       } else if (
-        (escaped === "u" || escaped === "p" || escaped === "P") &&
+        (escaped === "p" || escaped === "P") &&
         source[pos] === "{" &&
         flags.includes("u")
       ) {
@@ -140,8 +142,8 @@ export function patternPrefilter(source: string, flags: string): RegExp | undefi
         if (end < 0) supported = false;
         pos = end < 0 ? source.length : end + 1;
       } else if (escaped === "u" || escaped === "k") {
-        // En mode historique, un échappement Unicode ou une référence nommée
-        // mal formés peuvent devenir des littéraux. Ne jamais en avaler la syntaxe.
+        // Les échappements Unicode peuvent assembler une paire de substitution.
+        // En mode historique, une référence nommée mal formée peut être littérale.
         supported = false;
       } else if (/[0-9]/.test(escaped)) {
         while (/[0-9]/.test(source[pos] ?? "")) pos++;
