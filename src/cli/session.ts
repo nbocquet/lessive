@@ -1,6 +1,6 @@
 /**
- * Session du CLI `clean` : repères stables pour toute l'exécution, sans conservation des
- * valeurs détectées (R5). Les noms (personnes, organisations, lieux) passent par la session
+ * Session du CLI `clean` : repères stables pour toute l'exécution, clés en mémoire seulement
+ * et sans conservation des formes dans les entités exactes (R5). Les noms passent par la session
  * du moteur pour son rapprochement des formes partielles ; les autres types utilisent une
  * table exacte en temps constant, car la recherche de la session du moteur parcourt toutes
  * les entités à chaque valeur.
@@ -24,7 +24,9 @@ export function canonicalIp(value: string): string {
 
 export function createCleanSession(): Session {
   const names = createSession();
-  const tables = new Map<EntityType, Map<string, Entity>>();
+  // Seuls la clé et le numéro sont retenus : les objets Entity, tableaux de formes et
+  // chaînes de repère sont reconstruits à la demande, sans grossir avec la cardinalité.
+  const tables = new Map<EntityType, Map<string, number>>();
   const key = (form: string, type: EntityType) =>
     type === "IP_ADDRESS" ? canonicalIp(form) : normalizeForm(form, type);
   return {
@@ -34,18 +36,18 @@ export function createCleanSession(): Session {
       let table = tables.get(type);
       if (!table) tables.set(type, (table = new Map()));
       const k = key(form, type);
-      let entity = table.get(k);
-      if (!entity) {
-        entity = {
-          id: `${type}:${table.size + 1}`,
-          entityType: type,
-          pseudonym: formatPseudonym(type, table.size + 1),
-          surfaceForms: [],
-          needsReview: false,
-        };
-        table.set(k, entity);
+      let number = table.get(k);
+      if (number === undefined) {
+        number = table.size + 1;
+        table.set(k, number);
       }
-      return entity;
+      return {
+        id: `${type}:${number}`,
+        entityType: type,
+        pseudonym: formatPseudonym(type, number),
+        surfaceForms: [],
+        needsReview: false,
+      } satisfies Entity;
     },
     entities: () => names.entities(),
     merge: () => {
