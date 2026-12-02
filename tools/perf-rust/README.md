@@ -23,7 +23,7 @@ Les autres formats de dates, le décodage des URL, le contexte, les scores, les 
 | `ts-scanner` | Parcours manuel en TypeScript avec les mêmes tests de champs et de bornes que le scanner Rust. |
 | `rust-scanner` | Même méthode de parcours, implémentée avec la bibliothèque standard Rust, compilation release. |
 
-Le scanner TypeScript permet de distinguer l’effet de la méthode de celui de l’implémentation native. Le chemin `ts-optimized` rejoue seulement l’étape motif de l’implémentation optimisée ; il ne mesure pas un appel complet au moteur. Les gains des préfiltres/dictionnaires TypeScript sur le CLI sont mesurés séparément par le coordinateur.
+Le scanner TypeScript permet de distinguer l’effet de la méthode de celui de l’implémentation native. Les représentations UTF-16/UTF-8, les allocations et le ramasse-miettes JavaScript restent inclus : ce n’est pas une mesure du langage seul. Le moteur RegExp de V8 est lui aussi natif. Le chemin `ts-optimized` rejoue seulement l’étape motif de l’implémentation optimisée ; il ne mesure pas un appel complet au moteur. Les gains des préfiltres/dictionnaires TypeScript sur le CLI sont mesurés séparément par le coordinateur.
 
 ## Reproduction
 
@@ -32,8 +32,10 @@ Aucun téléchargement n’est nécessaire. Depuis `tools/perf-rust/`, dans un c
 ```bash
 cargo fmt --check
 cargo test --offline
-cargo build --release --offline
+cargo build --release --offline --verbose
 ```
+
+Conserver le journal du build `--verbose` pour les invocations effectives de rustc et leurs options. Le JSON mesure les empreintes du binaire, des sources et de Cargo.lock, les versions complètes des outils et les variables de flags ; la commande de build qui y figure est la commande attendue, pas une attestation rétroactive de son exécution.
 
 Depuis la racine du dépôt, après avoir validé le checkout TypeScript choisi :
 
@@ -46,11 +48,11 @@ node tools/perf-rust/compare.ts \
 
 `--parity-only` exécute seulement la comparaison exacte. Le rapport est créé avec le mode privé 0600 et ne remplace aucun fichier existant. Le binaire peut aussi lire un texte synthétique sur stdin avec `--spans` (intervalles uniquement) ou `--bench 5` (agrégats temporels uniquement). Le protocole est UTF-8 ; aucune table de correspondance n’est transmise ou stockée.
 
-La parité combine les 200 années avec les 12 mois et 31 jours syntaxiques, tous les horaires valides, les années 0000 à 9999, les valeurs 00 à 99 de chaque autre champ, les fractions de longueur 0 à 12, les variantes T/Z, toutes les paires de bornes ASCII, les préfixes/suffixes Unicode et chaque remplacement ASCII à chaque position d’un exemple. **Ce sont des domaines examinés séparément, pas le produit cartésien de tous les champs.** Les trois tableaux d’intervalles sont comparés exactement ; les données et intervalles eux-mêmes ne sont pas écrits dans le rapport.
+La parité combine les 200 années avec les 12 mois et 31 jours syntaxiques, tous les horaires valides, les années 0000 à 9999, les valeurs 00 à 99 de chaque autre champ, les fractions de longueur 0 à 12, les variantes T/Z, toutes les paires de bornes ASCII, les préfixes/suffixes Unicode et chaque remplacement ASCII à chaque position d’un exemple. **Ce sont des domaines examinés séparément, pas le produit cartésien de tous les champs.** Les quatre chemins sont comparés exactement ; les données et intervalles eux-mêmes ne sont pas écrits dans le rapport.
 
 ## Mesure et limites
 
-Chaque taille est générée en mémoire avec la graine 20261201. L’ordre des quatre implémentations est inversé un tour sur deux. Chaque processus effectue un échauffement, puis cinq passages chronométrés par défaut ; trois processus indépendants par chemin et par taille. La synthèse retient la médiane des médianes par processus et conserve tous les passages bruts. Les mesures sont sérialisées et ne doivent pas coïncider avec une autre compilation, suite de tests ou mesure.
+Chaque taille est générée en mémoire avec la graine 20261201. Avant les mesures, une passe distincte compare exactement les tableaux d’intervalles des quatre chemins sur le corpus complet de cette taille. Le rapport conserve seulement le nombre, les indicateurs d’égalité et l’empreinte des intervalles ; ces tableaux du parent ne font pas partie des processus mesurés. L’ordre des quatre implémentations est inversé un tour sur deux. Chaque processus effectue un échauffement, puis cinq passages chronométrés par défaut ; trois processus indépendants par chemin et par taille. La synthèse retient la médiane des médianes par processus et conserve tous les passages bruts. Pour un effectif pair, la médiane est la moyenne des deux valeurs centrales ; les travailleurs TS/Rust renvoient uniquement les passages bruts et ne calculent pas de médiane interne. Le test autonome de statistique se lance par `node --test tools/perf-rust/statistics.test.ts`. Les mesures sont sérialisées et ne doivent pas coïncider avec une autre compilation, suite de tests ou mesure.
 
 `processingMs` comprend l’extraction, la matérialisation des intervalles et leur somme de contrôle. Les structures de résultats sont idiomatiques : tableaux de paires en JavaScript, vecteur de paires en Rust. Le checksum ne remplace pas la preuve de parité complète du corpus préalable.
 

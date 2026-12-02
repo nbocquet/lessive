@@ -10,6 +10,7 @@ import { cpus, platform, totalmem } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { EXPECTED_PATTERN, regexIntervals, scannerIntervals } from "./scanner.ts";
+import { median } from "./statistics.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const options = new Map<string, string>();
@@ -183,6 +184,16 @@ function synthetic(targetBytes: number): string {
   return rows.join("");
 }
 const measurements: Measurement[] = [];
+const corpusParities: {
+  sizeMb: number;
+  inputBytes: number;
+  inputUtf16Units: number;
+  matches: number;
+  spansSha256: string;
+  tsScannerEqual: boolean;
+  tsOptimizedEqual: boolean;
+  rustScannerEqual: boolean;
+}[] = [];
 if (!options.has("--parity-only")) {
   for (const sizeMb of sizes) {
     const text = synthetic(sizeMb * 1_000_000);
@@ -190,6 +201,36 @@ if (!options.has("--parity-only")) {
     const input = Buffer.from(text);
     const utf8EncodingMs = performance.now() - encode;
     const inputSha256 = sha(input);
+    // Passe exacte distincte avant tout chronométrage de cette taille. Aucun tableau de positions
+    // du parent n'entre dans le processus dont le temps et le RSS seront mesurés ensuite.
+    const expectedSpans = regexIntervals(text, regex);
+    const serialized = JSON.stringify(expectedSpans);
+    const nativeParity = spawnSync(binary, ["--spans"], {
+      input,
+      maxBuffer: 32 * 1024 * 1024,
+      timeout: 60_000,
+    });
+    if (nativeParity.status !== 0 || nativeParity.error) {
+      throw new Error("Le prototype Rust n'a pas terminé la parité du corpus mesuré.");
+    }
+    const corpusParity = {
+      sizeMb,
+      inputBytes: input.length,
+      inputUtf16Units: text.length,
+      matches: expectedSpans.length,
+      spansSha256: sha(serialized),
+      tsScannerEqual: JSON.stringify(scannerIntervals(text)) === serialized,
+      tsOptimizedEqual: JSON.stringify(
+        optimizedPrefilter && !optimizedPrefilter.test(text)
+          ? []
+          : regexIntervals(text, new RegExp(rule.pattern, "ig")),
+      ) === serialized,
+      rustScannerEqual: JSON.stringify(JSON.parse(nativeParity.stdout.toString("utf8"))) === serialized,
+    };
+    if (!corpusParity.tsScannerEqual || !corpusParity.tsOptimizedEqual || !corpusParity.rustScannerEqual) {
+      throw new Error("Parité exacte du corpus mesuré échouée.");
+    }
+    corpusParities.push(corpusParity);
     for (let round = 0; round < processes; round++) {
       const engines = round % 2 ? ["rust-scanner", "ts-scanner", "ts-optimized", "ts-regex"] : ["ts-regex", "ts-optimized", "ts-scanner", "rust-scanner"];
       for (const engine of engines) {
@@ -204,7 +245,6 @@ if (!options.has("--parity-only")) {
     }
   }
 }
-const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 const summaries = sizes.flatMap((sizeMb) => ["ts-regex", "ts-optimized", "ts-scanner", "rust-scanner"].flatMap((engine) => {
   const selected = measurements.filter((m) => m.sizeMb === sizeMb && m.engine === engine);
   if (!selected.length) return [];
@@ -229,10 +269,11 @@ const commandOutput = (command: string, args: string[], cwd?: string) => {
 writeFileSync(resolve(json), JSON.stringify({
   formatVersion: 1,
   date: new Date().toISOString(),
-  environment: { node: process.version, rustc: commandOutput("rustc", ["--version"]), cargo: commandOutput("cargo", ["--version"]), platform: platform(), cpu: cpus()[0]?.model, cpuCount: cpus().length, totalMemoryBytes: totalmem(), installedTargets: commandOutput("rustup", ["target", "list", "--installed"]) },
-  reference: { tsRoot, tsSha: commandOutput("git", ["rev-parse", "HEAD"], tsRoot), tsModified: commandOutput("git", ["status", "--porcelain"], tsRoot) !== "", prototypeSha: commandOutput("git", ["rev-parse", "HEAD"], here), prototypeModified: commandOutput("git", ["status", "--porcelain"], here) !== "", packSha256: sha(packBytes), patternSha256: sha(rule.pattern) },
+  environment: { node: process.version, rustc: commandOutput("rustc", ["--version", "--verbose"]), cargo: commandOutput("cargo", ["--version", "--verbose"]), expectedBuildCommand: "cargo build --release --offline --verbose", profile: "release", rustflags: process.env.RUSTFLAGS ?? null, cargoEncodedRustflags: process.env.CARGO_ENCODED_RUSTFLAGS ?? null, platform: platform(), cpu: cpus()[0]?.model, cpuCount: cpus().length, totalMemoryBytes: totalmem(), installedTargets: commandOutput("rustup", ["target", "list", "--installed"]) },
+  reference: { tsRoot, tsSha: commandOutput("git", ["rev-parse", "HEAD"], tsRoot), tsModified: commandOutput("git", ["status", "--porcelain"], tsRoot) !== "", prototypeSha: commandOutput("git", ["rev-parse", "HEAD"], here), prototypeModified: commandOutput("git", ["status", "--porcelain"], here) !== "", packSha256: sha(packBytes), patternSha256: sha(rule.pattern), optimizedPrefilterSha256: sha(readFileSync(join(tsRoot, "src/core/recognizers/pattern-prefilter.ts"))), nativeBinarySha256: sha(readFileSync(binary)), prototypeSourcesSha256: Object.fromEntries(["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/main.rs", "scanner.ts", "statistics.ts", "statistics.test.ts", "kernel-worker.ts", "compare.ts"].map((path) => [path, sha(readFileSync(join(here, path)))])) },
   protocol: { operation: "Tous les intervalles UTF-16 du seul motif timestamp-iso-utc-fraction, puis checksum u32 ; aucun contexte, métadonnée Detection, décodage URL ni transformation CLI.", seed: 20261201, sizesMb: sizes, processes, measuredRoundsPerProcess: rounds, warmupRoundsPerProcess: 1, order: "regex,prefiltre+regex optimisé,scannerTS,Rust aux tours impairs ; inverse aux tours pairs", rss: "Pic processus entier via /usr/bin/time, normalisé Kio", transfer: "UTF-8 encodé une fois par taille ; stdin, lecture+décodage et sorties numériques inclus dans wallMs. inputEnqueueMs mesure la fin d'écriture du parent, pas un coût de copie pur.", wasm: "Non mesuré : cible absente ; aucune installation.", units: { times: "ms", memory: "KiB", sizeMb: "1000000 bytes", positions: "UTF-16 code units" } },
   parity,
+  corpusParities,
   measurements,
   summaries,
 }, null, 2) + "\n", { flag: "wx", mode: 0o600 });
