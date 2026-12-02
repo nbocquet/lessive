@@ -1,5 +1,8 @@
 /** Interface du CLI : validation terminée avant toute lecture du texte. */
+import { isCommand, type Command } from "./profiles.ts";
+
 export interface CliArgs {
+  command?: Command;
   input?: string;
   output?: string;
   maskDates: boolean;
@@ -16,14 +19,22 @@ export class ArgumentError extends Error {
   }
 }
 
-export const HELP = `Usage : lessive [fichier|-] [options]
+export const HELP = `Usage : lessive [wash|tidy|clean] [fichier|-] [options]
 
 Masque les données détectées dans un texte UTF-8 local, ligne par ligne.
 Sans fichier, lit l'entrée standard. Sans --output, écrit sur stdout.
 
+Sous-commandes :
+  wash   Masque toutes les données détectées par leur catégorie, dates comprises
+  tidy   Conserve les IP et les dates, masque le reste par catégories
+  clean  Remplace par des repères stables dans le fichier (IP_001…) ; les secrets
+         restent masqués. Les repères ne sont pas réutilisés d'une exécution à l'autre.
+Sans sous-commande : masquage par catégories, dates conservées sauf avec --mask-dates.
+Les noms de fichier wash, tidy et clean s'écrivent ./wash, ./tidy et ./clean.
+
 Options :
   -o, --output <fichier>       Nouveau fichier de sortie (refus d'écraser)
-  --mask-dates                Masquer aussi les dates (conservées par défaut)
+  --mask-dates                Masquer aussi les dates (sans sous-commande seulement)
   --ner <dossier>              Modèle NER local, CPU, poids q8
   --language fr|en|all         Langue des règles (défaut : all)
   --help                      Afficher cette aide
@@ -34,6 +45,8 @@ Exemples :
   cat app.log | lessive --mask-dates > app.masque.log
   lessive app.log --ner ./models/Xenova/camembert-ner
   lessive - --language en
+  lessive tidy app.log -o app.tidy.log
+  lessive clean app.log -o app.clean.log
 
 Limites : chaque ligne est analysée indépendamment, sans contexte entre lignes.
 Maximum : 200 000 unités UTF-16 par ligne. Les séparateurs LF/CRLF sont conservés.
@@ -48,7 +61,12 @@ Codes de sortie : 0 succès ; 1 traitement ; 2 arguments ; 130 interruption.
 export function parseArgs(argv: readonly string[]): CliArgs {
   const result: CliArgs = { maskDates: false, language: "all", help: false, version: false };
   let positional = false;
-  for (let i = 0; i < argv.length; i++) {
+  let start = 0;
+  if (argv[0] !== undefined && isCommand(argv[0])) {
+    result.command = argv[0];
+    start = 1;
+  }
+  for (let i = start; i < argv.length; i++) {
     const arg = argv[i]!;
     if (!positional && arg === "--") {
       positional = true;
@@ -85,5 +103,6 @@ export function parseArgs(argv: readonly string[]): CliArgs {
       result.input = arg;
     }
   }
+  if (result.command && result.maskDates) throw new ArgumentError();
   return result;
 }

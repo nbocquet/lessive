@@ -1,6 +1,17 @@
 # Évolution du CLI : wash, tidy et clean
 
-**Statut :** intention fonctionnelle discutée le 20 novembre 2026, à concevoir et à implémenter après la V1. Les sous-commandes ci-dessous ne sont pas disponibles. Le périmètre actuel reste décrit dans [implementation-cli.md](implementation-cli.md).
+**Statut :** `wash`, `tidy` et `clean` sont implémentées (1er décembre 2026) avec les décisions de la section suivante ; les logins et le reste de la liste « À préciser » restent ouverts. Le périmètre V1 reste décrit dans [implementation-cli.md](implementation-cli.md).
+
+## Décisions retenues
+
+- Les secrets sont toujours masqués (`[SECRET]`), y compris dans `clean`.
+- `clean` remplace chaque date par un repère simple (`DATE_001`) : l'ordre et les intervalles ne sont pas conservés.
+- `clean` n'est pas réversible et n'exporte aucune table ; les repères sont propres à l'exécution.
+- Les IPv6 équivalentes partagent un repère. Les courriels se comparent sans tenir compte de la casse.
+- `tidy` conserve les types `IP_ADDRESS` et `DATE` détectés ; le reste est masqué par catégories.
+- La mémoire de `clean` croît avec le nombre de valeurs distinctes : environ 140 Mo de plus pour 400 000 valeurs distinctes sur un log synthétique de 7,7 Mo (200 000 lignes), débit comparable à `wash`.
+- Les logins ont un type d'entité propre, `USERNAME` (`[LOGIN]`, `LOGIN_001`), ajouté avec l'accord explicite du mainteneur (R11). Ils sont reconnus par le contexte (`user=`, `login:`, `uid=`, SSH, journaux d'accès), jamais comme mot isolé ; les valeurs numériques et les courriels sont exclus.
+- Un login dérivé d'un nom complet (`first.last`, `last.first`, `flast`, `lastf`, `firstlast`, `firstl`, `f.last`, `last.f`) est rattaché à la personne quand le nom complet est détecté dans la même ligne. Le CLI analyse ligne par ligne : sans nom complet sur la ligne, seul le contexte reconnaît le login.
 
 ## Objectif
 

@@ -9,7 +9,19 @@ import { join } from "node:path";
 
 type Params = Record<string, unknown>;
 export type CdpEvent = { method: string; params: Params; sessionId?: string };
-type Pending = { resolve: (v: Params) => void; reject: (e: Error) => void; method: string };
+type Pending = {
+  resolve: (v: Params) => void;
+  reject: (e: Error) => void;
+  method: string;
+  timer: ReturnType<typeof setTimeout>;
+};
+
+/** Délai maximal d'une commande CDP : un Chrome muet fait échouer le test au lieu de le bloquer. */
+const COMMAND_TIMEOUT_MS = 60_000;
+/** Délai maximal d'ouverture du port DevTools au lancement de Chrome. */
+const LAUNCH_TIMEOUT_MS = 30_000;
+/** Taille gardée de la fin de la sortie d'erreur de Chrome, pour diagnostiquer un lancement raté. */
+const STDERR_TAIL_BYTES = 4096;
 
 export class Cdp {
   private nextId = 1;
@@ -26,6 +38,7 @@ export class Cdp {
         const p = this.pending.get(data["id"]);
         if (!p) return;
         this.pending.delete(data["id"]);
+        clearTimeout(p.timer);
         const error = data["error"] as { message?: string } | undefined;
         if (error) p.reject(new Error(`${p.method} : ${error.message ?? "erreur CDP"}`));
         else p.resolve((data["result"] as Params | undefined) ?? {});
@@ -39,7 +52,10 @@ export class Cdp {
       }
     });
     ws.addEventListener("close", () => {
-      for (const p of this.pending.values()) p.reject(new Error(`${p.method} : connexion fermée`));
+      for (const p of this.pending.values()) {
+        clearTimeout(p.timer);
+        p.reject(new Error(`${p.method} : connexion fermée`));
+      }
       this.pending.clear();
     });
   }
@@ -47,10 +63,26 @@ export class Cdp {
   static async connect(url: string): Promise<Cdp> {
     const ws = new WebSocket(url);
     await new Promise<void>((resolve, reject) => {
-      ws.addEventListener("open", () => resolve(), { once: true });
-      ws.addEventListener("error", () => reject(new Error("WebSocket DevTools inaccessible")), {
-        once: true,
-      });
+      const timer = setTimeout(() => {
+        ws.close();
+        reject(new Error("WebSocket DevTools : délai de connexion dépassé"));
+      }, COMMAND_TIMEOUT_MS);
+      ws.addEventListener(
+        "open",
+        () => {
+          clearTimeout(timer);
+          resolve();
+        },
+        { once: true },
+      );
+      ws.addEventListener(
+        "error",
+        () => {
+          clearTimeout(timer);
+          reject(new Error("WebSocket DevTools inaccessible"));
+        },
+        { once: true },
+      );
     });
     return new Cdp(ws);
   }
@@ -58,7 +90,11 @@ export class Cdp {
   send(method: string, params: Params = {}, sessionId?: string): Promise<Params> {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, method });
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`${method} : pas de réponse de Chrome après ${COMMAND_TIMEOUT_MS} ms`));
+      }, COMMAND_TIMEOUT_MS);
+      this.pending.set(id, { resolve, reject, method, timer });
       this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
   }
@@ -129,33 +165,74 @@ export async function launchChrome(executable: string): Promise<ChromeProcess> {
     "about:blank",
   ];
   if (typeof process.getuid === "function" && process.getuid() === 0) args.unshift("--no-sandbox");
-  const child: ChildProcess = spawn(executable, args, { stdio: "ignore" });
+  // stderr est lu en continu (sinon Chrome peut se bloquer sur un tube plein) et seule sa fin est
+  // gardée : elle explique un lancement raté, sans rien retenir des pages testées. Chrome a son
+  // propre groupe de processus, pour arrêter aussi ses sous-processus (crashpad, zygote…).
+  const child: ChildProcess = spawn(executable, args, {
+    stdio: ["ignore", "ignore", "pipe"],
+    detached: process.platform !== "win32",
+  });
+  let stderrTail = "";
+  child.stderr?.setEncoding("utf8");
+  child.stderr?.on("data", (chunk: string) => {
+    stderrTail = (stderrTail + chunk).slice(-STDERR_TAIL_BYTES);
+  });
+  let exitCode: number | null | undefined;
   const exited = new Promise<never>((_, reject) =>
-    child.once("exit", (code) => reject(new Error(`Chrome s'est arrêté (code ${code})`))),
+    child.once("exit", (code, signal) => {
+      exitCode = code;
+      reject(new Error(`Chrome s'est arrêté (code ${code ?? signal})`));
+    }),
   );
-  const portFile = join(profile, "DevToolsActivePort");
-  const wsUrl = await Promise.race([
-    (async () => {
-      for (let i = 0; i < 200; i++) {
-        if (existsSync(portFile)) {
-          const [port, path] = readFileSync(portFile, "utf8").trim().split("\n");
-          if (port && path) return `ws://127.0.0.1:${port}${path}`;
-        }
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      throw new Error("Chrome n'a pas ouvert le port DevTools");
-    })(),
-    exited,
-  ]);
   exited.catch(() => undefined);
-  const browser = await Cdp.connect(wsUrl);
+  const kill = async (): Promise<void> => {
+    if (child.pid !== undefined && process.platform !== "win32") {
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        // Groupe déjà terminé.
+      }
+    }
+    if (exitCode === undefined) {
+      child.kill("SIGKILL");
+      await Promise.race([exited.catch(() => undefined), new Promise((r) => setTimeout(r, 2000))]);
+    }
+    // Un sous-processus survivant pourrait garder le tube ouvert, et Node avec lui.
+    child.stderr?.destroy();
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  };
+  const portFile = join(profile, "DevToolsActivePort");
+  let browser: Cdp;
+  try {
+    const wsUrl = await Promise.race([
+      (async () => {
+        const t0 = Date.now();
+        while (Date.now() - t0 < LAUNCH_TIMEOUT_MS && exitCode === undefined) {
+          if (existsSync(portFile)) {
+            const [port, path] = readFileSync(portFile, "utf8").trim().split("\n");
+            if (port && path) return `ws://127.0.0.1:${port}${path}`;
+          }
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        throw new Error(`Chrome n'a pas ouvert le port DevTools en ${LAUNCH_TIMEOUT_MS} ms`);
+      })(),
+      exited,
+    ]);
+    browser = await Cdp.connect(wsUrl);
+  } catch (err) {
+    // Sans cet arrêt, le processus Chrome orphelin garde Node en vie et la suite ne se termine jamais.
+    await kill();
+    const tail = stderrTail.trim();
+    throw new Error(
+      `${(err as Error).message} (${executable})${tail ? `\n--- fin de la sortie d'erreur de Chrome ---\n${tail}` : ""}`,
+      { cause: err },
+    );
+  }
   return {
     browser,
     async close() {
       browser.close();
-      child.kill("SIGKILL");
-      await new Promise((r) => setTimeout(r, 200));
-      rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+      await kill();
     },
   };
 }

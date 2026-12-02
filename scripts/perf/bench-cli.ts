@@ -1,0 +1,1545 @@
+/**
+ * Banc de mesure du CLI et du moteur sur données synthétiques.
+ *
+ *   npm run build:cli
+ *   node scripts/perf/bench-cli.ts --quick
+ *   node scripts/perf/bench-cli.ts --sizes 10 --json bench.json
+ *   node scripts/perf/bench-cli.ts --full            # logs de 10, 100 et 300 Mo (long)
+ *
+ * Options : voir `--help`. Sans dépendance, sans réseau. Les données (fils de courriels, logs)
+ * sont fabriquées à l'exécution avec une graine fixe : noms inventés, adresses `example.org`,
+ * plages IP de documentation ou de test, IBAN à clés de contrôle calculées. Aucune chaîne en
+ * forme de secret n'est écrite dans ce fichier (AGENTS.md, « Pièges connus »).
+ *
+ * Confidentialité (R5) : les diagnostics et le rapport ne contiennent que des compteurs, des
+ * durées et des tailles, jamais une ligne ni une valeur générée.
+ */
+import { spawn } from "node:child_process";
+import { createWriteStream } from "node:fs";
+import {
+  access,
+  constants,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { once } from "node:events";
+import { cpus, platform, release, tmpdir, totalmem } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  ENGINE_VERSION,
+  PackRegistry,
+  createAnalyzer,
+  createSession,
+  reidentify,
+  transform,
+  type TransformPlan,
+} from "../../src/core/index.ts";
+import { bundledPackDirs, loadPackDir } from "../../packs/_tools/load.ts";
+
+// ---------- arguments ----------
+
+const USAGE = `Usage : node scripts/perf/bench-cli.ts [options]
+
+  --quick                 validation rapide (logs de 1 Mo, petits échantillons)
+  --full                  logs de 10, 100 et 300 Mo (long : à demander explicitement)
+  --sizes 10,100          tailles des logs en Mo décimaux (défaut : 10 ; prime sur --full)
+  --scenarios a,b         threads, logs, extras, ou un nom parmi : memory, rules, latency,
+                          coldstart, longlines, language, io, leak, consistency
+                          (défaut : threads,logs,extras)
+  --dir <dossier>         parent du dossier privé de cette exécution (défaut : <tmp>)
+  --keep                  conserve les fichiers générés : logs, fils, échantillon (supprimés sinon)
+  --json <fichier>        écrit aussi le rapport en JSON
+  --seed <n>              graine (défaut : 20261201)
+  --ratio <0..1>          proportion de lignes de log contenant des données (défaut : 0.5)
+  --distinct <n>          valeurs distinctes par type dans les logs (défaut : 20000)
+  --threads <n>           fils de 10 courriels par langue (défaut : 10)
+  --sample-lines <n>      lignes de l'échantillon des mesures annexes (défaut : 30000)
+  --repeat <n>            répétitions des petites mesures CLI, médiane retenue (défaut : 3)
+  --ner <dossier>         modèle NER local : ajoute des lignes « +NER » si le dossier est lisible
+  --ner-max-mb <n>        taille maximale des logs mesurés avec NER (défaut : 1)
+  --help                  cette aide
+`;
+
+interface Options {
+  quick: boolean;
+  sizes: number[];
+  scenarios: Set<string>;
+  dir: string;
+  /** Vrai si `--dir` est fourni ; sinon un dossier privé unique est créé par `mkdtemp`. */
+  dirGiven: boolean;
+  keep: boolean;
+  json?: string;
+  seed: number;
+  ratio: number;
+  distinct: number;
+  threads: number;
+  sampleLines: number;
+  repeat: number;
+  ner?: string;
+  nerMaxMb: number;
+}
+
+const EXTRAS = [
+  "memory",
+  "rules",
+  "latency",
+  "coldstart",
+  "longlines",
+  "language",
+  "io",
+  "leak",
+  "consistency",
+];
+
+function fail(message: string): never {
+  process.stderr.write(`${message}\n${USAGE}`);
+  process.exit(2);
+}
+
+function parseOptions(argv: string[]): Options {
+  const flags = new Set(["--quick", "--full", "--keep", "--help"]);
+  const values = new Map<string, string>();
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (flags.has(arg)) {
+      values.set(arg, "1");
+    } else if (
+      [
+        "--sizes",
+        "--scenarios",
+        "--dir",
+        "--json",
+        "--seed",
+        "--ratio",
+        "--distinct",
+        "--threads",
+        "--sample-lines",
+        "--repeat",
+        "--ner",
+        "--ner-max-mb",
+      ].includes(arg)
+    ) {
+      const value = argv[++i];
+      if (value === undefined) fail(`Valeur manquante pour ${arg}.`);
+      values.set(arg, value);
+    } else fail(`Option inconnue : ${arg}.`);
+  }
+  if (values.has("--help")) {
+    process.stdout.write(USAGE);
+    process.exit(0);
+  }
+  const quick = values.has("--quick");
+  const num = (name: string, fallback: number, min: number, max: number): number => {
+    const raw = values.get(name);
+    const value = raw === undefined ? fallback : Number(raw);
+    if (!Number.isFinite(value) || value < min || value > max) fail(`Valeur invalide : ${name}.`);
+    return value;
+  };
+  let sizes = quick ? [1] : [10];
+  if (values.has("--full")) sizes = [10, 100, 300];
+  const rawSizes = values.get("--sizes");
+  if (rawSizes !== undefined) {
+    sizes = rawSizes.split(",").map(Number);
+    if (sizes.some((s) => !Number.isFinite(s) || s <= 0 || s > 10_000))
+      fail("Tailles invalides (Mo décimaux, de 0 exclu à 10 000).");
+  }
+  const rawScenarios = (values.get("--scenarios") ?? "threads,logs,extras").split(",");
+  const scenarios = new Set<string>();
+  for (const name of rawScenarios) {
+    if (name === "extras") EXTRAS.forEach((e) => scenarios.add(e));
+    else if (name === "threads" || name === "logs" || EXTRAS.includes(name)) scenarios.add(name);
+    else fail(`Scénario inconnu : ${name}.`);
+  }
+  return {
+    quick,
+    sizes,
+    scenarios,
+    dir: values.has("--dir") ? resolve(values.get("--dir")!) : "",
+    dirGiven: values.has("--dir"),
+    keep: values.has("--keep"),
+    ...(values.has("--json") ? { json: resolve(values.get("--json")!) } : {}),
+    seed: num("--seed", 20261201, 0, 2 ** 31),
+    ratio: num("--ratio", 0.5, 0, 1),
+    distinct: Math.floor(num("--distinct", quick ? 2000 : 20000, 1, 5_000_000)),
+    threads: Math.floor(num("--threads", quick ? 2 : 10, 1, 500)),
+    sampleLines: Math.floor(num("--sample-lines", quick ? 3000 : 30000, 100, 5_000_000)),
+    repeat: Math.floor(num("--repeat", quick ? 1 : 3, 1, 50)),
+    ...(values.has("--ner") ? { ner: resolve(values.get("--ner")!) } : {}),
+    nerMaxMb: num("--ner-max-mb", 1, 0, 10_000),
+  };
+}
+
+const opt = parseOptions(process.argv.slice(2));
+const log = (message: string) => process.stderr.write(`${message}\n`);
+
+// ---------- utilitaires ----------
+
+/** PRNG mulberry32 : graine fixe, suite reproductible. */
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function percentile(sorted: number[], p: number): number {
+  if (sorted.length === 0) return NaN;
+  return sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))]!;
+}
+
+function median(values: number[]): number {
+  return percentile(
+    [...values].sort((a, b) => a - b),
+    50,
+  );
+}
+
+const fmt = (n: number, digits = 2) =>
+  Number.isFinite(n) ? n.toLocaleString("fr-FR", { maximumFractionDigits: digits }) : "—";
+const mb = (bytes: number) => bytes / 1_000_000;
+
+interface Section {
+  id: string;
+  title: string;
+  note: string;
+  headers: string[];
+  rows: (string | number)[][];
+}
+const report: Section[] = [];
+
+function emit(section: Section): void {
+  report.push(section);
+  const out: string[] = [`\n## ${section.title}\n`, `${section.note}\n`];
+  out.push(`| ${section.headers.join(" | ")} |`);
+  out.push(`|${section.headers.map((_, i) => (i === 0 ? "---" : "---:")).join("|")}|`);
+  for (const row of section.rows) out.push(`| ${row.join(" | ")} |`);
+  process.stdout.write(out.join("\n") + "\n");
+}
+
+// ---------- lancement du CLI ----------
+
+const binary = fileURLToPath(new URL("../../dist-cli/src/cli/main.js", import.meta.url));
+
+interface CliRun {
+  seconds: number;
+  maxRssKiB: number;
+  status: number;
+  outBytes: number;
+}
+
+const MARK = "LESSIVE_BENCH_RSS_KIB=";
+// Module de mesure passé en ligne (URL data:) : aucun fichier exécutable n'est écrit sur disque,
+// donc rien ne peut être substitué dans un dossier partagé entre l'écriture et le lancement.
+const rssHookUrl =
+  "data:text/javascript," +
+  encodeURIComponent(
+    `process.on("exit", () => process.stderr.write("${MARK}" + process.resourceUsage().maxRSS + "\\n"));`,
+  );
+
+/**
+ * Lance le CLI dans un nouveau processus. Pic RSS : un module chargé par `--import` lit
+ * `process.resourceUsage().maxRSS` (Kio, normalisé par Node sur macOS et Linux) à la sortie du
+ * processus enfant et l'écrit sur stderr, que le parent filtre. Choix portable, sans dépendre de
+ * `/usr/bin/time` (`-l` sur macOS, `-v` sur Linux, formats différents).
+ */
+async function runCli(
+  cliArgs: string[],
+  io: { stdinFile?: string; output?: string } = {},
+): Promise<CliRun> {
+  if (io.output) await rm(io.output, { force: true });
+  const start = performance.now();
+  const child = spawn(
+    process.execPath,
+    ["--import", rssHookUrl, binary, ...cliArgs, ...(io.output ? ["-o", io.output] : [])],
+    { stdio: [io.stdinFile ? "pipe" : "ignore", "ignore", "pipe"] },
+  );
+  let diagnostics = "";
+  child.stderr!.setEncoding("utf8").on("data", (c: string) => (diagnostics += c));
+  if (io.stdinFile) {
+    const { createReadStream } = await import("node:fs");
+    const source = createReadStream(io.stdinFile);
+    source.on("error", () => child.stdin!.destroy());
+    child.stdin!.on("error", () => undefined);
+    source.pipe(child.stdin!);
+  }
+  const status = await new Promise<number>((res, rej) => {
+    child.on("error", () => rej(new Error("Impossible de lancer le binaire compilé.")));
+    child.on("close", (code) => res(code ?? 1));
+  });
+  const seconds = (performance.now() - start) / 1000;
+  const rss = new RegExp(`${MARK}(\\d+)`, "u").exec(diagnostics);
+  let outBytes = 0;
+  if (io.output)
+    outBytes = await stat(io.output).then(
+      (s) => s.size,
+      () => 0,
+    );
+  return { seconds, maxRssKiB: rss ? Number(rss[1]) : NaN, status, outBytes };
+}
+
+/** Répète une mesure et retient la médiane de la durée (et le pic RSS le plus haut). */
+async function runCliMedian(
+  cliArgs: string[],
+  io: { stdinFile?: string; output?: string } = {},
+  n = opt.repeat,
+): Promise<CliRun> {
+  const runs: CliRun[] = [];
+  for (let i = 0; i < n; i++) runs.push(await runCli(cliArgs, io));
+  return {
+    seconds: median(runs.map((r) => r.seconds)),
+    maxRssKiB: Math.max(...runs.map((r) => r.maxRssKiB)),
+    status: runs.find((r) => r.status !== 0)?.status ?? 0,
+    outBytes: runs[0]!.outBytes,
+  };
+}
+
+// ---------- NER facultatif ----------
+
+let nerDir: string | undefined;
+async function checkNer(): Promise<void> {
+  if (!opt.ner) return;
+  try {
+    await access(opt.ner, constants.R_OK | constants.X_OK);
+    if (!(await stat(opt.ner)).isDirectory()) throw new Error("not a directory");
+    nerDir = opt.ner;
+  } catch {
+    log("NER ignoré : le dossier fourni par --ner est absent ou illisible.");
+  }
+}
+
+// ---------- générateur de valeurs synthétiques ----------
+
+const FIRST = [
+  "camille",
+  "julien",
+  "sophie",
+  "lucas",
+  "emma",
+  "hugo",
+  "chloe",
+  "louis",
+  "marie",
+  "paul",
+  "alice",
+  "victor",
+  "lea",
+  "antoine",
+  "claire",
+  "thomas",
+  "laura",
+  "nicolas",
+  "julie",
+  "adrien",
+  "sarah",
+  "maxime",
+  "anna",
+  "pierre",
+  "ines",
+  "olivier",
+  "manon",
+  "david",
+  "elise",
+  "simon",
+  "lucie",
+  "robin",
+];
+const SYL1 = [
+  "bar",
+  "quis",
+  "mar",
+  "vel",
+  "dro",
+  "zan",
+  "fer",
+  "lou",
+  "pri",
+  "gal",
+  "tom",
+  "bru",
+  "sel",
+  "nor",
+  "cav",
+  "jul",
+];
+const SYL2 = [
+  "be",
+  "tre",
+  "vi",
+  "mo",
+  "ra",
+  "ni",
+  "co",
+  "du",
+  "le",
+  "sa",
+  "po",
+  "ga",
+  "ti",
+  "re",
+  "no",
+  "xa",
+];
+const SYL3 = [
+  "let",
+  "ron",
+  "dan",
+  "vais",
+  "gnol",
+  "quet",
+  "mont",
+  "zier",
+  "bel",
+  "nac",
+  "rec",
+  "tal",
+  "vor",
+  "lin",
+  "sic",
+  "dot",
+];
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const hex = (n: number) => n.toString(16);
+
+interface Person {
+  first: string;
+  last: string;
+  /** prenom.nom ou pnom */
+  login: string;
+  email: string;
+}
+
+/** Personne n° i, unique : nom inventé (syllabes), prénom courant, style de login selon i. */
+function person(i: number): Person {
+  const last = SYL1[i & 15]! + SYL2[(i >> 4) & 15]! + SYL3[(i >> 8) & 15]!;
+  const first = FIRST[(i >> 12) % FIRST.length]!;
+  const suffix = Math.floor(i / (4096 * FIRST.length));
+  const login = i % 2 === 0 ? `${first}.${last}` : `${first[0]}${last}`;
+  const tail = suffix ? String(suffix) : "";
+  return {
+    first: cap(first),
+    last: cap(last),
+    login: login + tail,
+    email: `${login}${tail}@example.org`,
+  };
+}
+const ip4 = (i: number) =>
+  i < 131072
+    ? `198.${18 + (i >> 16)}.${(i >> 8) & 255}.${i & 255}`
+    : `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`;
+const ip6 = (i: number) => `2001:db8:${hex((i >> 16) & 0xffff)}::${hex(i & 0xffff)}`;
+
+function mod97(digits: string): number {
+  let r = 0;
+  for (const c of digits) r = (r * 10 + Number(c)) % 97;
+  return r;
+}
+const letterDigits = (s: string) =>
+  [...s].map((c) => (/[A-Z]/u.test(c) ? String(c.charCodeAt(0) - 55) : c)).join("");
+function ibanWith(country: string, bban: string): string {
+  const check = 98 - mod97(letterDigits(bban + country) + "00");
+  return `${country}${String(check).padStart(2, "0")}${bban}`;
+}
+const group4 = (s: string) => s.replace(/(.{4})(?=.)/gu, "$1 ");
+const digitsOf = (r: () => number, n: number) =>
+  Array.from({ length: n }, () => Math.floor(r() * 10)).join("");
+
+function ibanFr(r: () => number): string {
+  const bank = digitsOf(r, 5);
+  const branch = digitsOf(r, 5);
+  const account = digitsOf(r, 11);
+  const key = 97 - Number((89n * BigInt(bank) + 15n * BigInt(branch) + 3n * BigInt(account)) % 97n);
+  return group4(ibanWith("FR", bank + branch + account + String(key).padStart(2, "0")));
+}
+function ibanGb(r: () => number): string {
+  const letters = Array.from({ length: 4 }, () =>
+    String.fromCharCode(65 + Math.floor(r() * 26)),
+  ).join("");
+  return group4(ibanWith("GB", letters + digitsOf(r, 14)));
+}
+
+// ---------- fils de courriels ----------
+
+interface Planted {
+  type: string;
+  value: string;
+}
+interface Thread {
+  language: "fr" | "en";
+  text: string;
+  planted: Planted[];
+}
+
+const STREETS_FR = [
+  "rue des Lilas",
+  "avenue du Parc",
+  "chemin des Vignes",
+  "boulevard Voltaire",
+  "impasse du Moulin",
+];
+const CITIES_FR = [
+  ["75011", "Paris"],
+  ["69003", "Lyon"],
+  ["31000", "Toulouse"],
+  ["44000", "Nantes"],
+];
+const STREETS_EN = ["Oak Lane", "Mill Road", "Harbour Street", "Station Avenue"];
+const CITIES_EN = [
+  ["M1 4BT", "Manchester"],
+  ["LS1 4AP", "Leeds"],
+  ["BS1 5TR", "Bristol"],
+  ["EH1 1YZ", "Edinburgh"],
+];
+const MONTHS_FR = [
+  "janvier",
+  "février",
+  "mars",
+  "avril",
+  "mai",
+  "juin",
+  "juillet",
+  "août",
+  "septembre",
+  "octobre",
+  "novembre",
+  "décembre",
+];
+const MONTHS_EN = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const DAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const SUBJECTS_FR = [
+  "Dossier de facturation",
+  "Point sur la migration",
+  "Réunion de suivi",
+  "Question sur le contrat",
+  "Livraison du lot 2",
+];
+const SUBJECTS_EN = [
+  "Invoice follow-up",
+  "Migration status",
+  "Weekly sync",
+  "Contract question",
+  "Delivery of batch 2",
+];
+const BODY_FR = [
+  "Merci pour votre retour. Je reviens vers vous après la réunion de demain.",
+  "Pouvez-vous confirmer les éléments ci-dessous avant la fin de semaine ?",
+  "Le virement a bien été émis, je vous laisse vérifier la réception.",
+  "Je transmets le dossier à l'équipe technique pour traitement.",
+  "Bien noté, nous planifions l'intervention pour la semaine prochaine.",
+];
+const BODY_EN = [
+  "Thanks for getting back to me. I will follow up after tomorrow's meeting.",
+  "Could you please confirm the items below before the end of the week?",
+  "The transfer has been issued, please check that it arrived.",
+  "I am forwarding the file to the technical team for processing.",
+  "Noted, we will schedule the intervention for next week.",
+];
+
+function makeThread(index: number, language: "fr" | "en", seed: number): Thread {
+  const r = rng(seed + index * 7919 + (language === "fr" ? 0 : 104729));
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(r() * list.length)]!;
+  const people = Array.from({ length: 4 }, () => person(Math.floor(r() * 4096 * FIRST.length * 3)));
+  const profile = people.map((p) => {
+    const [zip, city] = language === "fr" ? pick(CITIES_FR) : pick(CITIES_EN);
+    const num = 1 + Math.floor(r() * 120);
+    const address =
+      language === "fr"
+        ? `${num} ${pick(STREETS_FR)}, ${zip} ${city}`
+        : `${num} ${pick(STREETS_EN)}, ${city} ${zip}`;
+    const phone =
+      language === "fr"
+        ? `+33 1 99 00 ${digitsOf(r, 2)} ${digitsOf(r, 2)}`
+        : `+44 7700 900${digitsOf(r, 3)}`;
+    const iban = language === "fr" ? ibanFr(r) : ibanGb(r);
+    return { p, address, phone, iban };
+  });
+  const planted: Planted[] = [];
+  const seen = new Set<string>();
+  const plant = (type: string, value: string) => {
+    if (!seen.has(type + value)) {
+      seen.add(type + value);
+      planted.push({ type, value });
+    }
+  };
+  const subject = pick(language === "fr" ? SUBJECTS_FR : SUBJECTS_EN);
+  const mails: string[][] = [];
+  let day = 3 + Math.floor(r() * 10);
+  const month = Math.floor(r() * 12);
+  for (let k = 0; k < 10; k++) {
+    const from = profile[k % 4]!;
+    const to = profile[(k + 1) % 4]!;
+    day += 1;
+    const hh = String(8 + Math.floor(r() * 10)).padStart(2, "0");
+    const mm = String(Math.floor(r() * 60)).padStart(2, "0");
+    const dateHeader =
+      language === "fr"
+        ? `${day} ${MONTHS_FR[month]} 2026 ${hh}:${mm}`
+        : `${DAYS_EN[day % 7]}, ${day} ${MONTHS_EN[month]!.slice(0, 3)} 2026 ${hh}:${mm}:00 +0000`;
+    plant("PERSON", from.p.last);
+    plant("EMAIL", from.p.email);
+    plant("EMAIL", to.p.email);
+    plant("LOGIN", from.p.login);
+    plant("PHONE", from.phone);
+    plant("IBAN", from.iban);
+    const lines =
+      language === "fr"
+        ? [
+            `De : ${from.p.first} ${from.p.last} <${from.p.email}>`,
+            `À : ${to.p.first} ${to.p.last} <${to.p.email}>`,
+            `Objet : ${k ? "RE : " : ""}${subject}`,
+            `Date : ${dateHeader}`,
+            "",
+            `Bonjour ${to.p.first},`,
+            pick(BODY_FR),
+            `Mon IBAN pour le remboursement : ${from.iban}`,
+            "",
+            "Cordialement,",
+            `${from.p.first} ${from.p.last}`,
+            `Tél. : ${from.phone}`,
+            `${from.address}`,
+            `Identifiant : ${from.p.login} — ${from.p.email}`,
+          ]
+        : [
+            `From: ${from.p.first} ${from.p.last} <${from.p.email}>`,
+            `To: ${to.p.first} ${to.p.last} <${to.p.email}>`,
+            `Subject: ${k ? "Re: " : ""}${subject}`,
+            `Date: ${dateHeader}`,
+            "",
+            `Hello ${to.p.first},`,
+            pick(BODY_EN),
+            `My IBAN for the refund: ${from.iban}`,
+            "",
+            "Best regards,",
+            `${from.p.first} ${from.p.last}`,
+            `Phone: ${from.phone}`,
+            `${from.address}`,
+            `Username: ${from.p.login} - ${from.p.email}`,
+          ];
+    mails.push(lines);
+  }
+  // Chaque courriel cite les précédents, de plus en plus imbriqués (profondeur 3 au plus).
+  const out: string[] = [];
+  for (let k = 0; k < 10; k++) {
+    out.push(...mails[k]!, "");
+    for (let depth = 1; depth <= Math.min(3, k); depth++) {
+      const cited = mails[k - depth]!;
+      const quoter = profile[(k - depth) % 4]!.p;
+      out.push(
+        language === "fr"
+          ? `${">".repeat(depth)} Le ${day} ${MONTHS_FR[month]} 2026 à 10:00, ${quoter.first} ${quoter.last} a écrit :`
+          : `${">".repeat(depth)} On ${day} ${MONTHS_EN[month]} 2026 at 10:00, ${quoter.first} ${quoter.last} wrote:`,
+      );
+      for (const l of cited) out.push(`${">".repeat(depth)} ${l}`.trimEnd());
+    }
+    out.push("", "-".repeat(40), "");
+  }
+  return { language, text: out.join("\n") + "\n", planted };
+}
+
+// ---------- générateur de logs ----------
+
+const PATHS = [
+  "/api/v1/items",
+  "/static/js/app.js",
+  "/login",
+  "/health",
+  "/orders/42",
+  "/search?q=test",
+  "/static/css/site.css",
+];
+const MONTH_ABBR = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+class LogGen {
+  private readonly r: () => number;
+  private readonly ratio: number;
+  private readonly distinct: number;
+  private readonly trackIndices: boolean;
+  private time = Date.UTC(2026, 10, 1, 0, 0, 0);
+  /** Indices distincts tirés, pour rapporter le nombre de valeurs distinctes réellement produites. */
+  readonly usedIndices = new Set<number>();
+
+  constructor(seed: number, ratio: number, distinct: number, trackIndices = false) {
+    this.ratio = ratio;
+    this.distinct = distinct;
+    this.trackIndices = trackIndices;
+    this.r = rng(seed);
+  }
+
+  private idx(): number {
+    const i = Math.floor(this.r() * this.distinct);
+    if (this.trackIndices) this.usedIndices.add(i);
+    return i;
+  }
+
+  private stamp(kind: 0 | 1 | 2): string {
+    this.time += 1 + Math.floor(this.r() * 900);
+    const d = new Date(this.time);
+    const hms = `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())}`;
+    if (kind === 0)
+      return `${pad2(d.getUTCDate())}/${MONTH_ABBR[d.getUTCMonth()]}/${d.getUTCFullYear()}:${hms} +0000`;
+    if (kind === 1)
+      return `${MONTH_ABBR[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2, " ")} ${hms}`;
+    return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}T${hms}.${String(d.getUTCMilliseconds()).padStart(3, "0")}Z`;
+  }
+
+  /** Une ligne (sans LF). Si `planted` est fourni, il reçoit les valeurs générées. */
+  next(planted?: Planted[]): string {
+    const r = this.r;
+    const pid = 1000 + Math.floor(r() * 30000);
+    const n = Math.floor(r() * 90000);
+    if (r() >= this.ratio) {
+      switch (Math.floor(r() * 4)) {
+        case 0:
+          return `${this.stamp(2)} INFO scheduler tick completed in ${n % 900} ms queue=default workers=4`;
+        case 1:
+          return `${this.stamp(2)} DEBUG cache hit ratio=0.${pad2(n % 100)} entries=${n}`;
+        case 2:
+          return `${this.stamp(0)} [info] ${pid}#0: worker process ${pid + 1} exited with code 0`;
+        default:
+          return `${this.stamp(1)} host sshd[${pid}]: Server listening on 0.0.0.0 port 22.`;
+      }
+    }
+    const who = person(this.idx());
+    const note = (type: string, value: string) => planted?.push({ type, value });
+    const v4 = ip4(this.idx());
+    const v6 = ip6(this.idx());
+    switch (Math.floor(r() * 7)) {
+      case 0:
+        note("LOGIN", who.login);
+        note("IP", v4);
+        return `${v4} - ${who.login} [${this.stamp(0)}] "GET ${PATHS[n % PATHS.length]} HTTP/1.1" 200 ${n} "-" "Mozilla/5.0 (X11; Linux x86_64)"`;
+      case 1:
+        note("LOGIN", who.login);
+        note("IP", v6);
+        return `${v6} - ${who.login} [${this.stamp(0)}] "POST /api/v1/items HTTP/1.1" 201 ${n} "https://app.example.org/" "curl/8.4"`;
+      case 2:
+        note("LOGIN", who.login);
+        note("IP", v4);
+        return `${this.stamp(1)} host sshd[${pid}]: Accepted publickey for ${who.login} from ${v4} port ${1024 + (n % 60000)} ssh2`;
+      case 3:
+        note("LOGIN", who.login);
+        note("IP", v6);
+        return `${this.stamp(1)} host sshd[${pid}]: Failed password for invalid user ${who.login} from ${v6} port ${1024 + (n % 60000)} ssh2`;
+      case 4:
+        note("LOGIN", who.login);
+        note("EMAIL", who.email);
+        note("IP", v4);
+        return `${this.stamp(2)} INFO auth user=${who.login} email=${who.email} session started ip=${v4}`;
+      case 5:
+        note("EMAIL", who.email);
+        return `${this.stamp(2)} WARN mailer delivery to ${who.email} deferred attempt=${n % 9}`;
+      default:
+        note("LOGIN", who.login);
+        note("IP", v6);
+        return `${this.stamp(2)} INFO request id=${n} user=${who.login} client=${v6} status=200 duration=${n % 700}ms`;
+    }
+  }
+}
+
+/** Écrit un fichier de logs en flux, jusqu'à la taille voulue (lignes entières). Jamais tout en mémoire. */
+async function writeLogs(
+  path: string,
+  gen: LogGen,
+  limit: { bytes?: number; lines?: number },
+): Promise<{ bytes: number; lines: number }> {
+  const out = createWriteStream(path, { mode: 0o600 });
+  let bytes = 0;
+  let lines = 0;
+  let batch: string[] = [];
+  let batchBytes = 0;
+  const flush = async () => {
+    if (!batchBytes) return;
+    if (!out.write(batch.join(""))) await once(out, "drain");
+    batch = [];
+    batchBytes = 0;
+  };
+  while (
+    (limit.bytes === undefined || bytes < limit.bytes) &&
+    (limit.lines === undefined || lines < limit.lines)
+  ) {
+    const line = gen.next() + "\n";
+    const size = Buffer.byteLength(line);
+    batch.push(line);
+    batchBytes += size;
+    bytes += size;
+    lines++;
+    if (batchBytes >= 1 << 20) await flush();
+  }
+  await flush();
+  out.end();
+  await once(out, "close");
+  return { bytes, lines };
+}
+
+// ---------- moteur en processus ----------
+
+function loadEngine() {
+  const registry = new PackRegistry();
+  for (const dir of bundledPackDirs()) registry.register(loadPackDir(dir));
+  registry.setPackEnabled("dates", true);
+  return registry;
+}
+
+const washPlan: TransformPlan = { mode: "masking", defaultOperator: "categorize" };
+const pseudoPlan: TransformPlan = { mode: "pseudonymization", defaultOperator: "pseudonymize" };
+
+// ---------- scénarios ----------
+
+if (opt.dirGiven) {
+  await mkdir(opt.dir, { recursive: true });
+  // Un dossier partagé ou appartenant à un autre compte pourrait être manipulé pendant la mesure.
+  const info = await lstat(opt.dir);
+  const uid = process.getuid?.();
+  if (
+    !info.isDirectory() ||
+    (uid !== undefined && info.uid !== uid) ||
+    (platform() !== "win32" && (info.mode & 0o022) !== 0)
+  ) {
+    fail("--dir doit être un vrai dossier, à vous, non modifiable par le groupe ni les autres.");
+  }
+}
+// Même avec --dir, tous les fichiers appartiennent à un sous-dossier privé de cette exécution.
+// Le nettoyage ne doit jamais atteindre les fichiers préexistants du dossier parent.
+opt.dir = await mkdtemp(join(opt.dirGiven ? opt.dir : tmpdir(), "lessive-bench-"));
+if (opt.keep) log(`Fichiers conservés dans ${opt.dir}.`);
+await writeFile(join(opt.dir, ".gitignore"), "*\n");
+await checkNer();
+process.stdout.write(
+  `# Banc du CLI Lessive\n\nMoteur ${ENGINE_VERSION}, Node ${process.version}, ${platform()} ${release()}, ` +
+    `${cpus()[0]?.model ?? "CPU inconnu"} (${cpus().length} cœurs), ${new Date().toISOString()}, graine ${opt.seed}` +
+    `${opt.quick ? ", mode rapide" : ""}${nerDir ? ", NER activé" : ", sans NER"}.\n`,
+);
+try {
+  await access(binary, constants.R_OK);
+} catch {
+  fail("dist-cli/ est absent : lancez d'abord npm run build:cli.");
+}
+const created: string[] = [];
+const keepers = new Set<string>();
+
+const COMMANDS = ["wash", "tidy", "clean"] as const;
+
+async function sampleFile(): Promise<{ path: string; lines: string[]; planted: Planted[][] }> {
+  const gen = new LogGen(opt.seed + 1, opt.ratio, opt.distinct);
+  const lines: string[] = [];
+  const planted: Planted[][] = [];
+  for (let i = 0; i < opt.sampleLines; i++) {
+    const p: Planted[] = [];
+    lines.push(gen.next(p));
+    planted.push(p);
+  }
+  const path = join(opt.dir, "sample.log");
+  await writeFile(path, lines.join("\n") + "\n", { mode: 0o600 });
+  created.push(path);
+  return { path, lines, planted };
+}
+
+// 1. Fils de 10 courriels -------------------------------------------------
+
+if (opt.scenarios.has("threads")) {
+  log(`Fils de courriels : ${opt.threads * 2} fils de 10 courriels…`);
+  const threads: Thread[] = [];
+  for (let i = 0; i < opt.threads; i++) {
+    threads.push(makeThread(i, "fr", opt.seed), makeThread(i, "en", opt.seed));
+  }
+  const dir = join(opt.dir, "threads");
+  await mkdir(dir, { recursive: true });
+  const files: string[] = [];
+  for (const [i, t] of threads.entries()) {
+    const path = join(dir, `fil-${t.language}-${String(i).padStart(3, "0")}.txt`);
+    await writeFile(path, t.text, { mode: 0o600 });
+    files.push(path);
+    created.push(path);
+  }
+  const totalBytes = threads.reduce((s, t) => s + Buffer.byteLength(t.text), 0);
+  const avgLines = threads.reduce((s, t) => s + t.text.split("\n").length - 1, 0) / threads.length;
+
+  // CLI : un fil = un fichier = un processus. La durée inclut donc le démarrage de Node et des packs.
+  const cliRows: (string | number)[][] = [];
+  const leakByType = new Map<string, { planted: number; leaked: number }>();
+  const variants: { label: string; ner: boolean }[] = [{ label: "", ner: false }];
+  if (nerDir) variants.push({ label: " +NER", ner: true });
+  for (const v of variants) {
+    for (const command of COMMANDS) {
+      const subset = v.ner ? threads.slice(0, 4) : threads;
+      const times: number[] = [];
+      const rss: number[] = [];
+      let failed = 0;
+      for (const [i, t] of subset.entries()) {
+        const output = join(dir, `sortie-${command}.txt`);
+        const run = await runCli([command, files[i]!, ...(v.ner ? ["--ner", nerDir!] : [])], {
+          output,
+        });
+        if (run.status !== 0) failed++;
+        times.push(run.seconds * 1000);
+        rss.push(run.maxRssKiB);
+        if (command === "wash" && !v.ner && run.status === 0) {
+          // Taux de fuite : valeurs fabriquées encore présentes dans la sortie de wash.
+          const text = await readFile(output, "utf8");
+          for (const p of t.planted) {
+            const e = leakByType.get(p.type) ?? { planted: 0, leaked: 0 };
+            e.planted++;
+            if (text.includes(p.value)) e.leaked++;
+            leakByType.set(p.type, e);
+          }
+        }
+        await rm(output, { force: true });
+      }
+      const sorted = [...times].sort((a, b) => a - b);
+      cliRows.push([
+        `${command}${v.label}`,
+        subset.length,
+        failed,
+        fmt(percentile(sorted, 50), 0),
+        fmt(percentile(sorted, 95), 0),
+        fmt(times.reduce((a, b) => a + b, 0) / 1000),
+        fmt(Math.max(...rss), 0),
+      ]);
+    }
+  }
+  emit({
+    id: "threads-cli",
+    title: "Fils de 10 courriels — CLI",
+    note:
+      `${threads.length} fils (${opt.threads} fr, ${opt.threads} en), ${fmt(totalBytes / threads.length / 1000, 1)} Ko et ` +
+      `${fmt(avgLines, 0)} lignes en moyenne. Chaque ligne : un processus CLI par fil (fichier d'entrée, \`-o\`), ` +
+      "donc démarrage de Node et des packs inclus dans chaque durée (voir le démarrage à froid). " +
+      "p50 et p95 sont calculés sur les durées par fil, en ms ; « Total » est la somme, en s ; le pic RSS est le plus haut observé.",
+    headers: ["Commande", "Fils", "Échecs", "p50 (ms)", "p95 (ms)", "Total (s)", "Pic RSS (Kio)"],
+    rows: cliRows,
+  });
+
+  // Moteur en processus : sans démarrage, règles seules, fil entier d'un bloc.
+  const registry = loadEngine();
+  const analyzer = createAnalyzer(registry.activeRules());
+  const reps = opt.quick ? 1 : 5;
+  const per: { a: number[]; t: number[]; r: number[]; all: number[]; exact: number } = {
+    a: [],
+    t: [],
+    r: [],
+    all: [],
+    exact: 0,
+  };
+  const roundTripFail: string[] = [];
+  let totalLines = 0;
+  let diffLines = 0;
+  await analyzer.analyze(threads[0]!.text, {}); // échauffement
+  for (const [i, t] of threads.entries()) {
+    const a: number[] = [];
+    const tr: number[] = [];
+    const re: number[] = [];
+    const all: number[] = [];
+    let exact = false;
+    for (let k = 0; k < reps; k++) {
+      const t0 = performance.now();
+      const res = await analyzer.analyze(t.text, {});
+      const t1 = performance.now();
+      const session = createSession();
+      const pseudo = transform(t.text, res.detections, pseudoPlan, session);
+      const t2 = performance.now();
+      const back = reidentify(pseudo.text, session);
+      const t3 = performance.now();
+      a.push(t1 - t0);
+      tr.push(t2 - t1);
+      re.push(t3 - t2);
+      all.push(t3 - t0);
+      exact = back.text === t.text;
+      if (k === reps - 1) {
+        const x = t.text.split("\n");
+        const y = back.text.split("\n");
+        totalLines += x.length;
+        diffLines += x.filter((l, n) => l !== y[n]).length;
+      }
+    }
+    per.a.push(median(a));
+    per.t.push(median(tr));
+    per.r.push(median(re));
+    per.all.push(median(all));
+    if (exact) per.exact++;
+    else roundTripFail.push(String(i));
+  }
+  const row = (label: string, values: number[]) => {
+    const s = [...values].sort((x, y) => x - y);
+    return [
+      label,
+      fmt(percentile(s, 50), 1),
+      fmt(percentile(s, 95), 1),
+      fmt(
+        values.reduce((x, y) => x + y, 0),
+        0,
+      ),
+    ];
+  };
+  emit({
+    id: "threads-engine",
+    title: "Fils de 10 courriels — moteur en processus",
+    note:
+      "API de src/core, règles seules (sans NER), un fil entier traité d'un bloc, sans démarrage de processus ni I/O ; " +
+      `médiane de ${reps} répétition(s) par fil après échauffement ; p50/p95 sur les fils, durées en ms. ` +
+      "« Analyse » = `analyzer.analyze` (tous packs, dates comprises). « Pseudonymisation » = `transform` en mode pseudonymisation " +
+      "avec une session neuve. « Réidentification » = `reidentify` du texte pseudonymisé avec cette session (cas le plus chargé : " +
+      "chaque repère est présent). « Parcours complet » = les trois enchaînés. " +
+      `Aller-retour : ${per.exact}/${threads.length} fils identiques à l'original ; ${fmt((100 * diffLines) / totalLines, 1)} % des lignes ` +
+      "diffèrent (ce n'est pas une erreur de mesure : `reidentify` restitue par défaut la forme la plus longue d'une personne, " +
+      "donc un prénom seul redevient « prénom nom »).",
+    headers: ["Étape", "p50 (ms)", "p95 (ms)", "Somme (ms)"],
+    rows: [
+      row("Analyse", per.a),
+      row("Pseudonymisation", per.t),
+      row("Réidentification", per.r),
+      row("Parcours complet", per.all),
+    ],
+  });
+
+  emit({
+    id: "threads-leak",
+    title: "Fils de 10 courriels — valeurs fabriquées restant dans la sortie de wash",
+    note:
+      "Sortie CLI `wash` sans NER ; une valeur fuit si sa chaîne exacte figure encore dans la sortie. Les noms de famille " +
+      "(`PERSON`) sont attendus en clair sans NER (le CLI l'avertit) ; les autres types dépendent des règles. " +
+      "Valeurs comptées une fois par fil.",
+    headers: ["Type", "Valeurs fabriquées", "Restées en clair", "Taux de fuite (%)"],
+    rows: [...leakByType.entries()].map(([type, e]) => [
+      type,
+      e.planted,
+      e.leaked,
+      fmt((100 * e.leaked) / e.planted, 1),
+    ]),
+  });
+}
+
+// 2. Logs ---------------------------------------------------------------
+
+if (opt.scenarios.has("logs")) {
+  const rows: (string | number)[][] = [];
+  const skipped: string[] = [];
+  for (const size of opt.sizes) {
+    const path = join(opt.dir, `logs-${size}mb.log`);
+    log(
+      `Logs : génération de ${size} Mo (graine ${opt.seed}, ratio ${opt.ratio}, ${opt.distinct} valeurs distinctes)…`,
+    );
+    const gen = new LogGen(opt.seed, opt.ratio, opt.distinct, true);
+    const info = await writeLogs(path, gen, { bytes: size * 1_000_000 });
+    created.push(path);
+    if (opt.keep) keepers.add(path);
+    const variants: { label: string; ner: boolean }[] = [{ label: "", ner: false }];
+    if (nerDir) {
+      if (size <= opt.nerMaxMb) variants.push({ label: " +NER", ner: true });
+      else skipped.push(`${size} Mo`);
+    }
+    for (const v of variants) {
+      for (const command of COMMANDS) {
+        log(`  ${command}${v.label} sur ${size} Mo…`);
+        const output = join(opt.dir, `logs-sortie-${command}.log`);
+        const run = await runCli([command, path, ...(v.ner ? ["--ner", nerDir!] : [])], { output });
+        await rm(output, { force: true });
+        rows.push([
+          `${size} Mo`,
+          `${command}${v.label}`,
+          run.status === 0 ? "ok" : `code ${run.status}`,
+          fmt(run.seconds),
+          fmt(mb(info.bytes) / run.seconds),
+          fmt(info.lines / run.seconds, 0),
+          fmt(run.maxRssKiB, 0),
+          fmt(mb(run.outBytes), 1),
+        ]);
+      }
+    }
+    log(`  valeurs distinctes tirées : ${gen.usedIndices.size}`);
+    emit({
+      id: `logs-${size}`,
+      title: `Logs de ${size} Mo`,
+      note:
+        `${fmt(info.lines, 0)} lignes, ${fmt(mb(info.bytes), 2)} Mo réels. Graine ${opt.seed} ; ${fmt(opt.ratio * 100, 0)} % de lignes avec ` +
+        `données (login, courriel, IPv4/IPv6) ; ${gen.usedIndices.size} indices distincts tirés sur ${opt.distinct} (une valeur par type et par indice). ` +
+        "Tous les horodatages sont détectés, y compris sur les lignes sans autres données. Mesure : un processus CLI, fichier en entrée et `-o`, " +
+        "durée du parent (démarrage inclus), pic RSS de l'enfant.",
+      headers: [
+        "Taille",
+        "Commande",
+        "Résultat",
+        "Durée (s)",
+        "Mo/s",
+        "Lignes/s",
+        "Pic RSS (Kio)",
+        "Sortie (Mo)",
+      ],
+      rows: rows.splice(0),
+    });
+    if (!opt.keep) await rm(path, { force: true });
+  }
+  if (opt.ner && !nerDir) {
+    // message déjà émis par checkNer
+  } else if (skipped.length) {
+    log(`NER non mesuré pour ${skipped.join(", ")} (> --ner-max-mb ${opt.nerMaxMb}).`);
+  }
+}
+
+// 3. Mesures annexes ------------------------------------------------------
+
+const needsSample = ["rules", "latency", "language", "io", "leak"].some((s) =>
+  opt.scenarios.has(s),
+);
+const sample = needsSample ? await sampleFile() : undefined;
+
+if (opt.scenarios.has("coldstart")) {
+  log("Démarrage à froid…");
+  const empty = join(opt.dir, "vide.txt");
+  await writeFile(empty, "");
+  created.push(empty);
+  const rows: (string | number)[][] = [];
+  const n = Math.max(opt.repeat, 3);
+  const cases: [string, string[], string?][] = [
+    ["--version", ["--version"]],
+    ["--help", ["--help"]],
+    ["wash, fichier vide", ["wash", empty], join(opt.dir, "vide-sortie.txt")],
+    ["clean, fichier vide", ["clean", empty], join(opt.dir, "vide-sortie.txt")],
+  ];
+  for (const [label, args, output] of cases) {
+    const run = await runCliMedian(args, output ? { output } : {}, n);
+    rows.push([label, fmt(run.seconds * 1000, 0), fmt(run.maxRssKiB, 0)]);
+    if (output) await rm(output, { force: true });
+  }
+  emit({
+    id: "coldstart",
+    title: "Démarrage à froid du CLI",
+    note: `Médiane de ${n} lancements. Fichier vide : initialisation des packs et de l'analyseur, aucune ligne traitée.`,
+    headers: ["Cas", "Durée (ms)", "Pic RSS (Kio)"],
+    rows,
+  });
+}
+
+if (opt.scenarios.has("longlines")) {
+  log("Lignes longues…");
+  const target = 199_900;
+  const g = new LogGen(opt.seed + 2, 1, opt.distinct);
+  let dense = "";
+  while (dense.length < target) dense += g.next() + " ; ";
+  dense = dense.slice(0, target);
+  const plain = "x".repeat(target);
+  const rows: (string | number)[][] = [];
+  for (const [label, text, command] of [
+    ["dense", dense, "wash"],
+    ["dense", dense, "clean"],
+    ["remplissage sans entité", plain, "wash"],
+  ] as const) {
+    const path = join(opt.dir, "longue.txt");
+    await writeFile(path, text + "\n", { mode: 0o600 });
+    created.push(path);
+    const run = await runCliMedian([command, path], { output: join(opt.dir, "longue-sortie.txt") });
+    await rm(join(opt.dir, "longue-sortie.txt"), { force: true });
+    rows.push([
+      `${label}, ${command}`,
+      text.length,
+      run.status === 0 ? "ok" : `code ${run.status}`,
+      fmt(run.seconds),
+      fmt(run.maxRssKiB, 0),
+    ]);
+  }
+  emit({
+    id: "longlines",
+    title: "Lignes longues (une ligne proche de la limite de 200 000 unités UTF-16)",
+    note: "Une seule ligne ; « dense » enchaîne des lignes de logs synthétiques en une ligne, « remplissage » n'est que du `x`. Médiane des répétitions.",
+    headers: ["Cas", "Unités UTF-16", "Résultat", "Durée (s)", "Pic RSS (Kio)"],
+    rows,
+  });
+}
+
+if (opt.scenarios.has("language") && sample) {
+  log("Effet de --language…");
+  const rows: (string | number)[][] = [];
+  for (const language of ["all", "fr", "en"]) {
+    const run = await runCliMedian(["wash", sample.path, "--language", language], {
+      output: join(opt.dir, "langue-sortie.log"),
+    });
+    await rm(join(opt.dir, "langue-sortie.log"), { force: true });
+    rows.push([
+      language,
+      fmt(run.seconds),
+      fmt(sample.lines.length / run.seconds, 0),
+      fmt(run.outBytes, 0),
+    ]);
+  }
+  emit({
+    id: "language",
+    title: "Effet de --language (wash)",
+    note: `Échantillon synthétique de ${sample.lines.length} lignes (logs en anglais technique : l'effet porte sur les règles filtrées par langue). Médiane des répétitions.`,
+    headers: ["--language", "Durée (s)", "Lignes/s", "Sortie (octets)"],
+    rows,
+  });
+}
+
+if (opt.scenarios.has("io") && sample) {
+  log("stdin et fichier…");
+  const rows: (string | number)[][] = [];
+  const cases: [string, string[], { stdinFile?: string; output?: string }][] = [
+    ["fichier → -o", ["wash", sample.path], { output: join(opt.dir, "io-sortie.log") }],
+    ["fichier → stdout", ["wash", sample.path], {}],
+    ["stdin (tube) → stdout", ["wash", "-"], { stdinFile: sample.path }],
+  ];
+  for (const [label, args, io] of cases) {
+    const run = await runCliMedian(args, io);
+    if (io.output) await rm(io.output, { force: true });
+    rows.push([
+      label,
+      fmt(run.seconds),
+      fmt(mb((await stat(sample.path)).size) / run.seconds),
+      fmt(run.maxRssKiB, 0),
+    ]);
+  }
+  emit({
+    id: "io",
+    title: "Entrée et sortie : stdin ou fichier (wash)",
+    note: `Échantillon de ${sample.lines.length} lignes ; stdout est ignorée par le parent (pas de consommateur). Médiane des répétitions.`,
+    headers: ["Mode", "Durée (s)", "Mo/s", "Pic RSS (Kio)"],
+    rows,
+  });
+}
+
+if (opt.scenarios.has("memory")) {
+  log("Mémoire de clean selon les valeurs distinctes…");
+  const steps = opt.quick ? [10, 100, 1000] : [100, 1000, 10_000, 100_000];
+  const lines = opt.quick ? 4000 : 200_000;
+  const rows: (string | number)[][] = [];
+  for (const distinct of steps) {
+    const path = join(opt.dir, "memoire.log");
+    const gen = new LogGen(opt.seed + 3, 1, distinct, true);
+    const info = await writeLogs(path, gen, { lines });
+    created.push(path);
+    const wash = await runCli(["wash", path], { output: join(opt.dir, "memoire-sortie.log") });
+    const clean = await runCli(["clean", path], { output: join(opt.dir, "memoire-sortie.log") });
+    await rm(join(opt.dir, "memoire-sortie.log"), { force: true });
+    await rm(path, { force: true });
+    const delta = clean.maxRssKiB - wash.maxRssKiB;
+    rows.push([
+      distinct,
+      gen.usedIndices.size,
+      fmt(mb(info.bytes), 1),
+      fmt(wash.maxRssKiB, 0),
+      fmt(clean.maxRssKiB, 0),
+      fmt(delta, 0),
+      delta > 0 ? fmt((delta * 1024) / (gen.usedIndices.size * 3), 0) : "—",
+    ]);
+  }
+  emit({
+    id: "memory",
+    title: "Croissance de la mémoire de clean selon les valeurs distinctes",
+    note:
+      `${fmt(lines, 0)} lignes par essai, toutes avec des données. « Indices tirés » : valeurs distinctes réellement produites ; ` +
+      "chaque indice donne un login, un courriel et deux IP (soit environ 3 entrées par indice en comptant les types distincts : " +
+      "colonne « octets/entrée » calculée sur 3 entrées par indice, indicative). Δ ≤ 0 : sous le bruit de mesure (« — »). Δ = pic RSS de clean − pic RSS de wash sur le même fichier : " +
+      "le pic RSS n'est pas la taille exacte de la table (ramasse-miettes, tampons).",
+    headers: [
+      "Distinct demandé",
+      "Indices tirés",
+      "Taille (Mo)",
+      "wash (Kio)",
+      "clean (Kio)",
+      "Δ (Kio)",
+      "octets/entrée",
+    ],
+    rows,
+  });
+}
+
+// Mesures en processus sur l'échantillon.
+if ((opt.scenarios.has("rules") || opt.scenarios.has("latency")) && sample) {
+  log("Mesures en processus (règles, latence)…");
+  const registry = loadEngine();
+  const all = createAnalyzer(registry.activeRules());
+
+  if (opt.scenarios.has("latency")) {
+    const warm = Math.min(300, Math.floor(sample.lines.length / 10));
+    for (let i = 0; i < warm; i++) await all.analyze(sample.lines[i]!, {});
+    const withData: number[] = [];
+    const without: number[] = [];
+    const every: number[] = [];
+    for (const [i, line] of sample.lines.entries()) {
+      const t0 = performance.now();
+      const res = await all.analyze(line, {});
+      transform(line, res.detections, washPlan);
+      const dt = (performance.now() - t0) * 1000;
+      every.push(dt);
+      (sample.planted[i]!.length ? withData : without).push(dt);
+    }
+    const stat = (label: string, v: number[]) => {
+      const s = [...v].sort((a, b) => a - b);
+      return [
+        label,
+        v.length,
+        fmt(percentile(s, 50), 0),
+        fmt(percentile(s, 95), 0),
+        fmt(percentile(s, 99), 0),
+        fmt(s[s.length - 1] ?? NaN, 0),
+      ];
+    };
+    emit({
+      id: "latency",
+      title: "Latence par ligne (moteur en processus, analyse + masquage)",
+      note: "Règles seules, tous packs, sans I/O ni démarrage ; durées en µs par ligne de l'échantillon (après échauffement de quelques centaines de lignes).",
+      headers: ["Lignes", "Nombre", "p50 (µs)", "p95 (µs)", "p99 (µs)", "max (µs)"],
+      rows: [
+        stat("toutes", every),
+        stat("avec données", withData),
+        stat("sans autre donnée", without),
+      ],
+    });
+  }
+
+  if (opt.scenarios.has("rules")) {
+    const timeAll = async (analyzer: ReturnType<typeof createAnalyzer>) => {
+      const best: number[] = [];
+      let count = 0;
+      for (let k = 0; k < 3; k++) {
+        count = 0;
+        const t0 = performance.now();
+        for (const line of sample.lines)
+          count += (await analyzer.analyze(line, {})).detections.length;
+        best.push(performance.now() - t0);
+      }
+      return { ms: Math.min(...best), count };
+    };
+    await timeAll(all);
+    const base = await timeAll(all);
+    const rows: (string | number)[][] = [
+      [
+        "tous les packs",
+        fmt(base.ms, 0),
+        "—",
+        fmt((base.ms * 1000) / sample.lines.length, 1),
+        base.count,
+      ],
+    ];
+    for (const dir of bundledPackDirs()) {
+      const id = loadPackDir(dir).manifest.id;
+      const r = loadEngine();
+      r.setPackEnabled(id, false);
+      const t = await timeAll(createAnalyzer(r.activeRules()));
+      rows.push([
+        `sans ${id}`,
+        fmt(t.ms, 0),
+        fmt(base.ms - t.ms, 0),
+        fmt((t.ms * 1000) / sample.lines.length, 1),
+        t.count,
+      ]);
+    }
+    emit({
+      id: "rules",
+      title: "Coût par pack (analyse seule, moteur en processus)",
+      note:
+        `${sample.lines.length} lignes, meilleure de 3 passes. « Sans X » désactive le pack X ; le gain est la différence avec tous les packs ` +
+        "(une valeur négative est du bruit de mesure). Le nombre de détections change avec les règles retirées. Granularité : le pack, pas la règle.",
+      headers: ["Configuration", "Durée (ms)", "Gain (ms)", "µs/ligne", "Détections"],
+      rows,
+    });
+    const byType = new Map<string, number>();
+    for (const line of sample.lines) {
+      for (const d of (await all.analyze(line, {})).detections)
+        byType.set(d.entityType, (byType.get(d.entityType) ?? 0) + 1);
+    }
+    emit({
+      id: "detections",
+      title: "Détections par type (tous les packs)",
+      note: "Nombre de détections sur l'échantillon, sans valeur.",
+      headers: ["Type", "Détections"],
+      rows: [...byType.entries()].sort((a, b) => b[1] - a[1]).map(([t, c]) => [t, c]),
+    });
+  }
+}
+
+if (opt.scenarios.has("leak") && sample) {
+  log("Taux de fuite de wash sur l'échantillon…");
+  const output = join(opt.dir, "fuite-sortie.log");
+  const run = await runCli(["wash", sample.path], { output });
+  const out = (await readFile(output, "utf8")).split("\n");
+  await rm(output, { force: true });
+  const byType = new Map<string, { planted: number; leaked: number }>();
+  let aligned = out.length - 1 === sample.lines.length;
+  for (const [i, planted] of sample.planted.entries()) {
+    const line = out[i] ?? "";
+    for (const p of planted) {
+      const e = byType.get(p.type) ?? { planted: 0, leaked: 0 };
+      e.planted++;
+      if (line.includes(p.value)) e.leaked++;
+      byType.set(p.type, e);
+    }
+  }
+  if (run.status !== 0) aligned = false;
+  emit({
+    id: "leak",
+    title: "Taux de fuite de wash sur l'échantillon connu",
+    note:
+      `${sample.lines.length} lignes ; sortie alignée ligne à ligne : ${aligned ? "oui" : "NON (résultat invalide)"}. ` +
+      "Une occurrence fuit si la chaîne exacte fabriquée figure encore dans la même ligne de sortie. Sans NER, aucun nom n'est attendu ici.",
+    headers: ["Type", "Occurrences", "En clair", "Taux de fuite (%)"],
+    rows: [...byType.entries()].map(([t, e]) => [
+      t,
+      e.planted,
+      e.leaked,
+      fmt((100 * e.leaked) / e.planted, 2),
+    ]),
+  });
+}
+
+if (opt.scenarios.has("consistency")) {
+  log("Cohérence de clean…");
+  // Une valeur par ligne, gabarit connu : le repère se lit entre le préfixe et le suffixe.
+  const kinds: { type: string; make: (i: number) => string; prefix: string; suffix: string }[] = [
+    {
+      type: "LOGIN",
+      make: (i) => person(i).login,
+      prefix: "request id=7 user=",
+      suffix: " status=200",
+    },
+    {
+      type: "EMAIL",
+      make: (i) => person(i).email,
+      prefix: "mailer delivery to ",
+      suffix: " deferred attempt=1",
+    },
+    { type: "IP", make: ip4, prefix: "client ", suffix: " connected" },
+    { type: "IPV6", make: ip6, prefix: "client ", suffix: " connected" },
+  ];
+  const k = opt.quick ? 40 : 400;
+  const reps = 5;
+  const r = rng(opt.seed + 5);
+  const rows: (string | number)[][] = [];
+  for (const kind of kinds) {
+    const values = Array.from({ length: k }, (_, i) => kind.make(i * 37 + 11));
+    const lines: string[] = [];
+    const order: string[] = [];
+    for (let rep = 0; rep < reps; rep++) {
+      for (const v of [...values].sort(() => r() - 0.5)) {
+        lines.push(`${kind.prefix}${v}${kind.suffix}`);
+        order.push(v);
+      }
+    }
+    const input = join(opt.dir, "coherence.log");
+    const output = join(opt.dir, "coherence-sortie.log");
+    await writeFile(input, lines.join("\n") + "\n", { mode: 0o600 });
+    created.push(input);
+    const run = await runCli(["clean", input], { output });
+    const out = run.status === 0 ? (await readFile(output, "utf8")).split("\n") : [];
+    await rm(output, { force: true });
+    await rm(input, { force: true });
+    const tokens = new Map<string, Set<string>>();
+    let unreplaced = 0;
+    let unparsed = 0;
+    for (const [i, v] of order.entries()) {
+      const line = out[i] ?? "";
+      if (!line.startsWith(kind.prefix) || !line.endsWith(kind.suffix)) {
+        unparsed++;
+        continue;
+      }
+      const token = line.slice(kind.prefix.length, line.length - kind.suffix.length);
+      if (token === v) unreplaced++;
+      (tokens.get(v) ?? tokens.set(v, new Set()).get(v)!).add(token);
+    }
+    const unstable = [...tokens.values()].filter((s) => s.size > 1).length;
+    const distinctTokens = new Set([...tokens.values()].flatMap((s) => [...s])).size;
+    rows.push([
+      kind.type,
+      k,
+      reps,
+      unstable,
+      distinctTokens === tokens.size ? "oui" : "non",
+      unreplaced,
+      unparsed,
+    ]);
+  }
+  emit({
+    id: "consistency",
+    title: "Cohérence de clean : une même valeur donne un même repère",
+    note:
+      "Chaque valeur distincte est répétée dans des lignes mélangées. « Valeurs à repères multiples » doit valoir 0 ; « Repères distincts » " +
+      "vaut « oui » si deux valeurs différentes n'ont jamais le même repère ; « Non remplacées » compte les lignes où la valeur reste en clair ; " +
+      "« Non analysables » les lignes dont la forme n'est plus celle du gabarit.",
+    headers: [
+      "Type",
+      "Valeurs",
+      "Répétitions",
+      "Valeurs à repères multiples",
+      "Repères distincts",
+      "Non remplacées",
+      "Non analysables",
+    ],
+    rows,
+  });
+}
+
+// ---------- nettoyage et JSON ----------
+
+for (const path of created) if (!keepers.has(path) && !opt.keep) await rm(path, { force: true });
+if (!opt.keep) await rm(opt.dir, { recursive: true, force: true });
+
+if (opt.json) {
+  await writeFile(
+    opt.json,
+    JSON.stringify(
+      {
+        engineVersion: ENGINE_VERSION,
+        node: process.version,
+        platform: platform(),
+        release: release(),
+        cpu: cpus()[0]?.model,
+        cpuCount: cpus().length,
+        totalMemoryBytes: totalmem(),
+        date: new Date().toISOString(),
+        seed: opt.seed,
+        parameters: {
+          quick: opt.quick,
+          sizesMb: opt.sizes,
+          scenarios: [...opt.scenarios],
+          ratio: opt.ratio,
+          distinct: opt.distinct,
+          threadsPerLanguage: opt.threads,
+          sampleLines: opt.sampleLines,
+          repeat: opt.repeat,
+          ner: nerDir ? true : false,
+          nerMaxMb: opt.nerMaxMb,
+        },
+        sections: report,
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  log(`Rapport JSON écrit dans ${opt.json}.`);
+}

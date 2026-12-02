@@ -109,9 +109,22 @@ export class Session {
     const exe = findChrome();
     if (!exe) throw new Error(SKIP_MESSAGE);
     const server = await startServer(DIST);
-    const chrome = await launchChrome(exe);
+    // Un serveur ou un Chrome laissé ouvert après un échec garde Node en vie : la suite ne se
+    // terminerait jamais (la CI resterait bloquée jusqu'à son délai de six heures).
+    let chrome: ChromeProcess;
+    try {
+      chrome = await launchChrome(exe);
+    } catch (err) {
+      await server.close().catch(() => undefined);
+      throw err;
+    }
     const s = new Session(chrome, server);
-    await s.init();
+    try {
+      await s.init();
+    } catch (err) {
+      await s.close().catch(() => undefined);
+      throw err;
+    }
     return s;
   }
 

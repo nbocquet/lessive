@@ -59,6 +59,19 @@ Claire
 `;
 
 describe("propagation avec les packs livrés", () => {
+  it.each(["user=cmartin", "login:clairem", "for user martin.c"])(
+    "le login contextualisé %s partage le repère du nom complet",
+    async (login) => {
+      const text = `Claire Martin ${login}`;
+      const result = await analyzer.analyze(text);
+      const session = createSession();
+      expect(transform(text, result.detections, pseudo, session).text).toBe(
+        `PERSONNE_001 ${login.replace(/(?:cmartin|clairem|martin\.c)$/, "PERSONNE_001")}`,
+      );
+      expect(session.entities()).toHaveLength(1);
+      expect(session.entities()[0]!.needsReview).toBe(true);
+    },
+  );
   it("cas de Nico : plus aucun nom ni identifiant en clair après pseudonymisation", async () => {
     const result = await analyzer.analyze(EMAIL, { language: "fr" });
     const out = transform(EMAIL, result.detections, pseudo, createSession());

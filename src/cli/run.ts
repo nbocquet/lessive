@@ -9,6 +9,8 @@ import { readLines, LineError } from "./lines.ts";
 import { createFileOutput, streamOutput } from "./output.ts";
 import type { Output } from "./output.ts";
 import { loadRules } from "./packs.ts";
+import { profileFor } from "./profiles.ts";
+import { createCleanSession } from "./session.ts";
 import { ENGINE_VERSION } from "../core/index.ts";
 
 interface RunOptions {
@@ -55,7 +57,9 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
         ? await createFileOutput(args.output)
         : streamOutput(io.stdout, io.signal);
       phase = "PACKS";
-      const analyzer = createAnalyzer(await loadRules(args.maskDates));
+      const profile = profileFor(args.command, args.maskDates);
+      const session = profile.mode === "pseudonymization" ? createCleanSession() : undefined;
+      const analyzer = createAnalyzer(await loadRules(profile.maskDates));
       if (args.ner) {
         phase = "MODELE";
         const { guardNer, loadNer } = await import("./ner.ts");
@@ -89,10 +93,18 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
           signal: io.signal,
         });
         if (ner && (ner as NerEngine & { failed: boolean }).failed) throw new Error("NER_FAILED");
-        const masked = transform(line.text, result.detections, {
-          mode: "masking",
-          defaultOperator: "categorize",
-        });
+        const masked = transform(
+          line.text,
+          profile.keep.size
+            ? result.detections.filter((d) => !profile.keep.has(d.entityType))
+            : result.detections,
+          {
+            mode: profile.mode,
+            defaultOperator: profile.defaultOperator,
+            ...(profile.byEntityType ? { byEntityType: profile.byEntityType } : {}),
+          },
+          session,
+        );
         checkAbort();
         phase = "ECRITURE";
         await output.write(line.bom + masked.text + line.separator);

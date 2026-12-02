@@ -19,6 +19,7 @@ export const TYPE_NAMES: Readonly<Record<EntityType, string>> = {
   IBAN: "IBAN",
   CREDIT_CARD: "Carte bancaire",
   SECRET: "Secret (clé, mot de passe)",
+  USERNAME: "Identifiant de connexion",
   DATE: "Date",
   CH_AVS: "N° AVS (Suisse)",
   CH_UID: "N° IDE (Suisse)",

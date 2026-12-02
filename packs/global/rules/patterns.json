@@ -223,6 +223,50 @@
         "required": true
       },
       "description": "Valeur affectée à password=, pwd:, mot de passe :, mdp : (6 à 64 caractères dont un chiffre ou un symbole). Score bas, contexte obligatoire."
+    },
+    {
+      "kind": "pattern",
+      "id": "username-assignment",
+      "entityType": "USERNAME",
+      "score": 0.8,
+      "pattern": "(?<=\\b(?:user|username|user_name|userid|user_id|login|uid|account|utilisateur|identifiant)[ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\\\"']?)(?![-.]|\\d+(?![\\w.-]))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\\\[A-Za-z0-9_][A-Za-z0-9._-]*)?\\$?(?=$|[\\s\"',;:()\\[\\]{}<>])",
+      "flags": "i",
+      "description": "Identifiant de connexion affecté à user=, login:, uid=, utilisateur : ou identifiant : ; jamais un mot isolé. Un courriel reste un courriel."
+    },
+    {
+      "kind": "pattern",
+      "id": "username-ssh-auth",
+      "entityType": "USERNAME",
+      "score": 0.8,
+      "pattern": "(?<=\\b(?:Accepted|Failed)[ ][A-Za-z][A-Za-z/-]{1,30}[ ]for[ ](?:invalid[ ]user[ ])?)[A-Za-z0-9_][A-Za-z0-9._-]{0,31}(?=[ ]from\\b)",
+      "description": "Compte d'une ligne d'authentification SSH : « Accepted password for X from… », « Failed publickey for invalid user X from… »."
+    },
+    {
+      "kind": "pattern",
+      "id": "username-invalid-user",
+      "entityType": "USERNAME",
+      "score": 0.8,
+      "pattern": "(?<=\\b(?:Invalid|Illegal)[ ]user[ ])[A-Za-z0-9_][A-Za-z0-9._-]{0,31}(?=[ ]from\\b)",
+      "flags": "i",
+      "description": "Compte d'une ligne « Invalid user X from… » ou « Illegal user X from… »."
+    },
+    {
+      "kind": "pattern",
+      "id": "username-for-user",
+      "entityType": "USERNAME",
+      "score": 0.8,
+      "pattern": "(?<=\\b(?:session[ ](?:opened|closed)[ ]for|for)[ ]user[ ])[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\\\[A-Za-z0-9_][A-Za-z0-9._-]*)?\\$?(?=$|[\\s\"',;:()\\[\\]{}<>])",
+      "flags": "i",
+      "description": "Compte après « for user » : « session opened for user X »."
+    },
+    {
+      "kind": "pattern",
+      "id": "username-access-log",
+      "entityType": "USERNAME",
+      "score": 0.8,
+      "pattern": "(?<=^[^\\s]{1,64}[ ][^\\s]{1,64}[ ])(?!-[ ])[^\\s\\[\\]\\\"]{1,64}(?=[ ]\\[)",
+      "flags": "m",
+      "description": "Champ d'utilisateur authentifié d'un journal d'accès nginx/Apache (troisième champ, avant la date entre crochets) ; « - » signifie aucun utilisateur."
     }
   ]
 }

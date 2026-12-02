@@ -113,6 +113,34 @@ describe("propagatePersonNames : formes dérivées", () => {
   });
 });
 
+describe("propagatePersonNames : logins contextualisés", () => {
+  const login = { entityType: "USERNAME", source: "pattern" } as const;
+
+  it("précise un login entier dérivé du nom complet", () => {
+    const text = "Claire Martin user=cmartin";
+    expect(run(text, [det(text, "Claire Martin"), det(text, "cmartin", login)])).toEqual([
+      "cmartin",
+    ]);
+  });
+
+  it.each(["Claire", "Martin", "DOMAIN\\cmartin", "cmartin$", "cmartin.extra"])(
+    "ne rattache ni un simple nom ni un fragment du login %s",
+    (value) => {
+      const text = `Claire Martin user=${value}`;
+      const start = text.indexOf("user=") + 5;
+      expect(run(text, [det(text, "Claire Martin"), det(text, value, login, start)])).toEqual([]);
+    },
+  );
+
+  it("respecte un login corrigé manuellement et les autres types couvrant l'intervalle", () => {
+    const text = "Claire Martin user=cmartin";
+    const person = det(text, "Claire Martin");
+    const username = det(text, "cmartin", login);
+    expect(run(text, [person, { ...username, source: "manual" }])).toEqual([]);
+    expect(run(text, [person, username, { ...username, entityType: "SECRET" }])).toEqual([]);
+  });
+});
+
 describe("propagatePersonNames : prénoms composés et particules", () => {
   it("garde le prénom composé entier, jamais « Jean » seul", () => {
     const text = "Jean-Pierre Lambert. Jean-Pierre, Jean, JPLAMBERT, jean-pierre.lambert, Lambert.";

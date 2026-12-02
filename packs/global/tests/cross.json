@@ -21,6 +21,21 @@
           "value": "10.0.0.1"
         }
       ]
+    },
+    {
+      "id": "login-contextualise-rattache-personne",
+      "language": "fr",
+      "text": "Claire Martin user=cmartin",
+      "expectAll": [
+        {
+          "type": "PERSON",
+          "value": "Claire Martin"
+        },
+        {
+          "type": "PERSON",
+          "value": "cmartin"
+        }
+      ]
     }
   ]
 }

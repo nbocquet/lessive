@@ -37,6 +37,17 @@ describe("arguments du CLI", () => {
     expect(parseArgs(["--", "--fichier"]).input).toBe("--fichier");
   });
 
+  it("reconnaît une sous-commande en première position seulement", () => {
+    expect(parseArgs(["tidy", "app.log", "-o", "out.log"])).toMatchObject({
+      command: "tidy",
+      input: "app.log",
+      output: "out.log",
+    });
+    expect(parseArgs(["./clean"]).command).toBeUndefined();
+    expect(() => parseArgs(["app.log", "wash"])).toThrow(ArgumentError);
+    expect(() => parseArgs(["clean", "--mask-dates"])).toThrow(ArgumentError);
+  });
+
   it.each([
     ["--inconnue"],
     ["a.log", "b.log"],
