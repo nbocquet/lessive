@@ -1,15 +1,13 @@
-# Performances — point de reprise du 2 décembre 2026
+# Performances de Lessive — campagne du 2 décembre 2026
 
-## État du point de reprise
+## État livré
 
-**Mission interrompue pour permettre au mainteneur d’emporter le portable, puis reprise à sa demande à 10:16 UTC.** Les lots A (métrologie) et B (session compacte) sont intégrés. C reste expérimental ; Rust est livré en sources sans compilation ni mesure. Aucune fusion, version ou poussée sur main.
-
-Lancement effectif : **2026-12-01 21:57:03 UTC / 22:57:03 Europe/Zurich**. Échéance initiale : 2 décembre 06:00 UTC / 07:00 locale, réserve prévue dès 05:15 UTC. Le mainteneur l’a levée à 05:22 UTC environ, puis demandé une clôture rapide pour prendre le portable. Redémarrage du serveur et interruption de crédits ont été consignés dans la chronologie archivée.
+Métrologie, session compacte et deux optimisations TypeScript retenues. Rust a été mesuré sur un motif isolé et reste sur sa branche expérimentale. Le lancement effectif était le **1er décembre à 21:57:03 UTC, 22:57:03 Europe/Zurich**. L’échéance initiale du 2 décembre à 06:00 UTC a été levée par le mainteneur. Après une interruption pour emporter le portable, la campagne a repris à 10:16 UTC sur secteur et la matrice a terminé à 11:21:33 UTC. Le rapport du point de reprise est archivé.
 
 ## Références et branches
 
 - Code initial figé : `1a2118357f02a357a3a7fc38059f6828b00e8407`. Base documentaire : `fb4defc29b28ab968196a6a783a76d54d65d3d22`. Au lancement, origin/main `9e2faa3` ne contenait pas 1a21183.
-- Intégration : `agent/perf-nuit-2026-12-01`, worktree `/tmp/lessive-perf-nuit-integration`. Moteur initial conservé ; session B intégrée `70979b1`, outil de parité `e956e4c`.
+- Intégration : `agent/perf-nuit-2026-12-01`, worktree `/tmp/lessive-perf-nuit-integration`. Session B intégrée `70979b1`, outil de parité `e956e4c`.
 - Banc de vitesse : fichiers de `9ef7180`, intégrés `0face34`, figés dans le worktree de référence `e6ed4c4`. Métrologie finale : `b87d9e9` ajoute l’instrumentation URL, testée sans modifier aucun octet généré. Synthèse : `c9c5c23` ; orchestration : `e4d3343`.
 - A : `agent/perf-nuit-mesures-2026-12-01`, commits `b9eaa4c`, `9ef7180`, `d439b29`, `eea6987`.
 - B : `agent/perf-nuit-session-2026-12-01`, commits `8196ac5`, `c5f58af`.
@@ -64,17 +62,42 @@ Les tables exactes de B retiennent une clé normalisée et un numéro, les objet
 | 100 Mo | 1 031 078 | 922 363 | 19 985 | 40 001 | 20 000 | 1 | 1 002 350 |
 | 300 Mo | 3 092 506 | 2 765 990 | 20 000 | 40 001 | 20 000 | 1 | 2 845 992 |
 
-Tous les horodatages générés de ces corpus sont détectés. Les 20 000 indices ne bornent ni les dates ni l’ensemble des IP. Les JSON contiennent aussi occurrences et valeurs générées distinctes par type. **Réserve de version : les URL constantes n’étaient pas instrumentées comme valeurs générées dans le banc de vitesse figé ; leurs zéros générés ne signifient pas absence d’URL.** Le comptage détecté et l’entrée de session URL sont exacts ; la source livrée corrige l’instrumentation, avec empreinte du corpus de 1 Mo inchangée, mais les grandes passes de comptage n’ont pas été refaites après ce correctif.
+Tous les horodatages générés de ces corpus sont détectés. Les 20 000 indices ne bornent ni les dates ni l’ensemble des IP. Les JSON contiennent aussi occurrences et valeurs générées distinctes par type. Les URL constantes ont été instrumentées après la campagne de vitesse. Une nouvelle passe de génération reproduit exactement les trois empreintes et compte une valeur URL distincte par taille, avec respectivement 7 366, 73 408 et 220 345 occurrences. Les comptages détectés d’origine restent dans les JSON et le complément figure dans `generation-url.json`.
 
-Δ RSS / entrée est un ratio descriptif entre deux pics de processus, pas la taille exacte d’une table. Les scénarios dates fixes / identités fixes / deux variables sont implémentés et testés ; leur campagne mémoire dédiée reste à exécuter. Les téléphones FR/CH couverts, les +44 hors périmètre et la limite des noms sans NER sont distingués sans changer les règles.
+Δ RSS / entrée est un ratio descriptif entre deux pics de processus, pas la taille exacte d’une table. Les scénarios dates fixes, identités fixes et deux dimensions variables ont chacun leur contrôle mémoire et leur comptage exact dans les artefacts complémentaires. Les téléphones FR/CH couverts, les +44 hors périmètre et la limite des noms sans NER sont distingués sans changer les règles.
 
-## Moteur et Rust : expérimentaux
+## Comparaison des dimensions de cardinalité
 
-Analyse seule sur 30 000 logs, trois tours alternés : référence 2817,034458 ms, préfiltres 2356,787583 ms, normalisation 2721,299041 ms, ensemble 2143,069125 ms. Observations exploratoires respectives −16,3 %, −3,4 %, −23,9 %. Parité complète réussie sur 30 004 textes, deux transformations par cas. Tests supplémentaires : 953 cas complets, Unicode/ligatures/marques combinantes/écritures non latines/emojis/UTF-16/URL/EMAIL/manuels, concurrence et annulation.
+Chaque profil compte 100 000 lignes, avec trois paires alternées et un échauffement séparé. Le comptage exact est exécuté après les mesures sur un processus distinct et vérifie l’empreinte du corpus. Les 36 mesures et les 12 échauffements ont réussi. Toutes les empreintes des sorties wash et clean concordent entre versions et répétitions.
 
-La matrice CLI a commencé à 07:04:40 UTC et a été arrêtée pour le départ du mainteneur pendant prefiltres-2. Deux tours complets des candidats et trois de référence sont conservés ; le passage interrompu n’est pas compté. Les 300 Mo C, courriels et lignes longues restent à mesurer. **C n’est donc pas intégré et aucun gain CLI C n’est annoncé.** Aucun pourcentage isolé n’est additionné pour prédire la combinaison.
+| Dimension variable | Clés DATE | Entrées totales | `clean` RSS référence / compact, Kio | Temps médian référence / compact, s |
+| --- | ---: | ---: | ---: | ---: |
+| Identités | 3 | 70 293 | 179 328 / 176 736 | 12,996 / 13,213 |
+| Dates | 88 075 | 88 080 | 180 272 / 122 032 | 14,432 / 14,307 |
+| Dates et identités | 88 075 | 158 365 | 184 784 / 155 008 | 13,253 / 13,106 |
 
-Rust est un prototype std isolé d’un seul motif ISO, avec scanner TS du même algorithme, bornes ASCII exactes et positions UTF-16. Revue indépendante sans divergence repérée ; médiane paire et parité exacte de chaque corpus préparées. **Cargo fmt/test/build et mesures n’ont pas été exécutés.** WASM absent. Aucune décision de portage de production ; aucun gain Rust annoncé. Sources et commandes : branche Rust, `tools/perf-rust/README.md`.
+Le profil à dates variables confirme une baisse de 32,3 % du RSS médian. Le faible écart du profil à dates fixes reste dans la dispersion. Le JSON donne le détail par type, les bornes, le MAD et les ratios descriptifs Δ RSS / entrée. Outil `f0f51ed`, quatre tests ciblés réussis après correction de deux erreurs ESLint.
+
+## Décision moteur et Rust
+
+Analyse seule sur 30 000 logs et trois tours alternés. La référence prend 2 817 ms, les préfiltres 2 357 ms (−16,3 %), la normalisation 2 721 ms (−3,4 %) et les deux 2 143 ms (−23,9 %). Parité complète sur 30 004 textes et deux transformations par cas. Les tests de parité supplémentaires couvrent 953 cas, Unicode, URL et variante EMAIL, corrections manuelles, concurrence et annulation.
+
+La matrice CLI figée a mesuré les deux optimisations seules et la combinaison avec B. Tours 0, 1 et 3 retenus après remplacement du tour interrompu, en ordre direct, inverse, puis direct. `reference-2` est conservé à part. Toutes les empreintes des corpus concordent et tous les codes de sortie retenus valent zéro. À 300 Mo il s’agit d’un passage par version et commande. Les colonnes donnent **temps médian en secondes / MAD en secondes / RSS médian en Kio**. Les données brutes et bornes sont dans les JSON.
+
+| Mo | Commande | n | Référence | Préfiltres | Normalisation | Combinaison B+C |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 10 | wash | 3 | 11.424 / 0.097 / 135776 | 9.641 / 0.082 / 138016 | 10.637 / 0.100 / 142768 | 8.802 / 0.092 / 119520 |
+| 10 | clean | 3 | 11.555 / 0.041 / 183296 | 9.796 / 0.028 / 183296 | 10.816 / 0.052 / 184432 | 9.030 / 0.007 / 130320 |
+| 100 | wash | 3 | 112.425 / 0.166 / 142352 | 93.690 / 0.073 / 142528 | 103.208 / 0.060 / 142608 | 86.277 / 0.541 / 164128 |
+| 100 | clean | 3 | 115.693 / 0.561 / 782496 | 94.567 / 0.674 / 504704 | 106.143 / 0.939 / 841632 | 88.516 / 0.181 / 398896 |
+| 300 | wash | 1 | 333.216 / 0.000 / 166224 | 281.858 / 0.000 / 168640 | 329.812 / 0.000 / 153376 | 278.136 / 0.000 / 144048 |
+| 300 | clean | 1 | 338.388 / 0.000 / 1114992 | 300.709 / 0.000 / 1098560 | 336.829 / 0.000 / 1117296 | 292.539 / 0.000 / 622336 |
+
+À 100 Mo, la combinaison réduit le temps médian de **23,26 % pour wash et de 23,49 % pour clean**. Les résultats CLI isolés et la mesure d’analyse justifient les deux optimisations, dont la normalisation apporte aussi un gain en combinaison. Les trois tours du banc courriels donnent −9,46 % pour wash et −9,76 % pour clean sur les lots de 20 fils. Les trois cas de lignes longues donnent −7,31 % à −12,53 %. Ces mesures incluent le démarrage du CLI. Les données sont régénérées avec le banc et la graine figés. Le banc ne publie pas d’empreinte des entrées pour ces deux scénarios. La couverture connue des téléphones et des noms reste celle de la référence.
+
+Intégration C : `d77a120`, `8f49266`, `7f32b96`. Le lot ne modifie aucun contrat public, pack ou seuil. La comparaison de sortie a été reproduite pour la combinaison sur les trois commandes, avec égalité des sorties et diagnostics.
+
+Le prototype Rust reproduit les positions UTF-16 du motif ISO UTC avec fraction sur **190 942 cas** et sur les trois tailles mesurées. À 10 Mo le traitement prend 4,76 ms en Rust, 19,41 ms pour le scanner TS équivalent et 4,33 ms pour la RegExp du chemin TypeScript optimisé. Le temps mural inclut démarrage, transferts, échauffement et répétitions. La cible WASM était absente. La recommandation est de **garder le moteur TypeScript**. Rapport et résultats natifs dans la branche expérimentale `agent/perf-nuit-rust-2026-12-01` au commit `a92f7ce` ([rapport dédié](https://github.com/nbocquet/lessive/blob/a92f7ce/tools/perf-rust/resultats.md)). `cargo fmt --check`, 4 tests Rust hors ligne, 3 tests Node et build release hors ligne réussis.
 
 ## Parité, validation et confidentialité
 
@@ -82,7 +105,7 @@ B : 37 tests ciblés réussis ; comparaison avant/après wash/tidy/clean sur 1 2
 
 A final : 13 tests ciblés réussis, lint/typecheck réussis. C ciblé : préfiltres 187, normalisation 186, combiné/outils 194 réussis, sans échec ni saut. Une commande TypeScript ciblée a d’abord échoué TS5112, corrigée avec le drapeau requis --ignoreConfig ; les commandes normales de typecheck sont passées sans changer de configuration.
 
-Validation finale sur l’intégration A+B : **2 203 tests réussis, zéro échec, huit sautés** (modèles NER absents, pas un succès NER).
+Validation finale sur l’intégration A+B+C, SHA de code `f0f51ed` : **2 229 tests réussis, zéro échec, huit sautés** (modèles NER absents, pas un succès NER).
 
 | Commande | Code |
 | --- | ---: |
@@ -91,19 +114,26 @@ Validation finale sur l’intégration A+B : **2 203 tests réussis, zéro éche
 | `rtk npm test` | 0 |
 | `rtk npm run build:cli` | 0 |
 | `rtk npm run build` | 0 |
+| `rtk npm run test:e2e` | 0 |
 
-Contrôle de confidentialité retenu : régressions CLI avec secrets et diagnostics sans valeurs, revue du diff (clés uniquement en mémoire ; aucun réseau, stockage, worker, CSP ou export ajouté), tests de parité. Les e2e Chrome n’ont pas été exécutés localement pendant cette livraison partielle. Les transferts expérimentaux Rust n’ont pas été exécutés non plus. Les contrats publics, packs, couverture, NER, CSP, workflows, ruleset et versions sont inchangés.
+Chrome local a exécuté 24 tests avec succès et en a sauté un faute de modèle NER sur disque. Le contrôle couvre le parcours de confidentialité, le hors ligne et le service worker. La session CLI a aussi été vérifiée par comparaison des secrets masqués et des diagnostics sans valeurs. Les transferts de l’expérience Rust utilisent seulement des entrées synthétiques en mémoire et des tubes locaux. Les rapports du prototype contiennent des agrégats et des empreintes. Aucun changement de contrat public, de couverture, de pack, de NER, de CSP ou de workflow.
 
 ## Artefacts et reprise
 
 Archive durable : [artefacts-2026-12-02.tar.gz](artefacts-2026-12-02.tar.gz), SHA-256 **`605e7bbd2fb15f90983909f8cad5498f15cdf13c6ce6255712f83bbedbedf5d0`**. Elle contient les JSON bruts complets, inventaires de build, commandes de rejeu, journaux de validation et un manifeste d’empreintes de chaque fichier ; aucun corpus ni table de correspondance. Les originaux restent sous `/tmp/lessive-perf-nuit-artifacts/`.
 
+[Archive complémentaire](mesures-complementaires-2026-12-02.tar.gz), SHA-256 `9274ee3b669b10c8f8ade3090d10d9806d55013fee018ac53658258ebcc031e6`. Elle contient les 51 fichiers de la matrice reprise, des contrôles courriels et lignes longues, du profil mémoire, de la parité et de la validation, avec un manifeste d’empreintes individuelles. Le JSON natif Rust a pour SHA-256 `213b1ac761af68874b30d1c2c19c39c367ba8ad6bda46fe69f7ea717bf68a4cc`.
+
 Inventaire complet de référence : 97 fichiers, graphe `41b08563cbfb332bc6b5f6f07c0cad6d265801fad7f50c52c2548e5690ec2e63`, identique à la reconstruction dédiée. B : seul session.js diffère, graphe `6707c6e1140adda43db4f35850f77924086d30cc13fcd14a805b3a42b9973030`. Cela complète le hash main.js seul du banc, insuffisant pour identifier tout le build.
 
-À reprendre : finir/recommencer proprement la matrice C sur alimentation stable, vérifier courriels/lignes longues et parité, décider les lots, puis exécuter Rust offline et ses tests. Refaire les grandes cardinalités avec l’instrumentation URL finale ; exécuter les scénarios mémoire isolés et e2e Chrome. Ne pas traiter les sources ou contrôles non exécutés comme des succès. Aucun benchmark de l’équipe ne doit rester actif après cette livraison.
+## Commandes de reproduction complémentaires
 
-PR en brouillon et état CI : à compléter après la sauvegarde Git ; aucune fusion autorisée.
+```bash
+node scripts/perf/compare-engine.ts --generator BANC_FIGE/scripts/perf/synthetic-logs.ts --variants reference=REF,prefiltres=PREF,normalisation=NORM,combinaison=COMBI --json analyse.json
+node scripts/perf/quality-regressions.ts --benchmark BANC_FIGE/scripts/perf/bench-cli.ts --variants reference=REF_CLI,prefiltres=PREF_CLI,normalisation=NORM_CLI,combinaison=COMBI_CLI --out DOSSIER_RAPPORTS
+node scripts/perf/memory-dimensions.ts --reference REF_CLI --compact B_CLI --json dimensions.json
+```
 
-## Reprise complète — 10:16 UTC
+Les chemins des builds, dates, rapports bruts et empreintes de toute la matrice figurent dans les manifestes. Le SHA du graphe complet lève l’ambiguïté d’une empreinte du seul point d’entrée CLI.
 
-Le mainteneur a confirmé « le tout ». Alimentation secteur vérifiée, batterie100%. Nouveau tour avec référence et échauffements, sans compter les mesures interrompues ; les références du code, du banc et des builds restent figées. La campagne et Rust restent à terminer avant la livraison définitive.
+La PR est livrée en brouillon sur la branche de #49. GitHub déclenche `check` et `e2e` à son ouverture. Le statut courant est affiché sur la PR.

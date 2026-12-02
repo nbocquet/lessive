@@ -86,6 +86,8 @@ Hypothèses à vérifier par profil (`node --cpu-prof`) avant de coder :
 - Faut-il documenter une recommandation de matériel (Apple Silicon, nombre de cœurs) selon la taille du fichier ?
 
 
-## Résultats partiels du 2 décembre 2026
+## Résultats du 2 décembre 2026
 
-La session compacte de `clean` est réalisée : RSS médian −35,24 % sur 100 Mo à durée pratiquement identique, repères inchangés ; aucun gain mémoire établi à 10 Mo. La cardinalité exacte inclut désormais les dates dans le banc livré. Les préfiltres et la normalisation partagée ont passé leurs contrôles de parité et une mesure exploratoire d’analyse, mais la matrice CLI reste à terminer : ils ne sont pas intégrés. Rust n’a pas encore été compilé ni mesuré. Voir [le rapport contrôlé](performances-nuit/resultats.md) ; les autres pistes ci-dessus restent des hypothèses.
+La session compacte de `clean` réduit le RSS médian de 35,24 % sur 100 Mo. La durée médiane est pratiquement identique et les repères sont inchangés. Le comptage exact confirme que les dates dominent la cardinalité des logs de cette campagne.
+
+Les préfiltres réduisent le temps d’analyse de 16,3 % et la normalisation partagée de 3,4 % sur les 30 000 lignes testées. Ensemble, ils le réduisent de 23,9 %. La comparaison CLI avec session compacte donne environ 23 % de temps en moins à 100 Mo. Les mesures de courriels et de lignes longues confirment l’intérêt de la combinaison sur ces cas. Le moteur de production reste en TypeScript. Voir [le rapport contrôlé](performances-nuit/resultats.md) pour les cas, la parité et les résultats bruts.
