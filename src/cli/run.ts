@@ -18,12 +18,15 @@ import { ENGINE_VERSION } from "../core/index.ts";
  * coûtait plus que l'analyse des lignes courtes. Le tampon est vidé dès qu'il atteint cette taille
  * (en unités UTF-16, vérifiée après chaque ligne), à la fin de chaque bloc lu (un producteur lent,
  * comme `tail -f`, n'attend donc jamais), à la fin de l'entrée, avant toute erreur et à
- * l'interruption (SIGINT) pour la sortie standard. Chaque vidage est attendu : la contre-pression et
- * la mémoire bornée demeurent.
+ * l'interruption (SIGINT) pour la sortie standard, dont la livraison est alors attendue dans une
+ * limite de temps (`INTERRUPT_GRACE_MS`, `output.ts`). Chaque vidage est attendu : la contre-pression
+ * et la mémoire bornée demeurent.
  *
  * Borne réelle : entre deux lignes, le tampon retient moins de 1 024 unités UTF-16 (au plus
  * 3 072 octets UTF-8, trois par unité) ; il dépasse ce seuil un instant seulement, le temps
- * d'ajouter une ligne qui est aussitôt écrite (au plus 200 000 unités de plus, voir `lines.ts`).
+ * d'ajouter une ligne transformée, séparateur compris, qui est aussitôt écrite. La limite de
+ * 200 000 unités de `lines.ts` vaut pour la ligne lue : les repères peuvent l'allonger (une ligne
+ * lue de 199 997 unités a donné 228 568 unités en sortie).
  * Vitesse égale de 1 à 64 Kio, mais le pic RSS croît avec le seuil (voir docs/performances-cli.md) :
  * 1 Kio est le seuil retenu, un tampon plus gros ne fait qu'allonger les rafales d'allocation.
  */
@@ -59,8 +62,9 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
   };
   const interrupt = () => {
     input?.destroy(new Error("INTERRUPTED"));
-    // Ce rappel précède celui du flux de sortie, qui le détruit : les lignes déjà masquées mais
-    // encore dans le tampon lui sont confiées d'abord, comme lorsqu'elles étaient écrites une à une.
+    // Ce rappel précède celui du flux de sortie : les lignes déjà masquées mais encore dans le tampon
+    // lui sont confiées d'abord, et leur livraison est attendue (dans une limite de temps) avant sa
+    // destruction, comme lorsqu'elles étaient écrites une à une.
     const text = pending;
     pending = "";
     if (text) output?.writeOnInterrupt?.(text);

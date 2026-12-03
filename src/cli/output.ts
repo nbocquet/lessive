@@ -10,8 +10,9 @@ export interface Output {
   commit(): Promise<void>;
   cleanup(): Promise<void>;
   /**
-   * Confie au flux, sans l'attendre, du texte déjà traité au moment d'une interruption. Absent pour
-   * un fichier : la sortie n'est pas publiée après une interruption, rien ne serait conservé.
+   * Confie au flux du texte déjà traité au moment d'une interruption ; sa livraison est attendue
+   * (dans la limite de `INTERRUPT_GRACE_MS`) avant la destruction du flux. Absent pour un fichier :
+   * la sortie n'est pas publiée après une interruption, rien ne serait conservé.
    */
   writeOnInterrupt?(text: string): void;
 }
@@ -55,8 +56,24 @@ export async function createFileOutput(destination: string): Promise<Output> {
 // Un seul gardien par flux, y compris pour les erreurs émises après un callback.
 const streamFailures = new WeakMap<Writable, { error?: Error }>();
 
+/**
+ * Délai accordé au consommateur, après SIGINT, pour recevoir ce qui a été confié au flux (l'écriture
+ * en cours et le tampon remis par `writeOnInterrupt`). Un tube ou un fichier livre en quelques
+ * millisecondes ; un consommateur bloqué (lecteur suspendu, tube plein) ne rendrait jamais la main.
+ * À l'expiration, le flux est détruit quand même et `run` se termine avec le code 130 : pour un flux
+ * que la destruction ferme, la fin non livrée est perdue (la sortie peut s'arrêter au milieu d'une
+ * ligne). `process.stdout` ne ferme pas son descripteur à la destruction : Node garde le processus en
+ * vie tant que le consommateur n'a pas lu les écritures en attente, comme avant le regroupement ; un
+ * second SIGINT quitte alors aussitôt (`main.ts`).
+ */
+export const INTERRUPT_GRACE_MS = 500;
+
 /** Attendre chaque callback borne aussi les écritures lorsque le consommateur est lent. */
-export function streamOutput(stream: Writable, signal?: AbortSignal): Output {
+export function streamOutput(
+  stream: Writable,
+  signal?: AbortSignal,
+  interruptGraceMs = INTERRUPT_GRACE_MS,
+): Output {
   let failure = streamFailures.get(stream);
   if (!failure) {
     const state: { error?: Error } = {};
@@ -66,7 +83,36 @@ export function streamOutput(stream: Writable, signal?: AbortSignal): Output {
     });
     failure = state;
   }
-  const interrupt = () => stream.destroy(new Error("INTERRUPTED"));
+  // Les callbacks d'écriture arrivent dans l'ordre : celui de la dernière écriture confiée au flux
+  // signale que tout ce qui précède a été livré au consommateur.
+  let delivered: Promise<void> = Promise.resolve();
+  // `delivered` est remplacé avant l'appel à `write` : SIGINT peut survenir pendant cet appel.
+  const send = (text: string, callback: (error?: Error | null) => void) => {
+    let resolveDelivery: () => void = () => undefined;
+    delivered = new Promise<void>((resolve) => {
+      resolveDelivery = resolve;
+    });
+    stream.write(text, "utf8", (error) => {
+      resolveDelivery();
+      callback(error);
+    });
+  };
+  let closing: Promise<void> | undefined;
+  // Ce rappel suit celui de `run`, qui confie d'abord le tampon par `writeOnInterrupt`.
+  const interrupt = () => {
+    closing = new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        stream.removeListener("close", done);
+        resolve();
+      };
+      const timer = setTimeout(done, interruptGraceMs);
+      stream.once("close", done);
+      void delivered.then(done);
+    }).then(() => {
+      stream.destroy(new Error("INTERRUPTED"));
+    });
+  };
   signal?.addEventListener("abort", interrupt, { once: true });
   return {
     async write(text) {
@@ -80,16 +126,17 @@ export function streamOutput(stream: Writable, signal?: AbortSignal): Output {
           else resolve();
         };
         const fail = (error: Error) => finish(error);
+        // L'interruption n'attend pas ce callback : la livraison est attendue par `interrupt`.
         const abort = () => finish(new Error("INTERRUPTED"));
         stream.once("error", fail);
         signal?.addEventListener("abort", abort, { once: true });
-        stream.write(text, "utf8", finish);
+        send(text, finish);
       });
     },
     writeOnInterrupt(text) {
       if (failure.error || stream.destroyed || stream.writableEnded) return;
       try {
-        stream.write(text, "utf8", () => undefined);
+        send(text, () => undefined);
       } catch {
         /* flux déjà fermé : l'interruption l'emporte */
       }
@@ -98,8 +145,10 @@ export function streamOutput(stream: Writable, signal?: AbortSignal): Output {
       if (failure.error) throw failure.error;
     },
     // Garder le gestionnaire jusqu'à la sortie du processus : une erreur peut suivre le callback.
+    // Après SIGINT, attendre la livraison bornée puis la destruction du flux.
     async cleanup() {
       signal?.removeEventListener("abort", interrupt);
+      await closing;
     },
   };
 }

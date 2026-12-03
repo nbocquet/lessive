@@ -18,6 +18,23 @@ function capture() {
   return { stream, text: () => Buffer.concat(chunks).toString("utf8") };
 }
 
+/**
+ * Consommateur asynchrone, comme un tube : les octets ne sont livrés qu'au tour de boucle suivant,
+ * et perdus si le flux est détruit entre-temps (le descripteur est alors fermé).
+ */
+function asyncCapture() {
+  const chunks: Buffer[] = [];
+  const stream: Writable = new Writable({
+    write(chunk, _encoding, callback) {
+      setImmediate(() => {
+        if (!stream.destroyed) chunks.push(Buffer.from(chunk));
+        callback();
+      });
+    },
+  });
+  return { stream, text: () => Buffer.concat(chunks).toString("utf8") };
+}
+
 function fakeNer(recognize: NerEngine["recognize"] = async () => []) {
   return {
     load: vi.fn(async () => undefined),
@@ -324,6 +341,56 @@ describe("run avec moteur injecté", () => {
     expect(stdout.text()).toBe(`${long}\n`);
   });
 
+  it("livre à un consommateur asynchrone le tampon confié à l'interruption avant de le détruire", async () => {
+    const controller = new AbortController();
+    // 1 000 unités UTF-16 de 3 octets : 3 001 octets avec LF, encore en tampon à l'interruption.
+    const long = "€".repeat(1000);
+    let analyses = 0;
+    const stdout = asyncCapture();
+    const stderr = capture();
+    const code = await run(["--ner", "modele-local"], {
+      stdin: Readable.from([Buffer.from(`${long}\nsuite\n`)]),
+      stdout: stdout.stream,
+      stderr: stderr.stream,
+      signal: controller.signal,
+      loadNer: async () =>
+        fakeNer(async () => {
+          if (++analyses === 2) controller.abort();
+          return [];
+        }),
+    });
+    expect(code).toBe(130);
+    expect(Buffer.byteLength(stdout.text())).toBe(3001);
+    expect(stdout.text()).toBe(`${long}\n`);
+    expect(stdout.stream.destroyed).toBe(true);
+    expect(stderr.text()).toBe("Traitement interrompu.\n");
+  });
+
+  it("livre à un consommateur asynchrone l'écriture en cours quand SIGINT arrive", async () => {
+    const controller = new AbortController();
+    const chunks: Buffer[] = [];
+    const stdout: Writable = new Writable({
+      write(chunk, _encoding, callback) {
+        // SIGINT arrive pendant que le consommateur reçoit le premier bloc.
+        controller.abort();
+        setImmediate(() => {
+          if (!stdout.destroyed) chunks.push(Buffer.from(chunk));
+          callback();
+        });
+      },
+    });
+    const code = await run(["--ner", "modele-local"], {
+      stdin: Readable.from([Buffer.from("un\ndeux\n"), Buffer.from("trois\n")]),
+      stdout,
+      stderr: capture().stream,
+      signal: controller.signal,
+      loadNer: async () => fakeNer(),
+    });
+    expect(code).toBe(130);
+    expect(Buffer.concat(chunks).toString("utf8")).toBe("un\ndeux\n");
+    expect(stdout.destroyed).toBe(true);
+  });
+
   it("termine avec le code 1 sur EPIPE et libère le moteur", async () => {
     const engine = fakeNer();
     const stderr = capture();
@@ -346,7 +413,7 @@ describe("run avec moteur injecté", () => {
     expect(engine.dispose).toHaveBeenCalledOnce();
   });
 
-  it("interrompt une écriture bloquée sans attendre son callback et libère le moteur", async () => {
+  it("interrompt une écriture bloquée après une attente bornée et libère le moteur", async () => {
     const controller = new AbortController();
     const engine = fakeNer();
     const stderr = capture();
