@@ -95,9 +95,11 @@ Hypothèses à vérifier par profil (`node --cpu-prof`) avant de coder :
 
 ## 7. Suite : prochaine campagne
 
-Plan préparé le 2 décembre 2026, après la version 0.2.0. Rien n'est commencé. Chaque étape est livrée par sa propre PR, avec son avant/après dans [performances-cli.md](performances-cli.md), une ligne au CHANGELOG si le gain est visible, et l'abandon consigné quand le critère n'est pas atteint.
+Plan préparé le 2 décembre 2026, après la version 0.2.0. **Avancement** : 7.1 réalisée le 3 décembre (référence dans [performances-cli.md](performances-cli.md#référence-de-la-campagne-suivante--v020--3-décembre-2026)) ; le reste n'est pas commencé. Chaque étape est livrée par sa propre PR, avec son avant/après dans [performances-cli.md](performances-cli.md), une ligne au CHANGELOG si le gain est visible, et l'abandon consigné quand le critère n'est pas atteint.
 
-### 7.1 Référence
+### 7.1 Référence — *réalisée le 3 décembre 2026*
+
+Référence sur Apple M4, Node v26.14.0 : `wash` 9,80 s sur 10 Mo de logs (103 040 lignes, 10 518 lignes/s), démarrage 112 ms (`--version`) et 140 ms (fichier vide), `--language fr` −12,9 % sur `wash`, pack Dates et `lang-fr-en` environ 24 % de l'analyse chacun, NER CPU q8 59,72 ms par ligne de 999 caractères et 11,79 ms par ligne de logs courts (pic RSS 1,13 à 1,28 Go). Détail, commandes et rapport JSON dans performances-cli.md.
 
 - Figer la référence sur l'étiquette `v0.2.0`, et refaire sur la même machine les scénarios `logs`, `rules`, `coldstart`, `language` et `latency` de `scripts/perf/bench-cli.ts`. Les chiffres du 1er décembre cités ci-dessous datent d'avant la #50 : ils orientent le choix des étapes, ils ne servent pas de référence.
 - Pour le NER, déposer le modèle à la main dans `models/Xenova/camembert-ner` (jamais téléchargé par un agent) et mesurer `scripts/perf/compare-ner-devices.ts` sur la référence : débit par ligne, lignes courtes et longues, pic RSS.

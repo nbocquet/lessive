@@ -1,0 +1,634 @@
+{
+ "formatVersion": 1,
+ "description": "Référence v0.2.0 (campagne de performances 7.1). Agrégat de trois passages de bench-cli.ts et de cinq passages de compare-ner-devices.ts ; aucune valeur générée.",
+ "product": {
+  "sha": "e0306e85e69c8436129baec306cde50c608ebe59",
+  "dirty": false,
+  "binarySha256": "7c4f2308b1cb8321e7ef1dedab59e23e8871302a145e17daa0f638141fedf97e"
+ },
+ "benchmark": {
+  "sha": "e0306e85e69c8436129baec306cde50c608ebe59",
+  "dirty": false
+ },
+ "engineVersion": "0.2.0",
+ "node": "v26.14.0",
+ "platform": "darwin",
+ "release": "27.2.0",
+ "cpu": "Apple M4",
+ "cpuCount": 10,
+ "totalMemoryBytes": 25769803776,
+ "seed": 20261201,
+ "parameters": {
+  "quick": false,
+  "sizesMb": [
+   10
+  ],
+  "scenarios": [
+   "logs",
+   "rules",
+   "coldstart",
+   "language",
+   "latency"
+  ],
+  "ratio": 0.5,
+  "distinct": 20000,
+  "threadsPerLanguage": 10,
+  "sampleLines": 30000,
+  "repeat": 5,
+  "warmup": 0,
+  "commands": [
+   "wash",
+   "tidy",
+   "clean"
+  ],
+  "binary": "dist-cli/src/cli/main.js",
+  "cardinality": "exact",
+  "cardinalityScope": "Exact logs and memory scenarios only; no cardinality claimed for other scenarios",
+  "variation": "both",
+  "cliTiming": "Fresh child process per pass; startup included; warmup passes excluded",
+  "counting": "Separate subprocess after CLI timing and RSS; regenerated corpus SHA-256 checked",
+  "ner": false,
+  "nerMaxMb": 1
+ },
+ "passes": [
+  {
+   "startedAt": "2026-12-03T07:44:26.506Z",
+   "date": "2026-12-03T07:48:35.131Z"
+  },
+  {
+   "startedAt": "2026-12-03T07:48:35.331Z",
+   "date": "2026-12-03T07:52:58.521Z"
+  },
+  {
+   "startedAt": "2026-12-03T07:52:58.705Z",
+   "date": "2026-12-03T07:57:10.995Z"
+  }
+ ],
+ "corpora": [
+  {
+   "scenario": "logs-10",
+   "bytes": 10000047,
+   "lines": 103040,
+   "sha256": "9c764a79dc63d97d023f8852181b38ef3ec5c0f6ca0801ae604d8f5d92417b79",
+   "seed": 20261201,
+   "ratio": 0.5,
+   "distinct": 20000,
+   "variation": "both"
+  }
+ ],
+ "runs": {
+  "logs-10 wash": {
+   "seconds": {
+    "n": 15,
+    "median": 9.796587250000004,
+    "mad": 0.16634875000000449,
+    "min": 9.534551791999998,
+    "max": 11.222006875
+   },
+   "maxRssKiB": {
+    "n": 15,
+    "median": 118800,
+    "mad": 496,
+    "min": 118144,
+    "max": 154656
+   },
+   "medianByPass": [
+    9.602904207999996,
+    10.151544249999999,
+    9.796587250000004
+   ]
+  },
+  "logs-10 tidy": {
+   "seconds": {
+    "n": 15,
+    "median": 10.378090875000009,
+    "mad": 0.751649666000004,
+    "min": 9.577758750000008,
+    "max": 11.395668374999994
+   },
+   "maxRssKiB": {
+    "n": 15,
+    "median": 116512,
+    "mad": 592,
+    "min": 115792,
+    "max": 156448
+   },
+   "medianByPass": [
+    9.591328917000006,
+    11.153394124999991,
+    10.692810874999996
+   ]
+  },
+  "logs-10 clean": {
+   "seconds": {
+    "n": 15,
+    "median": 10.141245833000022,
+    "mad": 0.2048698330000338,
+    "min": 9.88965191700001,
+    "max": 11.482153959000017
+   },
+   "maxRssKiB": {
+    "n": 15,
+    "median": 130432,
+    "mad": 912,
+    "min": 128240,
+    "max": 211328
+   },
+   "medianByPass": [
+    9.978830125000007,
+    10.713607625000003,
+    10.207337958000004
+   ]
+  },
+  "coldstart --version": {
+   "seconds": {
+    "n": 15,
+    "median": 0.11201066699999501,
+    "mad": 0.001281457999983096,
+    "min": 0.1100537909999839,
+    "max": 0.11452466700001969
+   },
+   "maxRssKiB": {
+    "n": 15,
+    "median": 60976,
+    "mad": 64,
+    "min": 60704,
+    "max": 61088
+   },
+   "medianByPass": [
+    0.1135863750000135,
+    0.11097037500000442,
+    0.11184520800001337
+   ]
+  },
+  "coldstart --help": {
+   "seconds": {
+    "n": 15,
+    "median": 0.11212879200000316,
+    "mad": 0.0006573750000097717,
+    "min": 0.11018537500000093,
+    "max": 0.128835041000013
+   },
+   "maxRssKiB": {
+    "n": 15,
+    "median": 60944,
+    "mad": 96,
+    "min": 60752,
+    "max": 61264
+   },
+   "medianByPass": [
+    0.11320220800000243,
+    0.11147141699999338,
+    0.11223191699999734
+   ]
+  },
+  "coldstart wash": {
+   "seconds": {
+    "n": 15,
+    "median": 0.1403289170000062,
+    "mad": 0.002912542000005486,
+    "min": 0.13541566699999386,
+    "max": 0.15695595800000592
+   },
+   "maxRssKiB": {
+    "n": 15,
+    "median": 80256,
+    "mad": 160,
+    "min": 79728,
+    "max": 116800
+   },
+   "medianByPass": [
+    0.14038125000000581,
+    0.14060324999998555,
+    0.1363853330000129
+   ]
+  },
+  "coldstart clean": {
+   "seconds": {
+    "n": 15,
+    "median": 0.13864658299999427,
+    "mad": 0.0018316660000127771,
+    "min": 0.13597566700002062,
+    "max": 0.14983954200000152
+   },
+   "maxRssKiB": {
+    "n": 15,
+    "median": 80416,
+    "mad": 320,
+    "min": 79776,
+    "max": 116912
+   },
+   "medianByPass": [
+    0.14097095800001988,
+    0.13743179199998848,
+    0.1368149169999815
+   ]
+  },
+  "language wash --language all": {
+   "seconds": {
+    "n": 15,
+    "median": 3.0225458749999814,
+    "mad": 0.03797058300001677,
+    "min": 2.976794541999989,
+    "max": 3.1612857499999807
+   },
+   "maxRssKiB": {
+    "n": 15,
+    "median": 111408,
+    "mad": 256,
+    "min": 110992,
+    "max": 162576
+   },
+   "medianByPass": [
+    3.060516457999998,
+    3.0486693749999976,
+    2.9983452079999844
+   ]
+  },
+  "language wash --language fr": {
+   "seconds": {
+    "n": 15,
+    "median": 2.6327912500000092,
+    "mad": 0.021933000000018854,
+    "min": 2.577624125000002,
+    "max": 2.7661765830000222
+   },
+   "maxRssKiB": {
+    "n": 15,
+    "median": 110592,
+    "mad": 192,
+    "min": 106560,
+    "max": 130256
+   },
+   "medianByPass": [
+    2.6669631250000094,
+    2.6327912500000092,
+    2.6108582499999904
+   ]
+  },
+  "language wash --language en": {
+   "seconds": {
+    "n": 15,
+    "median": 2.7742736250000015,
+    "mad": 0.02988758300000338,
+    "min": 2.718244458000001,
+    "max": 2.9669014999999783
+   },
+   "maxRssKiB": {
+    "n": 15,
+    "median": 110960,
+    "mad": 208,
+    "min": 110240,
+    "max": 131152
+   },
+   "medianByPass": [
+    2.8005681669999904,
+    2.7754895420000247,
+    2.727419208999985
+   ]
+  }
+ },
+ "rules": {
+  "all": {
+   "bestByPass": [
+    2351.9427499999874,
+    2348.503541000013,
+    2296.227333000017
+   ],
+   "n": 3,
+   "median": 2348.503541000013,
+   "mad": 3.439208999974653,
+   "min": 2296.227333000017,
+   "max": 2351.9427499999874
+  },
+  "without-country-ch": {
+   "bestByPass": [
+    2023.9902090000105,
+    2002.2516250000044,
+    1973.4685000000172
+   ],
+   "n": 3,
+   "median": 2002.2516250000044,
+   "mad": 21.738584000006085,
+   "min": 1973.4685000000172,
+   "max": 2023.9902090000105
+  },
+  "without-country-fr": {
+   "bestByPass": [
+    1973.920665999991,
+    1959.658207999979,
+    1923.0737500000105
+   ],
+   "n": 3,
+   "median": 1959.658207999979,
+   "mad": 14.262458000011975,
+   "min": 1923.0737500000105,
+   "max": 1973.920665999991
+  },
+  "without-dates": {
+   "bestByPass": [
+    1785.0887090000033,
+    1788.1225829999894,
+    1758.3905000000086
+   ],
+   "n": 3,
+   "median": 1785.0887090000033,
+   "mad": 3.033873999986099,
+   "min": 1758.3905000000086,
+   "max": 1788.1225829999894
+  },
+  "without-global": {
+   "bestByPass": [
+    1947.6797499999811,
+    1936.524000000005,
+    1908.3074580000248
+   ],
+   "n": 3,
+   "median": 1936.524000000005,
+   "mad": 11.155749999976251,
+   "min": 1908.3074580000248,
+   "max": 1947.6797499999811
+  },
+  "without-lang-fr-en": {
+   "bestByPass": [
+    1781.9969170000113,
+    1780.320166999998,
+    1761.9683749999967
+   ],
+   "n": 3,
+   "median": 1780.320166999998,
+   "mad": 1.6767500000132713,
+   "min": 1761.9683749999967,
+   "max": 1781.9969170000113
+  }
+ },
+ "latencyUs": {
+  "all": {
+   "count": 30000,
+   "p50": {
+    "byPass": [
+     72.91699998313561,
+     70.58400000096299,
+     70.08399997721426
+    ],
+    "median": 70.58400000096299
+   },
+   "p95": {
+    "byPass": [
+     133.6660000088159,
+     127.08299999940209,
+     125.0409999920521
+    ],
+    "median": 127.08299999940209
+   },
+   "p99": {
+    "byPass": [
+     170.50000000745058,
+     143.70799998869188,
+     136.33399998070672
+    ],
+    "median": 143.70799998869188
+   },
+   "max": {
+    "byPass": [
+     3060.040999989724,
+     1776.917000010144,
+     1188.8330000219867
+    ],
+    "median": 1776.917000010144
+   }
+  },
+  "with-identities": {
+   "count": 14970,
+   "p50": {
+    "byPass": [
+     101.04199999477714,
+     96.4160000148695,
+     95.08300002198666
+    ],
+    "median": 96.4160000148695
+   },
+   "p95": {
+    "byPass": [
+     140.9999999741558,
+     131.9999999832362,
+     129.00000001536682
+    ],
+    "median": 131.9999999832362
+   },
+   "p99": {
+    "byPass": [
+     195.1670000271406,
+     165.70800001500174,
+     159.04199998476543
+    ],
+    "median": 165.70800001500174
+   },
+   "max": {
+    "byPass": [
+     1258.4159999969415,
+     641.9579999928828,
+     569.4999999832362
+    ],
+    "median": 641.9579999928828
+   }
+  },
+  "without-identities": {
+   "count": 15030,
+   "p50": {
+    "byPass": [
+     65.0000000023283,
+     64.37499998719431,
+     64.0420000127051
+    ],
+    "median": 64.37499998719431
+   },
+   "p95": {
+    "byPass": [
+     79.41700000083074,
+     73.33299997844733,
+     71.6660000034608
+    ],
+    "median": 73.33299997844733
+   },
+   "p99": {
+    "byPass": [
+     112.33299999730662,
+     82.33299999847077,
+     77.74999999674037
+    ],
+    "median": 82.33299999847077
+   },
+   "max": {
+    "byPass": [
+     3060.040999989724,
+     1776.917000010144,
+     1188.8330000219867
+    ],
+    "median": 1776.917000010144
+   }
+  }
+ },
+ "detectionsByType": {
+  "headers": [
+   "Type",
+   "Détections"
+  ],
+  "rows": [
+   [
+    "DATE",
+    30000
+   ],
+   [
+    "IP_ADDRESS",
+    16661
+   ],
+   [
+    "USERNAME",
+    12837
+   ],
+   [
+    "EMAIL",
+    4226
+   ],
+   [
+    "URL",
+    2210
+   ]
+  ]
+ },
+ "ner": {
+  "corpusLines": 10297,
+  "cpuLongLines": {
+   "description": "compare-ner-devices.ts cpu, ligne de 999 caractères, 5 processus × 3 séries de 20 lignes",
+   "processes": [
+    {
+     "millisecondsPerLineByRound": [
+      64.6093896,
+      58.92058749999999,
+      59.03005829999999
+     ],
+     "medianMillisecondsPerLine": 59.03005829999999,
+     "loadMs": 311.25275,
+     "firstInferenceMs": 9.923667000000023,
+     "maxRssKiB": 1133040
+    },
+    {
+     "millisecondsPerLineByRound": [
+      59.6986375,
+      58.891881250000004,
+      59.94468959999999
+     ],
+     "medianMillisecondsPerLine": 59.6986375,
+     "loadMs": 264.45912500000003,
+     "firstInferenceMs": 8.257124999999974,
+     "maxRssKiB": 1135392
+    },
+    {
+     "millisecondsPerLineByRound": [
+      59.699125,
+      59.67301039999999,
+      66.12821045000001
+     ],
+     "medianMillisecondsPerLine": 59.699125,
+     "loadMs": 261.97616600000003,
+     "firstInferenceMs": 7.87787499999996,
+     "maxRssKiB": 1134720
+    },
+    {
+     "millisecondsPerLineByRound": [
+      63.93987704999999,
+      59.84462705000001,
+      59.20659585000001
+     ],
+     "medianMillisecondsPerLine": 59.84462705000001,
+     "loadMs": 276.707209,
+     "firstInferenceMs": 9.007083000000023,
+     "maxRssKiB": 1134352
+    },
+    {
+     "millisecondsPerLineByRound": [
+      59.871404150000004,
+      65.10856874999999,
+      59.720170800000005
+     ],
+     "medianMillisecondsPerLine": 59.871404150000004,
+     "loadMs": 266.628083,
+     "firstInferenceMs": 7.732709,
+     "maxRssKiB": 1135456
+    }
+   ],
+   "roundsMsPerLine": {
+    "n": 15,
+    "median": 59.720170800000005,
+    "mad": 0.5135749499999989,
+    "min": 58.891881250000004,
+    "max": 66.12821045000001
+   },
+   "maxRssKiB": {
+    "n": 5,
+    "median": 1134720,
+    "mad": 672,
+    "min": 1133040,
+    "max": 1135456
+   },
+   "backends": [
+    {
+     "name": "cpu",
+     "bundled": true
+    },
+    {
+     "name": "webgpu",
+     "bundled": true
+    },
+    {
+     "name": "coreml",
+     "bundled": true
+    }
+   ]
+  },
+  "cpuShortLogs": {
+   "description": "bench-cli.ts --scenarios logs --sizes 1 --commands wash --ner, 3 répétitions",
+   "lines": 10297,
+   "wash": {
+    "seconds": {
+     "n": 3,
+     "median": 1.2275489160000002,
+     "mad": 0.02605654299999971,
+     "min": 1.173651333,
+     "max": 1.2536054589999999
+    },
+    "maxRssKiB": {
+     "n": 3,
+     "median": 125856,
+     "mad": 48,
+     "min": 125808,
+     "max": 138224
+    }
+   },
+   "washNer": {
+    "seconds": {
+     "n": 3,
+     "median": 121.43878995800002,
+     "mad": 0.5477787910000274,
+     "min": 120.89101116699999,
+     "max": 123.002749917
+    },
+    "maxRssKiB": {
+     "n": 3,
+     "median": 1275216,
+     "mad": 64,
+     "min": 1271408,
+     "max": 1275280
+    },
+    "msPerLine": {
+     "n": 3,
+     "median": 11.793608814023504,
+     "mad": 0.05319790142760361,
+     "min": 11.7404109125959,
+     "max": 11.945493825094688
+    }
+   }
+  }
+ }
+}
