@@ -159,3 +159,104 @@ Les passages de 100 et 300 Mo, ainsi que toutes les mesures NER, n'ont pas été
 Référence de code `1a21183`, Node 26.13.1, Apple M5, graine 20261201 ; banc corrigé, données synthétiques, sans NER. La session compacte de `clean` réduit le RSS médian sur 100 Mo de 503 568 à 326 112 Kio (−35,24 %, trois paires alternées), avec temps médian de 114,5138 contre 114,3452 s, pratiquement identique. Sur 10 Mo, aucun gain mémoire établi. Sur 300 Mo, un passage donne 1 620 976 contre 573 264 Kio (−64,63 %) ; ce passage ne prouve pas un gain de vitesse.
 
 Le comptage exact à 300 Mo établit 2 765 990 clés DATE et 2 845 992 entrées au total ; le dénominateur indices × 3 était incomplet. Δ RSS / entrée n’est pas la taille exacte de la table. Les corrections login/personne/dossier privé sont préservées. Les préfiltres et la normalisation partagée sont retenus. Avec la session compacte, la combinaison réduit le temps médian à 100 Mo de 23,26 % pour `wash` et de 23,49 % pour `clean`. Les lots de courriels et les trois cas longs mesurés sont aussi plus rapides. Le prototype Rust est documenté sur sa branche expérimentale. [Protocole, mesures brutes, tests et limites](performances-nuit/resultats.md).
+
+## Référence de la campagne suivante : v0.2.0 — 3 décembre 2026
+
+Référence figée avant toute optimisation de la section 7 de [pistes-performances.md](pistes-performances.md) (étape 7.1). Elle remplace, pour la suite de la campagne, les chiffres du 1er décembre, qui datent d'avant la #50.
+
+**Code mesuré** : commit `e0306e8`, dont le code (`src`, `packs`, `scripts`) est identique à l'étiquette `v0.2.0` (seuls la documentation et `package-lock.json` diffèrent). CLI construit par `npm run build:cli`, SHA-256 du binaire `7c4f2308b1cb8321e7ef1dedab59e23e8871302a145e17daa0f638141fedf97e` (point d'entrée `dist-cli/src/cli/main.js`).
+
+**Machine** : Apple M4 (10 cœurs, 24 Gio), macOS/Darwin 27.2.0, Node v26.14.0, sur secteur. Ce n'est pas la machine des relevés « Apple M5 » ci-dessus : ne pas comparer ces chiffres à ceux-là. Machine de bureau en usage normal (navigateur, IDE) pendant les mesures, aucune autre mesure ni test lancés en parallèle. Charge moyenne sur une minute (`uptime`) relevée au début et à la fin de chaque passage : 2,73 → 2,45 (passage 1), 2,45 → 1,81 (passage 2), 1,81 → 2,23 (passage 3). Pendant les mesures NER, la charge relevée (2,3 à 2,5 avant, 4,7 après le passage long) inclut les fils d'ONNX Runtime du processus mesuré. Le passage 1, plus rapide, a eu la charge extérieure la plus basse ; l'écart entre passages (jusqu'à 10 % sur `tidy`) est le bruit à retenir.
+
+### Commandes exactes
+
+```bash
+npm run build:cli
+# trois passages, l'un après l'autre
+node scripts/perf/bench-cli.ts --scenarios logs,rules,coldstart,language,latency --sizes 10 --repeat 5 --json bench-N.json
+# NER, lignes de 999 caractères : cinq processus
+node scripts/perf/compare-ner-devices.ts cpu
+# NER, logs courts (environ 97 octets par ligne) : trois répétitions
+node scripts/perf/bench-cli.ts --scenarios logs --sizes 1 --repeat 3 --commands wash --cardinality skip --ner models/Xenova/camembert-ner --ner-max-mb 1
+```
+
+Rapport joint : [docs/benchmarks/2026-12-03-m4-v0.2.0.json](benchmarks/2026-12-03-m4-v0.2.0.json) (agrégat des trois passages et des cinq processus NER, sans valeur générée). Pour chaque cas : médiane, écart absolu médian (MAD) et bornes sur l'ensemble des répétitions (3 passages × 5 répétitions, soit 15 mesures), plus la médiane de chaque passage.
+
+### Logs de 10 Mo, règles seules (`logs`)
+
+103 040 lignes, graine 20261201, 50 % de lignes avec données, un processus CLI par mesure (fichier en entrée et `-o`, démarrage inclus), 15 mesures par commande.
+
+| Commande | Durée médiane (s) | MAD (s) | Min–max (s) | Médianes par passage (s) | Lignes/s | Mo/s | Pic RSS médian (Kio) |
+|---|---:|---:|---|---|---:|---:|---:|
+| wash | 9,80 | 0,17 | 9,53–11,22 | 9,60 / 10,15 / 9,80 | 10 518 | 1,02 | 118 800 |
+| tidy | 10,38 | 0,75 | 9,58–11,40 | 9,59 / 11,15 / 10,69 | 9 929 | 0,96 | 116 512 |
+| clean | 10,14 | 0,21 | 9,89–11,48 | 9,98 / 10,71 / 10,21 | 10 160 | 0,99 | 130 432 |
+
+Le pic RSS maximal observé est plus haut (jusqu'à 211 328 Kio pour `clean`) sur la première répétition de chaque passage ; la médiane est la valeur à retenir.
+
+### Démarrage à froid (`coldstart`)
+
+Médiane de 15 lancements (3 passages × 5). Fichier vide : initialisation des packs et de l'analyseur, aucune ligne traitée.
+
+| Cas | Durée médiane (ms) | Min–max (ms) | Pic RSS médian (Kio) |
+|---|---:|---|---:|
+| `--version` | 112 | 110–115 | 60 976 |
+| `--help` | 112 | 110–129 | 60 944 |
+| `wash`, fichier vide | 140 | 135–157 | 80 256 |
+| `clean`, fichier vide | 139 | 136–150 | 80 416 |
+
+Le démarrage du moteur sans packs (`--version`) représente environ 112 ms ; le chargement des packs et de l'analyseur ajoute environ 28 ms. (Le 1er décembre, avant la #50 : 99 ms et 127 ms.)
+
+### `--language` (`language`)
+
+`wash` sur un échantillon synthétique de 30 000 lignes (logs en anglais technique), 15 mesures par valeur. Sortie identique en octets pour les trois valeurs (2 104 070 octets).
+
+| `--language` | Durée médiane (s) | MAD (s) | Lignes/s | Gain sur `all` |
+|---|---:|---:|---:|---:|
+| `all` | 3,02 | 0,04 | 9 934 | — |
+| `fr` | 2,63 | 0,02 | 11 407 | −12,9 % |
+| `en` | 2,77 | 0,03 | 10 830 | −8,3 % |
+
+### Latence par ligne (`latency`)
+
+Moteur en processus, règles seules, tous packs, analyse et masquage, sans E/S ni démarrage ; 30 000 lignes, après échauffement. Médiane des trois passages de chaque percentile.
+
+| Lignes | Nombre | p50 (µs) | p95 (µs) | p99 (µs) | max (µs) |
+|---|---:|---:|---:|---:|---:|
+| toutes | 30 000 | 71 | 127 | 144 | 1 777 |
+| avec données | 14 970 | 96 | 132 | 166 | 642 |
+| sans autre donnée | 15 030 | 64 | 73 | 82 | 1 777 |
+
+### Coût par pack (`rules`)
+
+Analyse seule sur 30 000 lignes, meilleure de trois passes par configuration, médiane des trois passages du banc. « Sans X » désactive le pack X ; granularité du banc : le pack, pas la règle (le coût par règle est l'objet de l'étape 7.2.1).
+
+| Configuration | Durée médiane (ms) | MAD (ms) | Min–max (ms) | Gain (ms) | Part de la durée (%) |
+|---|---:|---:|---|---:|---:|
+| tous les packs | 2 349 | 3 | 2 296–2 352 | — | — |
+| sans country-ch | 2 002 | 22 | 1 973–2 024 | 347 | 14,8 |
+| sans country-fr | 1 960 | 14 | 1 923–1 974 | 389 | 16,6 |
+| sans dates | 1 785 | 3 | 1 758–1 788 | 564 | 24,0 |
+| sans global | 1 937 | 11 | 1 908–1 948 | 412 | 17,5 |
+| sans lang-fr-en | 1 780 | 2 | 1 762–1 782 | 569 | 24,2 |
+
+Les gains ne s'additionnent pas (la somme dépasse la durée totale) : les packs partagent les préfiltres et la normalisation du texte. Détections sur l'échantillon, tous packs : 65 934 (DATE 30 000, IP_ADDRESS 16 661, USERNAME 12 837, EMAIL 4 226, URL 2 210).
+
+### NER CPU q8 (modèle local, jamais téléchargé)
+
+Modèle déposé à la main dans `models/Xenova/camembert-ner` (non versionné), `onnxruntime-node` 1.30.0 (fournisseurs présents : cpu, webgpu, coreml). Aucun autre essai que le CPU q8, appareil `cpu`.
+
+**Lignes longues** — `compare-ner-devices.ts cpu`, cinq processus de trois séries de 20 lignes de 999 caractères (15 séries) : médiane **59,72 ms/ligne** (MAD 0,51 ; min–max 58,89–66,13), soit environ 16,7 lignes/s ou 16,7 Ko/s. Médianes par processus : 59,03 / 59,70 / 59,70 / 59,84 / 59,87. Chargement du modèle : 262–311 ms ; première inférence : 7,7–9,9 ms. Pic RSS : 1 134 720 Kio médian (1 133 040–1 135 456). Les séries de 64–66 ms sont des pics isolés (une série par processus au plus, souvent la première).
+
+**Logs courts** — `bench-cli.ts … --ner`, 10 297 lignes d'environ 97 octets (1 Mo), `wash`, trois répétitions :
+
+| Configuration | Durée médiane (s) | MAD (s) | Min–max (s) | ms/ligne | Lignes/s | Pic RSS médian (Kio) |
+|---|---:|---:|---|---:|---:|---:|
+| `wash` sans NER | 1,23 | 0,03 | 1,17–1,25 | 0,12 | 8 388 | 125 856 |
+| `wash` avec NER CPU q8 | 121,44 | 0,55 | 120,89–123,00 | 11,79 | 85 | 1 275 216 |
+
+Le NER est donc environ 99 fois plus lent que les règles seules sur ces logs courts (le CLI ne regroupe pas les lignes : une inférence par ligne). À ce rythme, 100 Mo de logs courts prendraient environ 3 h 20 min ; ce passage n'a pas été exécuté (extrapolation linéaire du coût par ligne, non mesurée). Le coût par ligne croît avec sa longueur (11,79 ms pour environ 97 octets, 59,72 ms pour 999 caractères), mais pas proportionnellement, ce qui suggère un coût fixe par inférence (hypothèse, deux longueurs seulement) que l'étape 7.3 (lots) cherche à amortir.
+
+Écart avec les relevés du 20 novembre (56,85 ms/ligne, pic RSS 1 128 848 Kio, Apple M5, Node v26.13.1) : +5 % de durée sur une autre puce et une autre version de Node ; ne pas en conclure une régression.
+
+**Limites** : trois à cinq passages sur une machine de bureau non isolée ; un seul modèle, une seule précision (q8), pas de lots ; données synthétiques uniquement (R10) ; le passage NER sur 10 Mo n'est pas refait (693 s relevés le 20 novembre, extrapolable à 59,72 ms × 10 000 lignes ≈ 597 s).
