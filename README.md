@@ -14,6 +14,11 @@
 </p>
 
 <p align="center">
+  <a href="https://nbocquet.github.io/lessive/"><img src="docs/demo/lessive-demo.gif" alt="Démonstration animée en quatre étapes (26 s) : deux courriels fictifs sont collés dans Lessive, les données détectées apparaissent dans la colonne Vérifiez (19 remplacements), un même nom garde le même repère (PERSONNE_001, EMAIL_001…) dans le texte à copier pour l'IA, puis la réponse de l'assistant est collée et les noms et adresses d'origine sont retrouvés. Animated four-step demo (26 s): two fictitious e-mails are pasted into Lessive, the detected data appears in the Vérifiez (check) column (19 replacements), the same name keeps the same token (PERSONNE_001, EMAIL_001…) in the text to copy for the AI, then the assistant's answer is pasted back and the original names and addresses are restored." width="800"></a><br>
+  <sub>Démonstration sur l'exemple 08, données fictives · Demo on example 08, fictitious data · <a href="https://nbocquet.github.io/lessive/">Application en ligne / Live app</a></sub>
+</p>
+
+<p align="center">
   <a href="https://github.com/nbocquet/lessive/actions/workflows/ci.yml"><img src="https://github.com/nbocquet/lessive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/nbocquet/lessive/actions/workflows/pages.yml"><img src="https://github.com/nbocquet/lessive/actions/workflows/pages.yml/badge.svg" alt="GitHub Pages"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache%202.0-blue" alt="Licence Apache 2.0"></a>
@@ -79,7 +84,9 @@ Lessive finds personal data in a text (names, e-mail addresses, phone numbers, I
 - **Review before sending.** Every detection is highlighted; you can add what was missed or remove false positives.
 - **Round trip.** Tokens are stable, so the assistant's answer can be re-identified; the mapping table lives only in memory, with an optional passphrase-encrypted export.
 - **Works offline** after the first visit.
-- **Try it with sample texts.** Seven synthetic examples (HR e-mail, meeting notes, refund request, French administrative file, English support ticket, nginx access log, and a text that shows the limits) are in [docs/exemples/](docs/exemples/).
+- **Try it with sample texts.** Eleven synthetic examples are in [docs/exemples/](docs/exemples/): seven short ones (HR e-mail, meeting notes, refund request, French administrative file, English support ticket, nginx access log, and a text that shows the limits) and four longer ones (a 22-message e-mail thread between ten people, an insurance claim file for a cross-border household, a technical incident ticket with logs and credentials, and meeting minutes).
+
+The animated demo at the top of this page shows the four steps on a fictitious e-mail thread ([example 08](docs/exemples/08-fil-courriels-incident.txt)); you can [try it online](https://nbocquet.github.io/lessive/).
 
 > **Lessive reduces risk; it does not anonymise.** A text without names can still identify someone (a rare job title, a place and a date). Always read the result before sending it.
 
@@ -90,6 +97,8 @@ The interface and most documentation are in French; detection targets French and
 ## Français
 
 Lessive repère les données personnelles d'un texte (noms, courriels, téléphones, IBAN, numéros AVS et NIR, adresses postales…) et les remplace par des repères neutres comme `PERSONNE_001`, **directement dans votre navigateur**, avant que vous ne colliez le texte dans un assistant IA. Quand l'assistant répond, Lessive remet les vraies valeurs dans sa réponse, toujours sur votre ordinateur. Votre texte n'est envoyé à aucun serveur, Lessive n'appelle aucun assistant IA et ne mesure rien de votre usage.
+
+La démonstration animée en haut de cette page montre les quatre étapes sur un fil de courriels fictif ([exemple 08](docs/exemples/08-fil-courriels-incident.txt)) ; vous pouvez [l'essayer en ligne](https://nbocquet.github.io/lessive/).
 
 > **Lessive réduit le risque, il ne garantit pas l'anonymat.** Un texte dont on a remplacé les noms peut rester reconnaissable (une fonction, un lieu et une date suffisent parfois). Relisez toujours le résultat avant de l'envoyer. Voir [les limites](docs/limites.md).
 
@@ -110,7 +119,7 @@ Le parcours :
 
 La table des correspondances (qui est `PERSONNE_001` ?) ne vit qu'en mémoire : recharger la page l'efface. Un export chiffré par phrase de passe permet de la conserver ; sans la phrase, le fichier est inutilisable.
 
-**Pour essayer sans vos propres documents**, sept textes d'exemple entièrement inventés sont dans **[docs/exemples/](docs/exemples/)** :
+**Pour essayer sans vos propres documents**, onze textes d'exemple entièrement inventés sont dans **[docs/exemples/](docs/exemples/)** :
 
 | Exemple | Pour voir |
 |---|---|
@@ -121,6 +130,10 @@ La table des correspondances (qui est `PERSONNE_001` ?) ne vit qu'en mémoire : 
 | [Ticket de support (anglais)](docs/exemples/05-ticket-support-en.txt) | Adresses IP, URL, texte en anglais |
 | [Note sans nom](docs/exemples/06-limites.txt) | Ce que Lessive ne remplace pas : une personne reconnaissable par sa situation |
 | [Journal d'accès nginx](docs/exemples/07-acces-nginx.log) | Adresses IP, courriels et IBAN dans des logs ; à essayer avec le CLI |
+| [Fil de courriels](docs/exemples/08-fil-courriels-incident.txt) | 22 messages, 10 personnes : une même personne sous plusieurs formes, homonymes, ordre inversé ; Pseudonymisation |
+| [Dossier de sinistre](docs/exemples/09-dossier-sinistre.md) | Dossier de plusieurs pièces : AVS, NIR, IDE, SIREN, SIRET, IBAN CH et FR, cartes, plaques, adresses |
+| [Ticket d'incident technique](docs/exemples/10-ticket-incident-technique.md) | Journaux, configuration, mots de passe, logins, adresses IP ; ce que les règles couvrent et ratent |
+| [Procès-verbal de séance](docs/exemples/11-proces-verbal-conseil.md) | Listes de noms, communes peu connues, organisations, faux positifs sur des numéros de chapitre |
 
 Importez-les avec « Ou importer un fichier texte », ou copiez-les dans la zone de texte. Ce que le moteur repère et manque sur chacun : [docs/exemples/README.md](docs/exemples/README.md).
 

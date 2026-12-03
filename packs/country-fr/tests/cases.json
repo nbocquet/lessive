@@ -108,7 +108,7 @@
     {
       "id": "nir-pas-un-telephone-ni-un-siren",
       "language": "fr",
-      "text": "Sécu 185057800608491, SIREN 123 456 782.",
+      "text": "Sécu 185057800608491, SIREN 002 345 676.",
       "expect": [
         {
           "type": "FR_NIR",
@@ -116,96 +116,96 @@
         },
         {
           "type": "FR_SIREN",
-          "value": "123 456 782"
+          "value": "002 345 676"
         }
       ]
     },
     {
       "id": "siret-espaces",
       "language": "fr",
-      "text": "Le SIRET de l'établissement est 123 456 782 00010.",
+      "text": "Le SIRET de l'établissement est 002 345 676 00015.",
       "expect": [
         {
           "type": "FR_SIRET",
-          "value": "123 456 782 00010"
+          "value": "002 345 676 00015"
         }
       ]
     },
     {
       "id": "siret-compact-texte-anglais",
       "language": "en",
-      "text": "Our SIRET is 98765432400423, please keep it.",
+      "text": "Our SIRET is 00987654100427, please keep it.",
       "expect": [
         {
           "type": "FR_SIRET",
-          "value": "98765432400423"
+          "value": "00987654100427"
         }
       ]
     },
     {
       "id": "siret-contient-siren-le-siret-l-emporte",
       "language": "fr",
-      "text": "L'entreprise immatriculée sous le SIREN 123 456 782 exploite l'établissement 123 456 782 00010.",
+      "text": "L'entreprise immatriculée sous le SIREN 002 345 676 exploite l'établissement 002 345 676 00015.",
       "expect": [
         {
           "type": "FR_SIREN",
-          "value": "123 456 782"
+          "value": "002 345 676"
         },
         {
           "type": "FR_SIRET",
-          "value": "123 456 782 00010"
+          "value": "002 345 676 00015"
         }
       ]
     },
     {
       "id": "siret-cle-fausse-pas-de-siren-dedans",
       "language": "fr",
-      "text": "L'entreprise a pour SIRET 123 456 782 00011.",
+      "text": "L'entreprise a pour SIRET 002 345 676 00016.",
       "expect": []
     },
     {
       "id": "siret-compact-cle-fausse-pas-de-siren-dedans",
       "language": "fr",
-      "text": "Société, SIRET 12345678200011.",
+      "text": "Société, SIRET 00234567600016.",
       "expect": []
     },
     {
       "id": "siren-avec-rcs",
       "language": "fr",
-      "text": "Dupont Conseil SAS, RCS Annecy 123 456 782.",
+      "text": "Dupont Conseil SAS, RCS Annecy 002 345 676.",
       "expect": [
         {
           "type": "FR_SIREN",
-          "value": "123 456 782"
+          "value": "002 345 676"
         }
       ]
     },
     {
       "id": "siren-texte-anglais",
       "language": "en",
-      "text": "The company number is 987654324.",
+      "text": "The company number is 009876541.",
       "expect": [
         {
           "type": "FR_SIREN",
-          "value": "987654324"
+          "value": "009876541"
         }
       ]
     },
     {
       "id": "siren-points",
       "language": "fr",
-      "text": "Société immatriculée sous le numéro 123.456.782.",
+      "text": "Société immatriculée sous le numéro 002.345.676.",
       "expect": [
         {
           "type": "FR_SIREN",
-          "value": "123.456.782"
+          "value": "002.345.676"
         }
       ]
     },
     {
       "id": "siren-sans-contexte",
       "language": "fr",
-      "text": "Référence du colis : 123 456 782, merci.",
+      "text": "Référence du colis : 002 345 676, merci.",
       "expect": []
     },
     {
@@ -217,7 +217,7 @@
     {
       "id": "siren-contexte-trop-loin",
       "language": "fr",
-      "text": "La société a déménagé. Après de longs mois de travaux et de déménagement le numéro de dossier restait 123 456 782.",
+      "text": "La société a déménagé. Après de longs mois de travaux et de déménagement le numéro de dossier restait 002 345 676.",
       "expect": []
     },
     {
@@ -436,7 +436,7 @@
     {
       "id": "melange-realiste",
       "language": "fr",
-      "text": "Mme Test, tél. 06 39 98 12 34, sécu 185057800608491, société SIRET 123 456 782 00010, 12 rue des Lilas, 74160 SAINT-JULIEN-EN-GENEVOIS.",
+      "text": "Mme Test, tél. 06 39 98 12 34, sécu 185057800608491, société SIRET 002 345 676 00015, 12 rue des Lilas, 74160 SAINT-JULIEN-EN-GENEVOIS.",
       "expect": [
         {
           "type": "PHONE",
@@ -448,7 +448,7 @@
         },
         {
           "type": "FR_SIRET",
-          "value": "123 456 782 00010"
+          "value": "002 345 676 00015"
         },
         {
           "type": "LOCATION",
@@ -459,11 +459,11 @@
     {
       "id": "siret-siren-colle-au-nic",
       "language": "fr",
-      "text": "SIRET : 123456782 00010",
+      "text": "SIRET : 002345676 00015",
       "expect": [
         {
           "type": "FR_SIRET",
-          "value": "123456782 00010"
+          "value": "002345676 00015"
         }
       ]
     },
@@ -582,22 +582,22 @@
     {
       "id": "siret-nbsp",
       "language": "fr",
-      "text": "SIRET : 123 456 782 00010.",
+      "text": "SIRET : 002 345 676 00015.",
       "expect": [
         {
           "type": "FR_SIRET",
-          "value": "123 456 782 00010"
+          "value": "002 345 676 00015"
         }
       ]
     },
     {
       "id": "siren-nbsp",
       "language": "fr",
-      "text": "Société immatriculée, SIREN 123 456 782.",
+      "text": "Société immatriculée, SIREN 002 345 676.",
       "expect": [
         {
           "type": "FR_SIREN",
-          "value": "123 456 782"
+          "value": "002 345 676"
         }
       ]
     },
@@ -681,22 +681,22 @@
     {
       "id": "siret-nnbsp",
       "language": "fr",
-      "text": "SIRET : 123 456 782 00010.",
+      "text": "SIRET : 002 345 676 00015.",
       "expect": [
         {
           "type": "FR_SIRET",
-          "value": "123 456 782 00010"
+          "value": "002 345 676 00015"
         }
       ]
     },
     {
       "id": "siren-nnbsp",
       "language": "fr",
-      "text": "Société immatriculée, SIREN 123 456 782.",
+      "text": "Société immatriculée, SIREN 002 345 676.",
       "expect": [
         {
           "type": "FR_SIREN",
-          "value": "123 456 782"
+          "value": "002 345 676"
         }
       ]
     },

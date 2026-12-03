@@ -22,7 +22,7 @@
     {
       "id": "fiche-france-telephone-nir-siret",
       "language": "fr",
-      "text": "Mme Keller, tél. 06 39 98 12 34, sécu 185057800608491, société SIRET 123 456 782 00010.",
+      "text": "Mme Keller, tél. 06 39 98 12 34, sécu 185057800608491, société SIRET 002 345 676 00015.",
       "expectAll": [
         {
           "type": "PERSON",
@@ -38,7 +38,7 @@
         },
         {
           "type": "FR_SIRET",
-          "value": "123 456 782 00010"
+          "value": "002 345 676 00015"
         }
       ]
     },
@@ -182,7 +182,7 @@
     {
       "id": "nir-et-siren",
       "language": "fr",
-      "text": "Sécu 185057800608491, SIREN 123 456 782 (société immatriculée à Annecy).",
+      "text": "Sécu 185057800608491, SIREN 002 345 676 (société immatriculée à Annecy).",
       "expectAll": [
         {
           "type": "FR_NIR",
@@ -190,7 +190,7 @@
         },
         {
           "type": "FR_SIREN",
-          "value": "123 456 782"
+          "value": "002 345 676"
         }
       ]
     },
