@@ -271,12 +271,17 @@ describe("métrologie du CLI", () => {
   it("mesure le coût de chaque règle, sans valeur dans le rapport", async () => {
     const directory = await mkdtemp(join(tmpdir(), "lessive-bench-rules-"));
     const json = join(directory, "rules.json");
+    const binary = join(directory, "fake-cli.mjs");
     const bench = fileURLToPath(new URL("../../scripts/perf/bench-cli.ts", import.meta.url));
     try {
+      // Le scénario ne lance pas le CLI, mais le banc exige un binaire existant.
+      await writeFile(binary, "");
       await promisify(execFile)(process.execPath, [
         bench,
         "--scenarios",
         "rules",
+        "--binary",
+        binary,
         "--sample-lines",
         "200",
         "--dir",
