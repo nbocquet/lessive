@@ -1,6 +1,7 @@
 /** Adaptation Node du modèle local ; aucun accès réseau ni cache persistant. */
 import { constants } from "node:fs";
 import { open, realpath, stat } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { NerEngine } from "../core/types/index.ts";
 import type { LocalModelFileSource } from "../ner/local-files.ts";
@@ -69,6 +70,17 @@ export function guardNer(engine: NerEngine): NerEngine & { failed: boolean } {
   };
 }
 
+/**
+ * Fils de calcul d'ONNX Runtime pour le NER du CLI : la moitié des processeurs logiques, entre 1 et
+ * 4. Règle simple tirée de mesures sur une seule machine (Apple M4, 10 cœurs : 4 fils donnent
+ * −19 % par ligne de log face au réglage par défaut d'ONNX Runtime, 3 fils −15 %, 6 fils rien ;
+ * voir docs/performances-cli.md, étape 7.5). Au-delà de ce plafond, la sur-souscription ne rapporte
+ * rien sur ces mesures ; on ignore l'effet sur d'autres puces.
+ */
+export function nerThreads(logicalCpus: number = availableParallelism()): number {
+  return Math.min(4, Math.max(1, Math.floor(logicalCpus / 2)));
+}
+
 export async function loadNer(directory: string): Promise<NerEngine> {
   let engine: NerEngine | undefined;
   try {
@@ -92,7 +104,12 @@ export async function loadNer(directory: string): Promise<NerEngine> {
     // Les fichiers facultatifs absents sont des 404 locaux, jamais des requêtes.
     env.fetch = () => Promise.resolve(new Response(null, { status: 404 }));
     const { TransformersNerEngine } = await import("../ner/transformers-engine.ts");
-    engine = new TransformersNerEngine({ modelFiles: source, device: "cpu", dtype: "q8" });
+    engine = new TransformersNerEngine({
+      modelFiles: source,
+      device: "cpu",
+      dtype: "q8",
+      intraOpNumThreads: nerThreads(),
+    });
     await engine.load();
     return engine;
   } catch {

@@ -107,9 +107,15 @@ export class TransformersNerEngine implements NerEngine {
 
     const track = createProgressTracker();
     onProgress?.(0);
+    const device = this.options.device ?? "wasm";
+    const threads = this.options.intraOpNumThreads;
     const pipe = (await pipeline("token-classification", this.modelId, {
       dtype: this.options.dtype ?? "q8",
-      device: this.options.device ?? "wasm",
+      device,
+      // Fils d'ONNX Runtime : uniquement sous Node (`cpu`) ; le chemin navigateur reste inchangé.
+      ...(device === "cpu" && threads !== undefined
+        ? { session_options: { intraOpNumThreads: threads } }
+        : {}),
       progress_callback: (event: LoadProgressEvent) => {
         const p = track(event);
         if (p !== null) onProgress?.(p);

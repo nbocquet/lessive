@@ -493,3 +493,67 @@ Lors d'un premier balayage (1 024 lignes de logs, deux séries), les lots de 32 
 Aucune variante n'approche le CPU, et toutes changent fortement les sorties.
 
 **Ce qui reste possible.** Avec des poids fp16 ou fp32 (`model_fp16.onnx`, `model.onnx`), les produits matriciels deviendraient des `MatMul` que CoreML sait placer sur le GPU ou le moteur neuronal. Ces fichiers ne sont pas présents et ne doivent pas être téléchargés par un agent : l'essai demande que le mainteneur les dépose à la main, et `loadNer` n'accepte aujourd'hui que `onnx/model_quantized.onnx`. Il faudrait alors refaire la parité contre le CPU q8 et une évaluation du rappel (`scripts/eval/evaluate.ts`). La voie B (MLX) reste hors périmètre (R9).
+
+## Étape 7.5 — NER sous Node : `setImmediate` et fils d'ONNX Runtime (3 décembre 2026)
+
+**Critères de l'étape** ([#68](https://github.com/nbocquet/lessive/issues/68)) : détections identiques au chemin précédent, avant/après avec commandes exactes, ligne de CHANGELOG si le gain est visible. **Résultat : livré.** Sous Node, `yieldToEventLoop` (`src/ner/postprocess.ts`) utilise `setImmediate` au lieu de `setTimeout(0)` ; le CLI fixe `intraOpNumThreads` d'ONNX Runtime. Sur 1 Mo de logs courts, `wash` avec NER passe de **117,88 s à 94,09 s (−20,2 %)**, sorties identiques octet pour octet. Le chemin navigateur (WASM, WebGPU) n'est pas modifié : `setImmediate` n'y existe pas, et l'option des fils n'est transmise qu'avec `device: "cpu"`.
+
+**Ce qui change.**
+- `yieldToEventLoop` appelle `setImmediate` quand la fonction existe (testée à chaque appel), sinon `setTimeout(0)`. Sous Node, `setTimeout(0)` attend au moins 1 ms à chaque segment ; `setImmediate` laisse passer les entrées/sorties et les messages d'annulation sans cette attente.
+- `TransformersNerEngine` accepte `intraOpNumThreads` (`src/ner/options.ts`) et le transmet à ONNX Runtime (`session_options`) avec `device: "cpu"` seulement. Le CLI le renseigne avec `nerThreads()` (`src/cli/ner.ts`) : **la moitié des processeurs logiques, entre 1 et 4**. Sans l'option, le réglage par défaut d'ONNX Runtime reste en vigueur (application web, autres appelants).
+
+**Environnement.** Apple M4 (10 cœurs logiques : 4 performants et 6 d'efficacité), macOS/Darwin 27.2.0, Node v26.14.0, `onnxruntime-node` 1.30.0, modèle local `models/Xenova/camembert-ner` q8 (déposé à la main, jamais téléchargé), appareil `cpu`. Machine de bureau partagée avec d'autres travaux : charge sur une minute (`uptime`, relevée au début et à la fin de chaque processus) entre 2,9 et 11,8 pendant la grille des logs courts, entre 5,1 et 8,8 pendant celle des lignes longues, entre 4,7 et 8,0 pour le bout en bout. C'est plus que lors de la référence (2 à 3) : le bruit est plus élevé, d'où la répétition et l'alternance des configurations.
+
+**Méthode.** Un paramètre à la fois, puis les deux. « Avant » = même commit avec `yieldToEventLoop` restauré à `setTimeout(0)` (copie de travail `git worktree` dont seul `src/ner/postprocess.ts` revient à celui de `origin/main`). Chaque mesure est un processus (`compare-ner-devices.ts cpu`, trois séries chronométrées après échauffement) ; les dix configurations sont lancées l'une après l'autre, dans un ordre qui tourne d'un passage à l'autre, sur cinq passages (15 séries par configuration). Médiane et écart absolu médian (MAD) portent sur ces 15 séries.
+
+```bash
+# moteur seul, logs courts : 1 024 lignes (graine 20261201), --threads absent = réglage par défaut d'ONNX Runtime
+node scripts/perf/compare-ner-devices.ts cpu --corpus logs --lines 1024 [--threads N]
+# moteur seul, lignes de 999 caractères
+node scripts/perf/compare-ner-devices.ts cpu --corpus long --lines 40 [--threads N]
+# parité : référence = réglage par défaut, candidat = --threads N, corpus d'évaluation, 2 048 lignes de logs, lignes longues
+node scripts/perf/compare-ner-devices.ts parity --threads 4 --logs 2048
+# bout en bout : BIN = build:cli de origin/main (avant) ou de cette branche (après), alternés, trois paires
+npm run build:cli
+node scripts/perf/bench-cli.ts --scenarios logs --sizes 1 --repeat 1 --commands wash --cardinality skip --ner models/Xenova/camembert-ner --ner-max-mb 1 --binary BIN
+```
+
+**Logs courts** (1 024 lignes d'environ 95 caractères ; ms/ligne ; l'écart est relatif à « `setTimeout` + défaut » ; 331 détections dans chaque cas) :
+
+| Fils | `setTimeout(0)` : médiane (MAD) | écart | `setImmediate` : médiane (MAD) | écart |
+|---|---:|---:|---:|---:|
+| défaut | 11,82 (0,34) | — | 10,17 (0,14) | **−13,9 %** |
+| 2 | 11,56 (0,04) | −2,2 % | 10,33 (0,03) | −12,6 % |
+| 3 | 10,11 (0,05) | −14,5 % | 8,88 (0,09) | −24,9 % |
+| 4 | 9,52 (0,08) | −19,4 % | **8,23 (0,08)** | **−30,4 %** |
+| 6 | 12,08 (0,50) | +2,2 % | 10,54 (0,31) | −10,8 % |
+
+Avec `setImmediate`, 4 fils est la configuration la plus rapide et 3 fils la deuxième à chacun des cinq passages ; les valeurs absolues suivent la charge de la machine (de 8,09 à 9,20 ms pour 4 fils). `setImmediate` seul gagne 14 %, les fils seuls 19 % à 4, et les deux ensemble 30 %. Les gains se cumulent à peu près (0,86 × 0,81 ≈ 0,70). Le pic RSS ne change pas : médiane entre 1 119 744 et 1 124 512 Kio dans les dix configurations.
+
+**Lignes de 999 caractères.** Une première grille de dix configurations (40 lignes) était trop bruitée pour conclure (MAD jusqu'à 11,6 ms, séries isolées à 250 ms ; 2 fils : +33 à +39 %). Elle a été refaite sur quatre configurations, huit passages (24 séries par configuration, 60 lignes) :
+
+| Configuration | ms/ligne : médiane (MAD) | écart |
+|---|---:|---:|
+| `setTimeout(0)`, défaut | 66,01 (2,53) | — |
+| `setImmediate`, défaut | 65,19 (1,05) | −1,2 % |
+| `setImmediate`, 3 fils | 70,28 (1,68) | +6,5 % |
+| `setImmediate`, 4 fils | 71,07 (4,11) | +7,7 % |
+
+`setImmediate` n'apporte rien sur des lignes longues, où l'attente de 1 ms est négligeable devant 60 ms d'inférence, et fixer 3 ou 4 fils **ralentit d'environ 7 %** : une séquence longue profite de davantage de fils que le réglage de 4. Ce coût est le prix de la règle ; il est jugé acceptable parce que les logs sont courts (l'objectif de l'étape), mais il est réel pour un fichier de lignes de 1 000 caractères.
+
+**Règle des fils.** L'optimum dépend de la machine et du contenu ; la règle retenue est volontairement simple : `min(4, max(1, ⌊cœurs logiques / 2⌋))`. Sur le M4 mesuré, 4 fils (un par cœur performant) battent 3 (le réglage trouvé sur la référence 7.1) de 6 à 7 % supplémentaires sur les logs, et 6 fils ne gagnent rien. **Cette règle n'est vérifiée que sur cette puce** ; pour un autre processeur (moins de cœurs, SMT, architecture homogène), rien n'est promis : le réglage par défaut d'ONNX Runtime reste disponible en n'appelant pas l'option (moteur seul), mais le CLI n'offre pas de variable d'environnement pour le choisir.
+
+**Détections identiques.** Parité du moteur avec 4 fils contre le moteur au réglage par défaut (`parity --threads 4 --logs 2048`) : corpus d'évaluation (313 phrases) 338 entités sur 338 communes, 0 ligne différente ; 2 048 lignes de logs, 667 sur 667 ; lignes longues, accord total. Accord de 100 % sur les trois corpus. Sur la sortie du CLI (fichier synthétique de 2 377 lignes : 2 048 lignes de logs, le corpus d'évaluation et 16 lignes de 999 caractères), `wash` et `clean` avec NER sont identiques octet pour octet avant et après (`cmp`). Passer à `setImmediate` ne change que le moment où la boucle d'événements est rendue : aucune détection n'en dépend.
+
+**Bout en bout**, `wash` avec NER sur 1 Mo de logs (10 297 lignes), trois paires alternées, avant puis après :
+
+| Passage | Avant (s) | Après (s) | Lignes/s avant → après |
+|---|---:|---:|---:|
+| 1 | 116,01 | 94,09 | 89 → 109 |
+| 2 | 118,77 | 94,52 | 87 → 109 |
+| 3 | 117,88 | 88,76 | 87 → 116 |
+| **Médiane** | **117,88** | **94,09** | **87 → 109** |
+
+Soit **−20,2 %** de durée (×1,25 de débit) ; pic RSS médian 1 275 968 → 1 277 904 Kio (inchangé). Le gain de bout en bout est inférieur à celui du moteur seul (−30 %) parce que la durée du CLI inclut le chargement du modèle, les règles et les écritures. Le passage de 10 Mo n'a pas été relancé : le coût par ligne ne dépend pas de la taille du fichier.
+
+**Limites.** Une seule machine, une seule puce, un seul modèle et une seule précision ; machine de bureau chargée, pas isolée ; corpus synthétiques (R10). Aucune garantie de gain sur une autre puce, un autre système ou des logs de longueur différente. Les fils de l'application web (WASM) ne sont pas concernés.

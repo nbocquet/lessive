@@ -44,7 +44,7 @@ const DEVICES = ["cpu", "webgpu", "coreml"] as const;
 const USAGE =
   "Usage : node scripts/perf/compare-ner-devices.ts cpu|webgpu|coreml|parity [dossier] " +
   "[--device D] [--corpus long|logs|eval] [--batch N] [--batch-chars N] [--window N] " +
-  "[--lines N] [--rounds N] [--logs N]";
+  "[--lines N] [--rounds N] [--logs N] [--threads N]";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -57,6 +57,7 @@ const { values, positionals } = parseArgs({
     lines: { type: "string" },
     rounds: { type: "string", default: "3" },
     logs: { type: "string", default: "2000" },
+    threads: { type: "string" },
   },
 });
 const mode = positionals[0];
@@ -73,6 +74,7 @@ const batchSize = int(values.batch, "--batch");
 const batchChars = int(values["batch-chars"], "--batch-chars");
 const windowLines = int(values.window, "--window")!;
 const rounds = int(values.rounds, "--rounds")!;
+const threads = int(values.threads, "--threads");
 const corpusName = values.corpus!;
 if (!["long", "logs", "eval"].includes(corpusName)) throw new Error(USAGE);
 
@@ -181,9 +183,15 @@ function createEngine(options: {
   device: NerDevice;
   batchSize?: number;
   batchChars?: number;
+  threads?: number;
 }): NerEngine {
   if (options.batchSize === undefined) {
-    return new TransformersNerEngine({ modelFiles, device: options.device, dtype: "q8" });
+    return new TransformersNerEngine({
+      modelFiles,
+      device: options.device,
+      dtype: "q8",
+      ...(options.threads === undefined ? {} : { intraOpNumThreads: options.threads }),
+    });
   }
   return new BatchedNerEngine({
     device: options.device,
@@ -223,7 +231,7 @@ const key = (d: Detection) => `${d.start}:${d.end}:${d.entityType}`;
 // ---------- Mesure de débit ----------
 
 async function measure(): Promise<void> {
-  const engine = createEngine({ device, batchSize, batchChars });
+  const engine = createEngine({ device, batchSize, batchChars, threads });
   let phase = "LOAD";
   const start = performance.now();
   try {
@@ -260,6 +268,7 @@ async function measure(): Promise<void> {
           meanLineChars: Math.round(chars / lines.length),
           batchSize: batchSize ?? null,
           batchChars: batchChars ?? null,
+          intraOpNumThreads: threads ?? null,
           windowLines: batched ? windowLines : 1,
           loadMs,
           firstInferenceMs,
@@ -291,14 +300,20 @@ async function measure(): Promise<void> {
 
 async function compareParity(): Promise<void> {
   const reference = createEngine({ device: "cpu" });
-  const candidate = createEngine({ device, batchSize, batchChars });
+  // Le candidat reçoit `--threads` ; la référence garde le réglage par défaut d'ONNX Runtime.
+  const candidate = createEngine({ device, batchSize, batchChars, threads });
   try {
     await reference.load();
     await candidate.load();
     const report: Record<string, unknown> = {
       node: process.version,
       reference: { device: "cpu", batchSize: null },
-      candidate: { device, batchSize: batchSize ?? null, batchChars: batchChars ?? null },
+      candidate: {
+        device,
+        batchSize: batchSize ?? null,
+        batchChars: batchChars ?? null,
+        intraOpNumThreads: threads ?? null,
+      },
       windowLines,
     };
     const logs = int(values.logs, "--logs")!;

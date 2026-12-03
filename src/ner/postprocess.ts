@@ -444,9 +444,20 @@ export interface SegmentedOptions {
   signal?: AbortSignal;
 }
 
-/** Rend la main à la boucle d'événements : les messages (annulation) peuvent être traités. */
+/**
+ * Rend la main à la boucle d'événements : les messages (annulation) peuvent être traités.
+ *
+ * Sous Node, `setImmediate` laisse passer les entrées/sorties en attente sans l'attente minimale
+ * de 1 ms de `setTimeout(0)`, qui s'ajoute sinon à chaque segment. Navigateurs et workers n'ont pas
+ * `setImmediate` : ils gardent `setTimeout(0)`. La présence de la fonction est testée à chaque appel.
+ */
 export function yieldToEventLoop(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
+  const immediate = (globalThis as { setImmediate?: (callback: () => void) => unknown })
+    .setImmediate;
+  return new Promise((resolve) => {
+    if (typeof immediate === "function") immediate(resolve);
+    else setTimeout(resolve, 0);
+  });
 }
 
 /**

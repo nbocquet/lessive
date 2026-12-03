@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAnalyzer } from "../core/analyzer/analyzer.ts";
 import type { NerEngine } from "../core/types/index.ts";
-import { createModelFileSource, guardNer, loadNer } from "./ner.ts";
+import { createModelFileSource, guardNer, loadNer, nerThreads } from "./ner.ts";
 
 const fake = vi.hoisted(() => ({
   load: vi.fn<() => Promise<void>>(),
@@ -190,3 +190,22 @@ it.skipIf(
   },
   65000,
 );
+
+describe("nerThreads", () => {
+  it("prend la moitié des processeurs logiques, entre 1 et 4", () => {
+    expect(nerThreads(1)).toBe(1);
+    expect(nerThreads(2)).toBe(1);
+    expect(nerThreads(4)).toBe(2);
+    expect(nerThreads(6)).toBe(3);
+    expect(nerThreads(8)).toBe(4);
+    expect(nerThreads(10)).toBe(4);
+    expect(nerThreads(64)).toBe(4);
+  });
+
+  it("rend un entier valide pour le nombre de processeurs de la machine", () => {
+    const threads = nerThreads();
+    expect(Number.isInteger(threads)).toBe(true);
+    expect(threads).toBeGreaterThanOrEqual(1);
+    expect(threads).toBeLessThanOrEqual(4);
+  });
+});

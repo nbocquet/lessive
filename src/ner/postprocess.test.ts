@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AbortError } from "../core/recognizers/index.ts";
 import {
   buildDetections,
@@ -11,6 +11,7 @@ import {
   recognizeSegments,
   segmentText,
   stripPrefix,
+  yieldToEventLoop,
   type NerSpan,
   type RawToken,
   type TokenGroup,
@@ -593,6 +594,29 @@ describe("recognizeSegments (textes longs)", () => {
     const classify = fakeClassifier(lexicon);
     await recognizeSegments("   \n  ", classify);
     expect(classify.calls).toEqual([]);
+  });
+});
+
+describe("yieldToEventLoop", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("utilise setImmediate quand il existe (Node), sans passer par setTimeout", async () => {
+    const immediate = vi.spyOn(globalThis, "setImmediate");
+    const timeout = vi.spyOn(globalThis, "setTimeout");
+    await yieldToEventLoop();
+    expect(immediate).toHaveBeenCalledTimes(1);
+    expect(timeout).not.toHaveBeenCalled();
+  });
+
+  it("garde setTimeout(0) quand setImmediate est absent (navigateur, worker)", async () => {
+    vi.stubGlobal("setImmediate", undefined);
+    const timeout = vi.spyOn(globalThis, "setTimeout");
+    await yieldToEventLoop();
+    expect(timeout).toHaveBeenCalledTimes(1);
+    expect(timeout).toHaveBeenCalledWith(expect.any(Function), 0);
   });
 });
 
