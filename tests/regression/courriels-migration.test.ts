@@ -46,8 +46,8 @@ const ALWAYS = [
   // Courriels
   "claire.martin@example.org",
   "n.ferriere@example.com",
-  "paul.dupont@example.fr",
-  "sophie.bernard@example.fr",
+  "paul.dupont@example.org",
+  "sophie.bernard@example.org",
   "elodie.morel@example.org",
   // Téléphones
   "+41 79 234 56 78",

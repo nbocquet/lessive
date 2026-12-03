@@ -3,7 +3,7 @@
  * clés de contrôle valides, et ce que les règles seules en retirent. Sans modèle NER : les
  * résultats avec le modèle sont décrits dans docs/exemples/README.md, mesurés à la main.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   createAnalyzer,
@@ -217,5 +217,26 @@ describe("exemple 08 : variantes d'une même personne", () => {
     expect(
       session.entities().filter((e) => e.entityType === "PERSON").length,
     ).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe("tous les exemples de docs/exemples/", () => {
+  it("n'utilisent ni example.fr ni example.ch, domaines enregistrés par des tiers", () => {
+    for (const file of readdirSync(DIR).filter((f) => !f.endsWith("README.md"))) {
+      expect(readFileSync(new URL(file, DIR), "utf8"), file).not.toMatch(/example\.(?:fr|ch)\b/u);
+    }
+  });
+
+  it("l'exemple 04 a un NIR à clé valide et à commune 999, détecté", async () => {
+    const text = readFileSync(new URL("04-dossier-administratif-fr.txt", DIR), "utf8");
+    const nir = /\b[12] \d{2} \d{2} \d{2} (\d{3}) \d{3} \d{2}\b/u.exec(text);
+    expect(nir).not.toBeNull();
+    expect(nir?.[1]).toBe("999");
+    expect(validators.fr_nir_key(nir![0])).toBe(true);
+    const { detections } = await analyzer.analyze(text);
+    const found = detections.find(
+      (d) => d.entityType === "FR_NIR" && text.slice(d.start, d.end) === nir![0],
+    );
+    expect(found?.validated).toBe(true);
   });
 });

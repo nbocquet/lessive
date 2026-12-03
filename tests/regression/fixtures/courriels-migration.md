@@ -8,7 +8,7 @@
 
 **De :** Claire Martin <claire.martin@example.org>  
 **À :** Nicolas Ferrière <n.ferriere@example.com>  
-**Cc :** Paul Dupont <paul.dupont@example.fr>  
+**Cc :** Paul Dupont <paul.dupont@example.org>  
 **Objet :** Migration informatique — Contrat CT-2026-0847
 
 Bonjour Nicolas,
@@ -35,7 +35,7 @@ E-mail : claire.martin@example.org
 
 **De :** Nicolas Ferrière <n.ferriere@example.com>  
 **À :** Claire Martin <claire.martin@example.org>  
-**Cc :** Paul Dupont <paul.dupont@example.fr>  
+**Cc :** Paul Dupont <paul.dupont@example.org>  
 **Objet :** RE: Migration informatique — Contrat CT-2026-0847
 
 Bonjour Claire,
@@ -62,9 +62,9 @@ E-mail : n.ferriere@example.com
 
 ### E-mail 3 — 4 novembre 2026, 08:47
 
-**De :** Sophie Bernard <sophie.bernard@example.fr>  
+**De :** Sophie Bernard <sophie.bernard@example.org>  
 **À :** Nicolas Ferrière <n.ferriere@example.com>, Claire Martin <claire.martin@example.org>  
-**Cc :** Paul Dupont <paul.dupont@example.fr>  
+**Cc :** Paul Dupont <paul.dupont@example.org>  
 **Objet :** RE: Migration informatique — Vérification des prérequis
 
 Bonjour,
@@ -90,14 +90,14 @@ HexaTech Conseil SAS
 25 rue de la République  
 69002 Lyon, France  
 Tél. : +33 6 12 34 56 78  
-E-mail : sophie.bernard@example.fr
+E-mail : sophie.bernard@example.org
 
 ---
 
 ### E-mail 4 — 4 novembre 2026, 15:22
 
-**De :** Paul Dupont <paul.dupont@example.fr>  
-**À :** Sophie Bernard <sophie.bernard@example.fr>  
+**De :** Paul Dupont <paul.dupont@example.org>  
+**À :** Sophie Bernard <sophie.bernard@example.org>  
 **Cc :** Claire Martin <claire.martin@example.org>, Nicolas Ferrière <n.ferriere@example.com>  
 **Objet :** RE: Migration informatique — Vérification des prérequis
 
@@ -127,7 +127,7 @@ Paul Dupont
 Responsable administratif et financier  
 Alpina Solutions SA  
 Tél. : +33 4 72 11 22 33  
-E-mail : paul.dupont@example.fr
+E-mail : paul.dupont@example.org
 
 ---
 
@@ -135,7 +135,7 @@ E-mail : paul.dupont@example.fr
 
 **De :** Claire Martin <claire.martin@example.org>  
 **À :** Nicolas Ferrière <n.ferriere@example.com>  
-**Cc :** Sophie Bernard <sophie.bernard@example.fr>, Paul Dupont <paul.dupont@example.fr>  
+**Cc :** Sophie Bernard <sophie.bernard@example.org>, Paul Dupont <paul.dupont@example.org>  
 **Objet :** RE: Migration informatique — Liste des utilisateurs
 
 Bonjour Nicolas,
@@ -166,7 +166,7 @@ Claire Martin
 
 **De :** Nicolas Ferrière <n.ferriere@example.com>  
 **À :** Claire Martin <claire.martin@example.org>  
-**Cc :** Sophie Bernard <sophie.bernard@example.fr>, Paul Dupont <paul.dupont@example.fr>, Élodie Morel <elodie.morel@example.org>  
+**Cc :** Sophie Bernard <sophie.bernard@example.org>, Paul Dupont <paul.dupont@example.org>, Élodie Morel <elodie.morel@example.org>  
 **Objet :** RE: Migration informatique — Confirmation du planning
 
 Bonjour à toutes et à tous,
