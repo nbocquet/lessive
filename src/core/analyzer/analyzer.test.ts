@@ -216,3 +216,118 @@ describe("createAnalyzer", () => {
     expect(high.discarded).toHaveLength(1);
   });
 });
+
+describe("noms par les majuscules (#37)", () => {
+  // Noms inventés (R10). Le prénom « Oumou » et le nom « Krasniqi » sont dans le dictionnaire.
+  function capsAnalyzer() {
+    const res = parsePack(
+      {
+        id: "noms",
+        version: "1.0.0",
+        engineVersion: "0.1.0",
+        type: "language",
+        name: "Noms d'essai",
+        rules: ["rules/r.json"],
+      },
+      {
+        "rules/r.json": {
+          rules: [
+            {
+              kind: "dictionary",
+              id: "prenoms",
+              entityType: "PERSON",
+              score: 0.45,
+              terms: ["Oumou", "Ivana"],
+              context: { words: { fr: ["bonjour"] } },
+            },
+            {
+              kind: "dictionary",
+              id: "noms",
+              entityType: "PERSON",
+              score: 0.4,
+              terms: ["Krasniqi", "Varlemont"],
+            },
+            {
+              kind: "capitalized",
+              id: "majuscules",
+              entityType: "PERSON",
+              score: 0.45,
+              languages: ["fr"],
+              stopwords: ["et", "je", "merci", "voir"],
+              particles: ["de"],
+              notAfter: ["la"],
+              notBefore: ["sa"],
+            },
+          ],
+        },
+      },
+      "0.1.0",
+    );
+    if (!res.ok) throw new Error(res.errors.join("\n"));
+    const reg = new PackRegistry();
+    reg.register(res.pack);
+    return createAnalyzer(reg.activeRules());
+  }
+  const TEXT = "J'ai reçu Oumou Diakhaté et Bekim Krasniqi ce matin.";
+  const kept = (text: string, ds: readonly Detection[]) =>
+    ds.map((d) => text.slice(d.start, d.end));
+
+  it("sans NER : retient les suites qui contiennent un prénom ou un nom connu", async () => {
+    const res = await capsAnalyzer().analyze(TEXT, { language: "fr" });
+    expect(kept(TEXT, res.detections)).toEqual(["Oumou Diakhaté", "Bekim Krasniqi"]);
+    const [d] = res.detections;
+    expect(d?.recognizerId).toBe("noms/majuscules");
+    expect(d?.score).toBe(0.6);
+    expect(d?.explanation.join(" ")).toContain("déjà reconnu");
+    expect(d?.explanation.join(" ")).not.toContain("Oumou");
+  });
+
+  it("sans NER : une suite sans nom connu reste proposée sous le seuil", async () => {
+    const text = "Merci à Chinwe Adeyemi pour le devis.";
+    const res = await capsAnalyzer().analyze(text, { language: "fr" });
+    expect(res.detections).toEqual([]);
+    expect(kept(text, res.discarded)).toEqual(["Chinwe Adeyemi"]);
+    expect(res.discarded[0]?.score).toBe(0.45);
+  });
+
+  it("avec un NER qui répond : ne s'exécute pas", async () => {
+    const res = await capsAnalyzer().analyze(TEXT, { language: "fr", ner: fakeNer([]) });
+    expect([...res.detections, ...res.discarded].map((d) => d.recognizerId)).not.toContain(
+      "noms/majuscules",
+    );
+  });
+
+  it("avec un NER en échec : le supplée", async () => {
+    const ner: NerEngine = {
+      load: async () => {},
+      dispose: async () => {},
+      recognize: async () => {
+        throw new Error("boum");
+      },
+    };
+    const res = await capsAnalyzer().analyze(TEXT, { language: "fr", ner });
+    expect(kept(TEXT, res.detections)).toEqual(["Oumou Diakhaté", "Bekim Krasniqi"]);
+    expect(res.warnings[0]).toContain("reconnaissance des noms a échoué");
+  });
+
+  it("ne masque pas la réunion d'un prénom et d'un nom des dictionnaires", async () => {
+    // En début de phrase, la suite à majuscule (0,35 + 0,15) est moins bien notée que la fusion.
+    const text = "Ivana Varlemont signe le bail.";
+    const res = await capsAnalyzer().analyze(text, { language: "fr" });
+    expect(kept(text, res.detections)).toEqual(["Ivana Varlemont"]);
+    expect(res.detections[0]?.recognizerId).not.toBe("noms/majuscules");
+    expect(res.detections[0]?.score).toBe(0.8);
+  });
+
+  it("ne sert pas de source à la propagation des noms", async () => {
+    // « Oumou Diakhaté » n'est retenu que par l'heuristique : « Diakhaté » seul reste en clair.
+    const text = "Merci à Oumou Diakhaté. Voir Diakhaté demain.";
+    const res = await capsAnalyzer().analyze(text, { language: "fr" });
+    expect(kept(text, res.detections)).toEqual(["Oumou Diakhaté"]);
+  });
+
+  it("une langue non couverte n'exécute pas la règle", async () => {
+    const res = await capsAnalyzer().analyze(TEXT, { language: "en" });
+    expect(res.detections.map((d) => d.recognizerId)).not.toContain("noms/majuscules");
+  });
+});

@@ -112,6 +112,32 @@ describe("run avec moteur injecté", () => {
     expect(engine.dispose).toHaveBeenCalledOnce();
   });
 
+  it("repère les noms par les majuscules sans --ner, pas avec un NER chargé (#37)", async () => {
+    // Noms inventés (R10).
+    const line = "J'ai reçu Oumou Diakhaté et Bekim Krasniqi ce matin.";
+    const withoutNer = capture();
+    expect(
+      await run([], {
+        stdin: Readable.from([Buffer.from(line)]),
+        stdout: withoutNer.stream,
+        stderr: capture().stream,
+      }),
+    ).toBe(0);
+    expect(withoutNer.text()).toBe("J'ai reçu [PERSONNE] et [PERSONNE] ce matin.");
+    const withNer = capture();
+    expect(
+      await run(["--ner", "modele-local"], {
+        stdin: Readable.from([Buffer.from(line)]),
+        stdout: withNer.stream,
+        stderr: capture().stream,
+        loadNer: async () => fakeNer(),
+      }),
+    ).toBe(0);
+    // Le NER factice ne trouve rien : seuls restent les dictionnaires, qui réunissent le prénom
+    // et le nom connus de « Bekim Krasniqi » mais laissent « Oumou » seul sous le seuil.
+    expect(withNer.text()).toBe("J'ai reçu Oumou Diakhaté et [PERSONNE] ce matin.");
+  });
+
   it("interrompt avant d'émettre une ligne dont la reconnaissance a échoué", async () => {
     const engine = fakeNer(async (text, context) => {
       if (text === "SOURCE_SYNTHETIQUE") throw new Error("BIBLIOTHEQUE SOURCE_SYNTHETIQUE");

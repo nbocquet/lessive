@@ -165,6 +165,29 @@ describe("parsePack", () => {
     );
   });
 
+  it("accepte une règle de noms par les majuscules et en vérifie les listes (#37)", () => {
+    const caps = {
+      kind: "capitalized",
+      id: "noms-majuscules",
+      entityType: "PERSON",
+      score: 0.45,
+      stopwords: ["et"],
+      particles: ["de"],
+      notAfter: ["la"],
+      notBefore: ["SA"],
+    };
+    expect(oneRule(caps).ok).toBe(true);
+    expect(oneRule({ ...caps, stopwords: [], particles: [], notAfter: [], notBefore: [] }).ok).toBe(
+      true,
+    );
+    expect(errorsOf(oneRule({ ...caps, stopwords: [""] }))[0]).toContain("vide");
+    expect(errorsOf(oneRule({ ...caps, particles: "de" }))[0]).toContain("liste");
+    expect(errorsOf(oneRule({ ...caps, pattern: "x" }))[0]).toContain("inconnu");
+    const missing: Record<string, unknown> = { ...caps };
+    delete missing.notBefore;
+    expect(errorsOf(oneRule(missing))[0]).toContain("notBefore");
+  });
+
   it("refuse une version moteur incompatible", () => {
     const m = { ...manifest(), engineVersion: "2.0.0" };
     const errs = errorsOf(parsePack(m, files(), ENGINE));

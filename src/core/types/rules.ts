@@ -69,7 +69,32 @@ export interface DictionaryRule extends BaseRule {
   caseSensitive?: boolean;
 }
 
-export type Rule = PatternRule | DictionaryRule;
+/**
+ * Règle heuristique de noms par les majuscules (#37) : suites de mots à majuscule initiale,
+ * hors début de phrase, avec particules admises entre eux (« de », « van »). Elle ne s'exécute
+ * que si l'analyse n'a pas de moteur NER, ou si celui-ci échoue : elle compense son absence et
+ * ne s'ajoute jamais à lui. Scores dérivés de `score` par le moteur (voir ADR 0006).
+ */
+export interface CapitalizedRule extends BaseRule {
+  kind: "capitalized";
+  /**
+   * Mots qui ne sont jamais un élément de nom, même écrits avec une majuscule : mots outils,
+   * jours, mois, formules d'appel, titres. Comparés sans tenir compte de la casse (accents compris :
+   * « à » n'est pas « a »).
+   */
+  stopwords: string[];
+  /** Particules admises entre deux mots à majuscule (« de », « van », « von »), sans casse. */
+  particles: string[];
+  /**
+   * Une suite qui suit directement l'un de ces mots n'est pas un nom de personne : déterminants
+   * (« la », « the ») et têtes de noms d'institutions (« Banque », « Office »). Sans casse.
+   */
+  notAfter: string[];
+  /** Une suite directement suivie de l'un de ces mots est une organisation (« SA », « Ltd »). */
+  notBefore: string[];
+}
+
+export type Rule = PatternRule | DictionaryRule | CapitalizedRule;
 
 /** Catégorie d'un pack. */
 export type PackType = "global" | "country" | "language" | "domain";

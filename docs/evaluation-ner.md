@@ -2,7 +2,46 @@
 
 **Portée du rapport :** vérifications ciblées des correctifs #15, #20, #30–32, puis mesures historiques avec DistilBERT et les packs de l'évaluation initiale. Les nouvelles mesures #15/#32 couvrent CamemBERT-NER fourni dans la version en ligne (ADR 0004) et DistilBERT, sur CPU local ; elles ne mesurent pas le chemin WASM du navigateur.
 
-Rapport reproductible : les comptes viennent de `scripts/eval/evaluate.ts`, sur les corpus synthétiques `corpus/ner-fr.jsonl` et `corpus/ner-en.jsonl`. Les sections historiques portent sur 150 phrases par langue ; la vérification #15/#32 ajoute 10 phrases françaises et 3 anglaises (313 au total).
+Rapport reproductible : les comptes viennent de `scripts/eval/evaluate.ts`, sur les corpus synthétiques `corpus/ner-fr.jsonl` et `corpus/ner-en.jsonl`. Les sections historiques portent sur 150 phrases par langue ; la vérification #15/#32 ajoute 10 phrases françaises et 3 anglaises (313 au total) ; la mesure #37 ajoute 24 phrases par langue (catégorie `caps`, 361 au total), mesurées sans modèle seulement.
+
+## Noms par les majuscules sans NER (#37) — 3 décembre 2026
+
+Nouvelle règle `lang-fr-en/noms-majuscules` (`kind: "capitalized"`, [ADR 0006](adr/0006-noms-par-les-majuscules.md)), qui ne s'exécute que sans réponse du NER : suites d'au moins deux mots à majuscule, retenues si elles contiennent un prénom ou un nom déjà reconnu, sinon proposées sous le seuil. Mesure de qualité seulement, configuration « Packs seuls » : aucun modèle chargé, Node 26.14.0, Apple M4 (10 cœurs). Avant = même code, règle désactivée.
+
+```bash
+node scripts/eval/evaluate.ts --sans-ner --disable lang-fr-en/noms-majuscules --json /tmp/avant.json
+node scripts/eval/evaluate.ts --sans-ner --json /tmp/apres.json
+```
+
+Le corpus reçoit 24 phrases par langue (catégorie `caps`), écrites pour suivre le bruit attendu : « Excel », « Microsoft Teams », « Conseil d'État », « Suisse », titres en casse de titre (« Conditions Générales », « Budget Review »), sigles et titres en capitales, noms de produits, et 7 personnes par langue aux noms d'origines peu couvertes par les listes. Les configurations avec NER n'ont pas été remesurées sur ces phrases : les sections plus bas restent celles de leur date.
+
+PERSON, packs seuls, corpus complet (361 phrases) :
+
+| Correspondance | Langue | Support | Précision avant | Précision après | Rappel avant | Rappel après |
+|---|---|---:|---:|---:|---:|---:|
+| Recouvrement | fr | 132 | 0,975 | 0,978 | 0,598 | 0,659 |
+| Recouvrement | en | 133 | 0,987 | 0,989 | 0,564 | 0,692 |
+| Recouvrement | fr+en | 265 | 0,981 | 0,984 | 0,581 | 0,675 |
+| Exacte | fr | 132 | 0,975 | 0,978 | 0,598 | 0,659 |
+| Exacte | en | 133 | 0,934 | 0,968 | 0,534 | 0,677 |
+| Exacte | fr+en | 265 | 0,955 | 0,973 | 0,566 | 0,668 |
+
+Par sous-ensemble (recouvrement, vrais positifs / faux positifs / faux négatifs) :
+
+| Phrases | Langue | Avant | Après | Rappel avant → après | Précision avant → après |
+|---|---|---|---|---|---|
+| 313 historiques | fr | 74 / 1 / 51 | 80 / 1 / 45 | 0,592 → 0,640 | 0,987 → 0,988 |
+| 313 historiques | en | 69 / 0 / 57 | 85 / 0 / 41 | 0,548 → 0,675 | 1,000 → 1,000 |
+| 48 `caps` | fr | 5 / 1 / 2 | 7 / 1 / 0 | 0,714 → 1,000 | 0,833 → 0,875 |
+| 48 `caps` | en | 6 / 1 / 1 | 7 / 1 / 0 | 0,857 → 1,000 | 0,857 → 0,875 |
+
+Aucune personne trouvée avant ne l'est plus après. Gagnées : surtout des noms dont un seul mot figure dans les listes (`Daniel Hughes`, `Hannah Wright`, `Natalie Foster`, `Hélène Sträuli`, `Mehmet Yılmaz`, `Beat Zbinden`, `Sophie Corvelet` en signature, `Oumou Diakhaté`, `Leïla Benmansour`). Rappel par catégorie de phrase qui change : `std` en 0,400 → 1,000, `swiss` 0,818 → 0,909, `foreign` 0,692 → 0,769, `accent` 0,800 → 1,000, `caps` 0,714 → 1,000 (fr) et 0,857 → 1,000 (en), `context` fr 0,000 → 1,000, `email` fr 0,391 → 0,435, `trap` en 0,000 → 0,071. Les faux positifs restants sont antérieurs : `France` (prénom du dictionnaire) et `Basel` ; « Maurice » dans « Saint-Maurice » devient « Saint-Maurice ». Les catégories `first` (prénom seul), `lower` (minuscules) et `trap` ne bougent presque pas : la règle n'exige ni ne voit ces cas.
+
+**Bruit suivi.** Une première version, qui retenait toute suite de deux mots hors début de phrase (score 0,55, sans corroboration), donnait sur les phrases `caps` 6 faux positifs en français et 5 en anglais (« Conditions Générales », « Budget Prévisionnel », « Visual Studio Code », « GitHub Actions », « General Data Protection Regulation »), pour un rappel historique moindre (0,616 et 0,635). La corroboration par les listes a été ajoutée après ce constat : les phrases `caps` ne sont donc plus une mesure à l'aveugle. Contrôle sur les sept textes de `docs/exemples/`, non utilisés pour le réglage : 6 noms complets gagnés (`Gaspard Oulevay`, `Inès Varlemont`, `Lucie Fontanaz`, `Oliver Brantwood`, `Daniel Okafor` au lieu de `Daniel`, `Amandine+Corvelet` dans une URL), 1 faux positif (`Atelier Numérique Léman`, une organisation) ; proposés sous le seuil sans être retenus : `Priya Lindqvist` (une vraie personne de l'exemple), `Atelier Batailler`, `Numéro AVS`, `Mac OS`, `Mobile Safari`.
+
+**Décision.** Le gain de rappel (+4,8 points en français, +12,7 en anglais sur les phrases historiques) ne coûte aucun faux positif mesuré : la règle est active par défaut. Le corpus reste petit (une entité pèse environ 0,8 point) et écrit pour l'outil ; sur des textes riches en noms d'organisations ou de produits, attendez-vous à quelques faux positifs, à retirer à la vérification.
+
+Les tests (`capitalized-recognizer.test.ts`, `corroborate-capitalized.test.ts`, `analyzer.test.ts`, cas du pack `lang-fr-en`, `run.test.ts` pour le CLI) couvrent l'exemple du ticket, les particules, les élisions, les espaces insécables, les emoji, l'exécution seulement sans NER ou en cas d'échec du NER, et l'absence de propagation depuis ces détections.
 
 ## Vérification des faux positifs NER (#15, #32) — 25 novembre 2026
 
@@ -90,7 +129,9 @@ node scripts/eval/evaluate.ts --errors 40 --json /tmp/eval.json
 ```
 
 Options : `--model <identifiant>` (défaut : DistilBERT multilingue), `--models <dossier>` (défaut : `models/`, puis `/mnt/user-data/uploads/lessive/models/`), `--json <fichier>`
-(comptes bruts, minutes de chargement, exemples d'erreurs), `--errors <n>` (liste d'exemples d'erreurs).
+(comptes bruts, minutes de chargement, exemples d'erreurs), `--errors <n>` (liste d'exemples d'erreurs), `--sans-ner` (aucun modèle chargé,
+configuration « Packs seuls » uniquement), `--enable <pack/règle>` et `--disable <pack/règle>` (répétables : activer ou désactiver une règle
+pour comparer avant/après). Sans surcharge, toutes les règles des packs livrés sont actives.
 Node 26 exécute le TypeScript directement : aucune option ni dépendance n'est nécessaire (`erasableSyntaxOnly`
 dans `tsconfig.json` garantit que le moteur n'utilise que de la syntaxe effaçable). La sortie est déterministe
 (deux exécutions identiques).

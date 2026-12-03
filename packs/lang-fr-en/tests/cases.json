@@ -588,6 +588,78 @@
           "value": "Keller"
         }
       ]
+    },
+    {
+      "id": "majuscules-exemple-37",
+      "language": "fr",
+      "text": "J'ai reçu Oumou Diakhaté et Bekim Krasniqi ce matin.",
+      "expect": [
+        {
+          "type": "PERSON",
+          "value": "Oumou Diakhaté"
+        },
+        {
+          "type": "PERSON",
+          "value": "Bekim Krasniqi"
+        }
+      ]
+    },
+    {
+      "id": "majuscules-nom-capitales",
+      "language": "fr",
+      "text": "Locataire : KRASNIQI Bekim, depuis mars.",
+      "expect": [
+        {
+          "type": "PERSON",
+          "value": "KRASNIQI Bekim"
+        }
+      ]
+    },
+    {
+      "id": "majuscules-particule",
+      "language": "fr",
+      "text": "Le dossier de Leïla de Rougemont est complet.",
+      "expect": [
+        {
+          "type": "PERSON",
+          "value": "Leïla de Rougemont"
+        }
+      ]
+    },
+    {
+      "id": "majuscules-anglais",
+      "language": "en",
+      "text": "Thanks to Hannah Oyelaran for the careful review.",
+      "expect": [
+        {
+          "type": "PERSON",
+          "value": "Hannah Oyelaran"
+        }
+      ]
+    },
+    {
+      "id": "majuscules-sans-nom-connu",
+      "language": "fr",
+      "text": "Merci à Chinwe Adeyemi pour le devis.",
+      "expect": []
+    },
+    {
+      "id": "majuscules-bruit-fr",
+      "language": "fr",
+      "text": "Le fichier Excel de la Banque Cantonale est sur Microsoft Teams, voir les Conditions Générales du Tribunal Fédéral.",
+      "expect": []
+    },
+    {
+      "id": "majuscules-organisation",
+      "language": "fr",
+      "text": "Le devis de Riverside Analytics Ltd et de Varlemont Conseil SA est arrivé.",
+      "expect": []
+    },
+    {
+      "id": "majuscules-bruit-en",
+      "language": "en",
+      "text": "We use Visual Studio Code and GitHub Actions; see the General Data Protection Regulation.",
+      "expect": []
     }
   ]
 }

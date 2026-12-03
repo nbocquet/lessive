@@ -2,12 +2,18 @@
  * Orchestrateur d'analyse (T1.8).
  *
  * Chaîne : détecteurs actifs (+ NER optionnel) → contexte → seuil et conflits.
+ * Les règles `capitalized` (noms par les majuscules) ne s'exécutent que sans réponse du NER.
  * Le NER est injecté : le moteur ne connaît aucune implémentation (R3).
  */
 import { applyContext } from "../context/index.ts";
 import { resolveConflicts } from "../conflicts/index.ts";
 import type { ActiveRule } from "../registry/index.ts";
-import { AbortError, DictionaryRecognizer, PatternRecognizer } from "../recognizers/index.ts";
+import {
+  AbortError,
+  CapitalizedRecognizer,
+  DictionaryRecognizer,
+  PatternRecognizer,
+} from "../recognizers/index.ts";
 import {
   MAX_INPUT_LENGTH,
   type AnalysisResult,
@@ -24,6 +30,7 @@ import {
 } from "../recognizers/dictionary-input.ts";
 import { getValidator } from "../validators/index.ts";
 import { mergeAddressParts } from "./merge-addresses.ts";
+import { corroborateCapitalized } from "./corroborate-capitalized.ts";
 import { mergeAdjacentPersons } from "./merge-persons.ts";
 import { collectAmbiguousNames, createPersonNamePropagator } from "./propagate-names.ts";
 import { urlQueryView } from "./url-query-view.ts";
@@ -77,6 +84,7 @@ export function buildRecognizer(active: ActiveRule): Recognizer {
     const validator = rule.validator ? getValidator(rule.validator) : undefined;
     return new PatternRecognizer(rule, packId, validator);
   }
+  if (rule.kind === "capitalized") return new CapitalizedRecognizer(rule, packId);
   return new DictionaryRecognizer(rule, packId);
 }
 
@@ -134,6 +142,9 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
   const recognizers = activeRules.map(buildRecognizer);
   const rulesById = new Map<string, Rule>(activeRules.map((a) => [a.globalId, a.rule]));
   const propagate = createPersonNamePropagator(collectAmbiguousNames(activeRules));
+  const capitalizedIds = new Set(
+    recognizers.filter((r) => r instanceof CapitalizedRecognizer).map((r) => r.id),
+  );
 
   return {
     recognizers,
@@ -164,6 +175,8 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
       for (const r of recognizers) {
         if (signal?.aborted) throw new AbortError();
         if (!appliesTo(r, language)) continue;
+        // Noms par les majuscules : seulement sans NER, après lui (ADR 0006).
+        if (r instanceof CapitalizedRecognizer) continue;
         // Un + de query sépare les mots et groupes téléphoniques, mais reste légal dans la
         // partie locale d'un courriel. La variante EMAIL garde exactement les mêmes positions.
         const input = view && r.supportedEntities.includes("EMAIL") ? view.emailText : text;
@@ -174,9 +187,11 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
         );
       }
 
+      let nerAnswered = false;
       if (ner) {
         try {
           raw.push(...(await ner.recognize(text, ctx)));
+          nerAnswered = true;
         } catch (err) {
           if (signal?.aborted || (err instanceof Error && err.name === "AbortError")) throw err;
           warnings.push(
@@ -186,9 +201,30 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
       } else {
         warnings.push(NER_INACTIVE_WARNING);
       }
+      // Sans réponse du NER (absent ou en échec), les noms par les majuscules le suppléent.
+      if (!nerAnswered) {
+        for (const r of recognizers) {
+          if (signal?.aborted) throw new AbortError();
+          if (r instanceof CapitalizedRecognizer && appliesTo(r, language)) {
+            raw.push(...(await r.analyze(text, ctx)));
+          }
+        }
+      }
 
-      const { detections: contextual, dropped } = applyContext(text, raw, rulesById, language);
-      const persons = mergeAdjacentPersons(text, contextual, ctx);
+      const { detections: afterContext, dropped } = applyContext(text, raw, rulesById, language);
+      const contextual =
+        capitalizedIds.size === 0
+          ? afterContext
+          : corroborateCapitalized(text, afterContext, (d) => capitalizedIds.has(d.recognizerId));
+      // Les noms par les majuscules ne participent pas à la fusion : plus longs, ils masqueraient
+      // la réunion d'un prénom et d'un nom des dictionnaires, mieux notée.
+      const persons = mergeAdjacentPersons(
+        text,
+        capitalizedIds.size === 0
+          ? contextual
+          : contextual.filter((d) => !capitalizedIds.has(d.recognizerId)),
+        ctx,
+      );
       // Rue + code postal et localité (+ case postale) adjacents : une seule adresse.
       const addresses = mergeAddressParts(text, contextual, ctx);
       const manualWithIds = manual.map((d, i) => ({
@@ -202,6 +238,9 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
       const known = [...contextual, ...persons, ...addresses, ...manualWithIds];
       const propagated = propagate(text, known, ctx, {
         minScore,
+        ...(capitalizedIds.size > 0
+          ? { notSource: (d: Detection) => capitalizedIds.has(d.recognizerId) }
+          : {}),
         ...(options.knownPersons ? { knownPersons: options.knownPersons } : {}),
         ...(options.ambiguousGivenNames
           ? { ambiguousGivenNames: options.ambiguousGivenNames }
