@@ -1,0 +1,26 @@
+{"id":"en-001-org","text":"We ordered the books from Camille Publishing.","entities":[{"start":26,"end":44,"type":"ORGANIZATION"}]}
+{"id":"en-002-org","text":"The dashboard comes from Alice Analytics.","entities":[{"start":25,"end":40,"type":"ORGANIZATION"}]}
+{"id":"en-003-org","text":"The invoice from Julian Logistics arrived yesterday.","entities":[{"start":17,"end":33,"type":"ORGANIZATION"}]}
+{"id":"en-004-org","text":"The website was rebuilt by Lea Digital.","entities":[{"start":27,"end":38,"type":"ORGANIZATION"}]}
+{"id":"en-005-org","text":"The flowers come from Margot Flowers in Morges.","entities":[{"start":22,"end":36,"type":"ORGANIZATION"},{"start":40,"end":46,"type":"LOCATION"}]}
+{"id":"en-006-org","text":"The firm Thomas Partners is helping with the audit.","entities":[{"start":9,"end":24,"type":"ORGANIZATION"}]}
+{"id":"en-007-org","text":"Sign up on Emma Pilates for the Thursday class.","entities":[{"start":11,"end":23,"type":"ORGANIZATION"}]}
+{"id":"en-008-org","text":"Order placed with Sophie Jewellery, delivery expected Friday.","entities":[{"start":18,"end":34,"type":"ORGANIZATION"}]}
+{"id":"en-009-org","text":"The caterer Anthony Flavours is handling the buffet.","entities":[{"start":12,"end":28,"type":"ORGANIZATION"}]}
+{"id":"en-010-org","text":"The garage Max Motors sent the quote.","entities":[{"start":11,"end":21,"type":"ORGANIZATION"}]}
+{"id":"en-011-org","text":"Appointment at Chloe Hair Studio at 3 pm.","entities":[{"start":15,"end":32,"type":"ORGANIZATION"}]}
+{"id":"en-012-org","text":"The Little Louis nursery closes in August.","entities":[{"start":4,"end":16,"type":"ORGANIZATION"}]}
+{"id":"en-013-org","text":"Friends of Jeanne is organising a fundraiser.","entities":[{"start":0,"end":17,"type":"ORGANIZATION"}]}
+{"id":"en-014-produit","text":"We have been testing the Lucas Planner app since Monday.","entities":[]}
+{"id":"en-015-produit","text":"The Hugo Ledger software crashes on every export.","entities":[]}
+{"id":"en-016-produit","text":"We use Clara Calendar for bookings.","entities":[]}
+{"id":"en-017-produit","text":"The Nathan Tells podcast comes out every Tuesday.","entities":[]}
+{"id":"en-018-produit","text":"The Oscar Clean robot vacuums on its own.","entities":[]}
+{"id":"en-019-temoin","text":"The order was prepared by Camille Ravenel.","entities":[{"start":26,"end":41,"type":"PERSON"}]}
+{"id":"en-020-temoin","text":"Thanks to Alice Ferrandin for her help.","entities":[{"start":10,"end":25,"type":"PERSON"}]}
+{"id":"en-021-temoin","text":"Julian Mazerolle will drive the van.","entities":[{"start":0,"end":16,"type":"PERSON"}]}
+{"id":"en-022-temoin","text":"I had lunch with Lea Quinchard and Hugo Barbezat.","entities":[{"start":17,"end":30,"type":"PERSON"},{"start":35,"end":48,"type":"PERSON"}]}
+{"id":"en-023-temoin","text":"The file is handled by Margot Tissandier.","entities":[{"start":23,"end":40,"type":"PERSON"}]}
+{"id":"en-024-temoin","text":"Thomas Bellerive approved the mock-up.","entities":[{"start":0,"end":16,"type":"PERSON"}]}
+{"id":"en-025-temoin","text":"Send the contract to Sophie Vaudrey before noon.","entities":[{"start":21,"end":35,"type":"PERSON"}]}
+{"id":"en-026-temoin","text":"Chloe Armandine will be away tomorrow.","entities":[{"start":0,"end":15,"type":"PERSON"}]}

@@ -123,7 +123,7 @@ Les tests, les fichiers de configuration et `packs/_tools/` échappent à ces r�
 | [0003](docs/adr/0003-modele-charge-par-l-utilisateur.md) | Modèle chargé par l'utilisateur depuis son disque | Accepté |
 | [0004](docs/adr/0004-modele-fourni-pages.md) | Version en ligne avec un modèle fourni (CamemBERT-NER) | Accepté |
 | [0005](docs/adr/0005-preferences-categories.md) | Mémoriser sur demande le choix des catégories | Accepté |
-| [0006](docs/adr/0006-noms-par-les-majuscules.md) | Noms par les majuscules quand le NER est absent (`CapitalizedRule`) | Proposé |
+| [0006](docs/adr/0006-noms-par-les-majuscules.md) | Noms par les majuscules quand le NER est absent (`CapitalizedRule`) | Accepté |
 
 ## Où brancher quoi
 

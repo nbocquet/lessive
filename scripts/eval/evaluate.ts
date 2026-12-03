@@ -5,10 +5,13 @@
  *
  *   node scripts/eval/evaluate.ts [--models <dossier>] [--model <identifiant>] [--json <fichier>] [--errors <n>]
  *                                 [--sans-ner] [--enable <pack/règle>]… [--disable <pack/règle>]…
+ *                                 [--corpus <nom>]
  *
  * `--sans-ner` ne charge aucun modèle et ne mesure que la configuration « Packs seuls ».
  * `--enable` et `--disable` (répétables) activent ou désactivent une règle par son identifiant
  * global, pour comparer avant/après (par exemple `--enable lang-fr-en/noms-majuscules`).
+ * `--corpus <nom>` lit `corpus/<nom>-{fr,en}.jsonl` au lieu de `corpus/ner-{fr,en}.jsonl`
+ * (par exemple `--corpus orgs-prenoms`, jeu d'organisations et de produits contenant un prénom).
  *
  * Le corpus n'annote que PERSON, ORGANIZATION et LOCATION : les autres types détectés par les packs
  * (courriel, date…) sont ignorés dans le calcul, ni vrais ni faux positifs. Corpus 100 % synthétique.
@@ -92,6 +95,8 @@ const ruleOverrides = new Map<string, boolean>([
   ...args("--enable").map((id) => [id, true] as const),
   ...args("--disable").map((id) => [id, false] as const),
 ]);
+const corpusName = arg("--corpus") ?? "ner";
+if (!/^[a-z0-9-]+$/.test(corpusName)) throw new Error("Nom de corpus invalide.");
 const modelId = arg("--model") ?? DEFAULT_NER_MODEL;
 const jsonOut = arg("--json");
 const errorsPerKind = Number(arg("--errors") ?? 0);
@@ -110,7 +115,7 @@ const modelsDir = (() => {
 
 // ---------- corpus et packs ----------
 function readCorpus(lang: Language): Sentence[] {
-  return readFileSync(join(REPO, "corpus", `ner-${lang}.jsonl`), "utf8")
+  return readFileSync(join(REPO, "corpus", `${corpusName}-${lang}.jsonl`), "utf8")
     .split("\n")
     .filter((l) => l.trim() !== "")
     .map((l) => {
@@ -333,6 +338,7 @@ out.push(
     ? "Sans modèle NER : configuration « Packs seuls » uniquement"
     : `Modèle : ${modelId} (q8, onnxruntime-node, device cpu) — dossier ${modelsDir}`,
 );
+if (corpusName !== "ner") out.push(`Corpus : corpus/${corpusName}-{fr,en}.jsonl`);
 for (const [id, on] of ruleOverrides) out.push(`Règle ${on ? "activée" : "désactivée"} : ${id}`);
 out.push(`Node ${process.version} — ${cpus()[0]?.model ?? "CPU inconnu"} (${cpus().length} cœurs)`);
 if (!withoutNer) {

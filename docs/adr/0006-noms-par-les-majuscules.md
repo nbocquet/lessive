@@ -1,6 +1,6 @@
 # ADR 0006 — Noms par les majuscules quand le NER est absent
 
-- **Statut** : Proposé le 2026-12-03 (accord du mainteneur pour le changement de contrat, R11)
+- **Statut** : Accepté le 2026-12-03 (accord du mainteneur pour le changement de contrat, R11)
 - **Complète** : #37 (issu de #35)
 
 ## Contexte
@@ -21,7 +21,10 @@ règle, donc un changement de contrat de `src/core/types` (R11).
    avec quatre listes de mots, en données JSON (R8) : `stopwords` (mots outils, jours, mois, formules,
    titres), `particles` (« de », « van », « von der »), `notAfter` (déterminants et têtes de noms
    d'institutions : « la Banque Cantonale », « Office Fédéral ») et `notBefore` (formes juridiques :
-   « Alpimex SA »). Les champs communs (`score`, `languages`, `context`, `enabled`) gardent leur sens.
+   « Alpimex SA »). `entityType` y est restreint à `PERSON`, dans le type comme dans le schéma : un
+   autre type ferait entrer la règle dans des passes propres à ce type (la seconde passe URL de
+   l'analyseur la rappelait même quand le NER avait répondu), et l'analyseur l'exclut aussi de cette
+   passe par précaution. Les champs communs (`score`, `languages`, `context`, `enabled`) gardent leur sens.
    L'interface `Recognizer`, `Detection` et `DetectionSource` ne changent pas : les détections ont
    `source: "pattern"` et l'identifiant de leur règle. Aucun autre contrat n'est modifié.
 2. **Détecteur `CapitalizedRecognizer`** (`src/core/recognizers/`) : suites d'au moins deux mots à
@@ -32,7 +35,16 @@ règle, donc un changement de contrat de `src/core/types` (R11).
    gardés (« à » n'est pas l'article anglais « a »).
 3. **Seulement sans réponse du NER.** L'analyseur n'exécute ces règles que si aucun `NerEngine` n'est
    fourni, ou si celui-ci échoue pendant l'analyse. Elles suppléent le modèle, elles ne s'y ajoutent
-   jamais. Cela vaut pour l'application web comme pour le CLI, qui passent par le même analyseur.
+   jamais. Ce repli est celui de l'analyseur ; chaque adaptateur décide de ce qu'il fait d'un échec :
+   - **application web** : un modèle absent ou en échec donne une analyse par les règles seules, avec
+     un avertissement ; les noms par les majuscules en font partie ;
+   - **CLI sans `--ner`** : règles seules, noms par les majuscules compris, avec l'avertissement
+     habituel sur la sortie d'erreur ;
+   - **CLI avec `--ner`** : le modèle a été demandé explicitement, donc il n'y a **pas de repli**. Un
+     échec de chargement arrête le CLI avant toute lecture de l'entrée ; un échec de reconnaissance
+     sur une ligne l'arrête avant d'écrire cette ligne (`NER_FAILED`, code de sortie 1), même si
+     l'analyseur a déjà calculé les noms par les majuscules pour elle. Une sortie qui ne serait
+     passée que par les règles, sans que l'utilisateur le sache, n'est jamais produite.
 4. **Corroboration** (`analyzer/corroborate-capitalized.ts`) : une suite d'au moins deux mots qui
    contient une détection de personne plus courte venue d'une autre règle (prénom, nom, titre) gagne
    +0,15. Avec `s` = 0,45 et le seuil par défaut de 0,5, une suite est retenue si elle contient un prénom
@@ -42,7 +54,10 @@ règle, donc un changement de contrat de `src/core/types` (R11).
    (plus longues, elles y masqueraient la réunion prénom + nom des dictionnaires, mieux notée) et ne
    servent pas de source à la propagation des noms : une suite trop longue (« Romain Vuilleumier HTTP »
    dans un journal) ferait sinon rechercher « HTTP » partout.
-6. **Règle `lang-fr-en/noms-majuscules`, active par défaut**, au vu des mesures (point suivant).
+6. **Règle `lang-fr-en/noms-majuscules`, livrée active** (`"enabled": true`). L'activation par défaut se
+   bascule par ce seul champ, sans autre changement (les tests suivent sa valeur) ; elle reste à
+   confirmer par le mainteneur au vu des deux mesures ci-dessous. Désactivée, la règle reste
+   proposée dans les réglages avancés de l'application.
 
 ## Mesures
 
@@ -57,6 +72,13 @@ bruit d'une première version sans elle (titres comme « Conditions Générales 
 elles ne sont donc plus une mesure à l'aveugle. Contrôle sur les sept textes de `docs/exemples/`, non
 utilisés pour le réglage : 6 noms complets gagnés, 1 organisation prise pour une personne (« Atelier
 Numérique Léman »).
+
+**Évaluation indépendante du réglage** (demandée à la relecture) : 26 phrases par langue écrites après
+le réglage (`corpus/orgs-prenoms-*.jsonl`), avec 13 organisations et 5 produits dont le nom contient un
+prénom des listes, et 9 personnes témoins. Les témoins trouvés passent de 3 sur 18 à 18 sur 18, mais
+25 organisations ou produits sur 36 sont pris pour des personnes (aucun avant) ; précision PERSON de
+1,000 à 0,42 sur ce jeu volontairement défavorable. Le détecteur ne distingue pas « Camille Édition »
+de « Camille Ravenel ».
 
 ## Conséquences
 

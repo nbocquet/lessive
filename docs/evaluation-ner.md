@@ -39,7 +39,28 @@ Aucune personne trouvée avant ne l'est plus après. Gagnées : surtout des noms
 
 **Bruit suivi.** Une première version, qui retenait toute suite de deux mots hors début de phrase (score 0,55, sans corroboration), donnait sur les phrases `caps` 6 faux positifs en français et 5 en anglais (« Conditions Générales », « Budget Prévisionnel », « Visual Studio Code », « GitHub Actions », « General Data Protection Regulation »), pour un rappel historique moindre (0,616 et 0,635). La corroboration par les listes a été ajoutée après ce constat : les phrases `caps` ne sont donc plus une mesure à l'aveugle. Contrôle sur les sept textes de `docs/exemples/`, non utilisés pour le réglage : 6 noms complets gagnés (`Gaspard Oulevay`, `Inès Varlemont`, `Lucie Fontanaz`, `Oliver Brantwood`, `Daniel Okafor` au lieu de `Daniel`, `Amandine+Corvelet` dans une URL), 1 faux positif (`Atelier Numérique Léman`, une organisation) ; proposés sous le seuil sans être retenus : `Priya Lindqvist` (une vraie personne de l'exemple), `Atelier Batailler`, `Numéro AVS`, `Mac OS`, `Mobile Safari`.
 
-**Décision.** Le gain de rappel (+4,8 points en français, +12,7 en anglais sur les phrases historiques) ne coûte aucun faux positif mesuré : la règle est active par défaut. Le corpus reste petit (une entité pèse environ 0,8 point) et écrit pour l'outil ; sur des textes riches en noms d'organisations ou de produits, attendez-vous à quelques faux positifs, à retirer à la vérification.
+### Organisations et produits contenant un prénom (évaluation indépendante du réglage)
+
+Demandée à la relecture de la PR #69 : un jeu écrit **après** le réglage et mesuré une seule fois, sans retouche du détecteur ni de ses listes ensuite. `corpus/orgs-prenoms-{fr,en}.jsonl`, 26 phrases par langue, toutes fictives : 13 organisations et 5 produits dont le nom contient un prénom des listes (« Camille Édition », « Alice Analytics », « Sophie Bijoux », « Lucas Planner », « Clara Agenda »…), et 8 phrases témoins avec 9 personnes (prénom des listes et nom absent des listes, 3 en début de phrase). Ce jeu est volontairement défavorable : chaque organisation y contient un prénom.
+
+```bash
+node scripts/eval/evaluate.ts --sans-ner --corpus orgs-prenoms --disable lang-fr-en/noms-majuscules
+node scripts/eval/evaluate.ts --sans-ner --corpus orgs-prenoms
+```
+
+| Langue | Personnes témoins trouvées, avant → après | Organisations prises pour une personne | Produits pris pour une personne | Précision PERSON avant → après |
+|---|---|---|---|---|
+| fr | 1 / 9 → 9 / 9 | 9 / 13 | 5 / 5 | 1,000 → 0,391 |
+| en | 2 / 9 → 9 / 9 | 10 / 13 | 1 / 5 | 1,000 → 0,450 |
+| fr+en | 3 / 18 → 18 / 18 | 19 / 26 | 6 / 10 | 1,000 → 0,419 |
+
+Avant, aucune organisation ni aucun produit n'était pris pour une personne. Après, 25 noms sur 36 le sont (69 %), pour 15 personnes de plus trouvées : environ 1,7 faux positif par personne gagnée sur ce jeu. Les 11 cas épargnés le sont par la tournure plus que par le nom : un mot bloquant juste avant (« le cabinet Thomas Partners », « le garage Maxime Auto », « l'association Amis de Jeanne », « The Hugo Ledger software ») ou un premier mot qui n'est pas un prénom (« Little Louis », « Friends of Jeanne »). Le détecteur ne distingue pas « Camille Édition » de « Camille Ravenel » : le prénom des listes est justement ce qui le fait retenir.
+
+Nature de l'erreur : une organisation ou un produit est remplacé comme une personne (`[PERSONNE]` ou `PERSONNE_002`). Rien ne fuit (sans modèle, ces noms seraient restés en clair), mais la catégorie est fausse, l'assistant perd une information utile et l'utilisateur doit corriger à la vérification.
+
+**Compromis mesuré.** Sur le corpus général (361 phrases), +25 personnes sans faux positif supplémentaire ; sur ce jeu défavorable, +15 personnes pour 25 organisations ou produits pris pour des personnes. Le solde réel dépend de la fréquence des marques « prénom + mot » dans les textes des utilisateurs, que ces corpus ne mesurent pas.
+
+**Activation par défaut : décision du mainteneur, en attente.** La règle est livrée active (`"enabled": true`) : sur le corpus général, le gain de rappel (+4,8 points en français, +12,7 en anglais sur les phrases historiques) ne coûte aucun faux positif mesuré, mais le jeu ci-dessus montre le prix sur des textes riches en noms de marques contenant un prénom. Pour la livrer désactivée, passer `"enabled"` à `false` dans `packs/lang-fr-en/rules/noms-majuscules.json` : rien d'autre à changer (les tests suivent cette valeur), et l'utilisateur peut toujours l'activer dans les réglages avancés de l'application. `scripts/eval/evaluate.ts` active toutes les règles quelle que soit leur valeur par défaut : `--disable` et `--enable` servent à comparer.
 
 Les tests (`capitalized-recognizer.test.ts`, `corroborate-capitalized.test.ts`, `analyzer.test.ts`, cas du pack `lang-fr-en`, `run.test.ts` pour le CLI) couvrent l'exemple du ticket, les particules, les élisions, les espaces insécables, les emoji, l'exécution seulement sans NER ou en cas d'échec du NER, et l'absence de propagation depuis ces détections.
 
@@ -131,7 +152,8 @@ node scripts/eval/evaluate.ts --errors 40 --json /tmp/eval.json
 Options : `--model <identifiant>` (défaut : DistilBERT multilingue), `--models <dossier>` (défaut : `models/`, puis `/mnt/user-data/uploads/lessive/models/`), `--json <fichier>`
 (comptes bruts, minutes de chargement, exemples d'erreurs), `--errors <n>` (liste d'exemples d'erreurs), `--sans-ner` (aucun modèle chargé,
 configuration « Packs seuls » uniquement), `--enable <pack/règle>` et `--disable <pack/règle>` (répétables : activer ou désactiver une règle
-pour comparer avant/après). Sans surcharge, toutes les règles des packs livrés sont actives.
+pour comparer avant/après), `--corpus <nom>` (lit `corpus/<nom>-{fr,en}.jsonl`, par exemple `orgs-prenoms`). Sans surcharge, toutes les règles
+des packs livrés sont actives, y compris celles désactivées par défaut.
 Node 26 exécute le TypeScript directement : aucune option ni dépendance n'est nécessaire (`erasableSyntaxOnly`
 dans `tsconfig.json` garantit que le moteur n'utilise que de la syntaxe effaçable). La sortie est déterministe
 (deux exécutions identiques).

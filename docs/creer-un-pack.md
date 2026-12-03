@@ -199,6 +199,7 @@ Une règle `"kind": "capitalized"` repère les suites d'au moins deux mots à ma
 }
 ```
 
+- `entityType` vaut toujours `"PERSON"` : le schéma refuse tout autre type.
 - `stopwords` : mots jamais pris pour un élément de nom, même avec une majuscule (mots outils, jours, mois, formules, titres). `particles` : admises entre un premier mot et la suite du nom (« Charles de Gaulle »). `notAfter` : une suite qui suit directement l'un de ces mots n'est pas proposée (« la Banque Cantonale »). `notBefore` : une suite suivie de l'un de ces mots est une organisation (« Alpimex SA »). Toutes ces listes se comparent **sans casse mais avec les accents** (« à » n'est pas « a »).
 - Le moteur dérive les scores de `score` : `score` hors début de phrase, `score − 0,1` en début de phrase ou de ligne, `score − 0,25` pour une suite entièrement en capitales. Un mot seul n'est jamais proposé. Une suite qui contient une autre détection de personne plus courte (prénom, nom, titre) gagne +0,15 ; le contexte s'ajoute comme pour les autres règles.
 - Ces détections ne servent ni à la fusion des noms adjacents ni à la propagation des noms dans le texte.
