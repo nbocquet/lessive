@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
@@ -56,7 +56,16 @@ describe("compare-ner-devices", () => {
       );
       const report = JSON.parse(stdout) as Record<string, { agreement: number; lines: number }>;
       for (const corpus of ["eval", "logs", "long"]) expect(report[corpus]!.agreement).toBe(1);
-      expect(report.eval!.lines).toBe(313);
+      // Le corpus d'évaluation s'agrandit avec les étapes : on le compte au lieu de figer sa taille.
+      const evalLines = ["fr", "en"].reduce(
+        (n, lang) =>
+          n +
+          readFileSync(resolve(`corpus/ner-${lang}.jsonl`), "utf8")
+            .split("\n")
+            .filter((l) => l.trim() !== "").length,
+        0,
+      );
+      expect(report.eval!.lines).toBe(evalLines);
     },
     120_000,
   );
