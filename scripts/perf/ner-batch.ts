@@ -1,22 +1,34 @@
 /**
- * Regroupement des segments en lots pour le pipeline `token-classification` (étape 7.3 de
- * docs/pistes-performances.md, abandonnée : le CLI et l'application web ne s'en servent pas ; seul
- * `scripts/perf/compare-ner-devices.ts --batch` l'active, pour que la mesure reste reproductible).
- * Le contrat `NerEngine.recognize` reste inchangé (R11) : chaque
- * appel du classifieur rend une promesse, mais les segments demandés pendant un même tour de la
- * boucle d'événements sont envoyés ensemble au modèle.
+ * Outil de mesure de l'étape 7.3 de docs/pistes-performances.md (NER par lots, abandonnée) : seul
+ * `compare-ner-devices.ts --batch` s'en sert. Ni le CLI, ni l'application web, ni le moteur
+ * `TransformersNerEngine` n'en dépendent ; le moteur livré reste un appel du modèle par segment.
  *
- * Les segments en attente sont triés par longueur puis découpés en lots d'au plus `maxBatch`
- * segments et `maxBatchChars` unités UTF-16 une fois complétés à la longueur du plus long (le
- * pipeline complète chaque lot au plus long : trier limite ce remplissage). Les lots partent l'un
- * après l'autre, jamais en parallèle. Aucun texte n'est retenu après la réponse.
+ * `createBatchingClassifier` : les segments demandés pendant un même tour de la boucle
+ * d'événements sont triés par longueur puis découpés en lots d'au plus `maxBatch` segments et
+ * `maxBatchChars` unités UTF-16 une fois complétés à la longueur du plus long (le pipeline complète
+ * chaque lot au plus long : trier limite ce remplissage). Les lots partent l'un après l'autre,
+ * jamais en parallèle. Aucun texte n'est retenu après la réponse.
  *
- * Le résultat d'un segment ne dépend pas de l'ordre des réponses, mais il diffère d'un appel isolé
- * dès que le lot contient d'autres segments : avec les poids q8, la quantification des activations
- * est calculée sur tout le lot. L'écart, mesuré dans docs/performances-cli.md (étape 7.3), est la
- * raison principale de l'abandon.
+ * `recognizeInBatches` : même traitement que `recognizeSegments` (src/ner/postprocess.ts), mais
+ * tous les segments d'un texte sont demandés sans attendre chaque réponse, pour être regroupés.
+ *
+ * Le résultat d'un segment diffère d'un appel isolé dès que le lot contient d'autres segments : avec
+ * les poids q8, la quantification des activations est calculée sur tout le lot. L'écart, mesuré
+ * dans docs/performances-cli.md (étape 7.3), est la raison principale de l'abandon.
  */
-import type { Classifier, RawToken } from "./postprocess.ts";
+import type { AnalysisContext, Detection } from "../../src/core/types/index.ts";
+import { filterContextualFalsePositives } from "../../src/ner/context-filter.ts";
+import { DEFAULT_MIN_SCORE } from "../../src/ner/options.ts";
+import {
+  buildDetections,
+  dedupeSpans,
+  groupRawTokens,
+  locateGroups,
+  segmentText,
+  type Classifier,
+  type NerSpan,
+  type RawToken,
+} from "../../src/ner/postprocess.ts";
 
 /** Appel du modèle sur plusieurs segments ; une liste de jetons bruts par segment, dans l'ordre. */
 export type BatchRunner = (texts: string[]) => Promise<readonly (readonly RawToken[])[]>;
@@ -108,4 +120,31 @@ export function createBatchingClassifier(
         schedule(() => void drain());
       }
     });
+}
+
+/**
+ * Détections NER d'un texte, comme `TransformersNerEngine.recognize` avec ses options par défaut
+ * (segments de 1 000 unités, recouvrement de 100, score minimal 0,5), segments demandés ensemble.
+ */
+export async function recognizeInBatches(
+  text: string,
+  classify: Classifier,
+  modelLabel: string,
+  nextId: AnalysisContext["nextId"],
+): Promise<Detection[]> {
+  const segments = segmentText(text).filter((segment) => segment.text.trim() !== "");
+  const results = await Promise.all(segments.map((segment) => classify(segment.text)));
+  const all: NerSpan[] = [];
+  segments.forEach((segment, i) => {
+    const { spans } = locateGroups(segment.text, groupRawTokens(results[i] as readonly RawToken[]));
+    for (const s of spans) {
+      if (s.score < DEFAULT_MIN_SCORE) continue;
+      all.push({ ...s, start: s.start + segment.offset, end: s.end + segment.offset });
+    }
+  });
+  return buildDetections(
+    filterContextualFalsePositives(text, dedupeSpans(all)),
+    modelLabel,
+    nextId,
+  );
 }

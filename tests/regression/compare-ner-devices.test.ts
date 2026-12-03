@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("../../scripts/perf/compare-ner-devices.ts", import.meta.url));
-const run = (args: string[]) =>
-  promisify(execFile)(process.execPath, [script, ...args], { timeout: 120_000 });
+const run = (args: string[], cwd?: string) =>
+  promisify(execFile)(process.execPath, [script, ...args], { timeout: 120_000, cwd });
 // Modèle déposé à la main, jamais téléchargé (models/README.md) : test sauté en son absence.
 const hasModel = existsSync(resolve("models/Xenova/camembert-ner/onnx/model_quantized.onnx"));
 
@@ -37,7 +38,11 @@ describe("compare-ner-devices", () => {
   it.skipIf(!hasModel)(
     "un lot d'un segment donne exactement les détections de la référence",
     async () => {
-      const { stdout } = await run(["parity", "--batch", "1", "--logs", "32", "--window", "8"]);
+      // Lancé hors du dépôt : corpus et modèle par défaut sont lus depuis la racine du dépôt.
+      const { stdout } = await run(
+        ["parity", "--batch", "1", "--logs", "32", "--window", "8"],
+        tmpdir(),
+      );
       const report = JSON.parse(stdout) as Record<string, { agreement: number; lines: number }>;
       for (const corpus of ["eval", "logs", "long"]) expect(report[corpus]!.agreement).toBe(1);
       expect(report.eval!.lines).toBe(313);

@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { createBatchingClassifier, planBatches } from "./batch-classifier.ts";
-import type { RawToken } from "./postprocess.ts";
+import {
+  createBatchingClassifier,
+  planBatches,
+  recognizeInBatches,
+} from "../../scripts/perf/ner-batch.ts";
+import { buildDetections, recognizeSegments, type RawToken } from "../../src/ner/postprocess.ts";
+import { fakeClassifier } from "../../src/ner/test-helpers.ts";
 
 /** Jeton factice qui rappelle la longueur du segment reçu (aucune valeur de texte). */
 const tokensFor = (text: string): RawToken[] => [
@@ -97,5 +102,39 @@ describe("createBatchingClassifier", () => {
     expect(() => createBatchingClassifier(run, { maxBatch: 2, maxBatchChars: 0 })).toThrow(
       RangeError,
     );
+  });
+});
+
+describe("recognizeInBatches", () => {
+  const lexicon = { Claire: "B-PER", Dubois: "I-PER", Nyon: "B-LOC", Acme: "B-ORG" };
+
+  it("donne les détections de recognizeSegments en demandant tous les segments ensemble", async () => {
+    const sentence = "Claire Dubois a écrit à Acme depuis Nyon, merci de répondre vite. ";
+    const text = sentence.repeat(80);
+    let id = 0;
+    const nextId = () => `d${++id}`;
+    const sequential = buildDetections(
+      await recognizeSegments(text, fakeClassifier(lexicon), { minScore: 0.5 }),
+      "modele",
+      nextId,
+    );
+    let waiting = 0;
+    let maxWaiting = 0;
+    const inner = fakeClassifier(lexicon);
+    id = 0;
+    const batched = await recognizeInBatches(
+      text,
+      async (segment) => {
+        maxWaiting = Math.max(maxWaiting, ++waiting);
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        waiting--;
+        return inner(segment);
+      },
+      "modele",
+      nextId,
+    );
+    expect(maxWaiting).toBe(inner.calls.length);
+    expect(maxWaiting).toBeGreaterThan(3);
+    expect(batched).toEqual(sequential);
   });
 });

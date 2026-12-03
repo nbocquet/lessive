@@ -44,18 +44,6 @@ export interface TransformersNerEngineOptions {
   modelFiles?: LocalModelFileSource;
   /** Nom du modèle repris dans `recognizerId` (défaut : `modelId`). Utile avec `modelFiles`. */
   modelLabel?: string;
-  /**
-   * Regroupe en un seul appel du modèle, par lots d'au plus `batchSize` segments, les segments
-   * demandés par des appels `recognize` concurrents (voir `batch-classifier.ts`). Absent : un
-   * appel du modèle par segment. Réservé aux mesures : le CLI et l'application web ne l'activent
-   * pas, car les détections changent avec la composition du lot (étape 7.3, abandonnée).
-   */
-  batchSize?: number;
-  /**
-   * Avec `batchSize` : taille maximale d'un lot complété au segment le plus long (segments ×
-   * longueur), en unités UTF-16. Défaut : sans limite.
-   */
-  batchChars?: number;
 }
 
 export const DEFAULT_NER_MODEL = "Xenova/distilbert-base-multilingual-cased-ner-hrl";

@@ -16,16 +16,23 @@
  * d'évaluation et les logs synthétiques. Les écarts sont imprimés sur stderr pour relecture : les
  * corpus sont synthétiques et versionnés ou générés.
  */
-import { env, LogLevel } from "@huggingface/transformers";
+import { env, LogLevel, pipeline } from "@huggingface/transformers";
 import { listSupportedBackends } from "onnxruntime-node";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createModelFileSource } from "../../src/cli/ner.ts";
-import type { Detection } from "../../src/core/types/index.ts";
+import type { AnalysisContext, Detection, NerEngine } from "../../src/core/types/index.ts";
+import { createLocalModelCache, LOCAL_MODEL_ID } from "../../src/ner/local-files.ts";
 import type { NerDevice } from "../../src/ner/options.ts";
+import type { RawToken } from "../../src/ner/postprocess.ts";
 import { TransformersNerEngine } from "../../src/ner/transformers-engine.ts";
+import { createBatchingClassifier, recognizeInBatches } from "./ner-batch.ts";
 import { LogGen } from "./synthetic-logs.ts";
+
+/** Racine du dépôt : le corpus et le modèle par défaut n'y sont pas relatifs au dossier courant. */
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 const DEVICES = ["cpu", "webgpu"] as const;
 const USAGE =
@@ -71,8 +78,11 @@ env.logLevel = LogLevel.NONE;
 env.fetch = () => Promise.resolve(new Response(null, { status: 404 }));
 globalThis.fetch = () => Promise.reject(new Error("NETWORK_FORBIDDEN"));
 
+// Un dossier donné en argument est relatif au dossier courant ; le défaut, à la racine du dépôt.
 const modelFiles = await createModelFileSource(
-  resolve(positionals[1] ?? "models/Xenova/camembert-ner"),
+  positionals[1] === undefined
+    ? resolve(ROOT, "models/Xenova/camembert-ner")
+    : resolve(positionals[1]),
 );
 
 // ---------- Corpus synthétiques ----------
@@ -90,7 +100,7 @@ function logLines(n: number): string[] {
 /** Phrases du corpus d'évaluation (`corpus/ner-*.jsonl`, synthétique et versionné). */
 function evalLines(): string[] {
   return ["fr", "en"].flatMap((lang) =>
-    readFileSync(resolve(`corpus/ner-${lang}.jsonl`), "utf8")
+    readFileSync(resolve(ROOT, `corpus/ner-${lang}.jsonl`), "utf8")
       .split("\n")
       .filter((l) => l.trim() !== "")
       .map((l) => (JSON.parse(l) as { text: string }).text),
@@ -105,12 +115,73 @@ function corpus(name: string, lines: number | undefined): string[] {
 
 // ---------- Moteur ----------
 
-function createEngine(options: { device: NerDevice; batchSize?: number; batchChars?: number }) {
-  return new TransformersNerEngine({
-    modelFiles,
+/** Sous-ensemble du pipeline `token-classification` sans agrégation, appelé sur un lot. */
+type BatchPipeline = ((texts: string[]) => Promise<RawToken[][]>) & {
+  dispose?: () => Promise<void>;
+};
+
+/**
+ * Moteur de mesure par lots (étape 7.3), propre à ce script : même chargement local que
+ * `TransformersNerEngine` (fichiers lus par `createModelFileSource`, aucune requête), puis les
+ * segments des appels `recognize` concurrents partent en lots (`ner-batch.ts`).
+ */
+class BatchedNerEngine implements NerEngine {
+  private pipe: BatchPipeline | null = null;
+  private classify: ((text: string) => Promise<readonly RawToken[]>) | null = null;
+  private readonly options: { device: NerDevice; batchSize: number; batchChars?: number };
+
+  constructor(options: { device: NerDevice; batchSize: number; batchChars?: number }) {
+    this.options = options;
+  }
+
+  async load(): Promise<void> {
+    const { batchSize, batchChars, device } = this.options;
+    // Le classifieur valide la taille de lot avant tout chargement : aucun état partiel sur erreur.
+    let loaded: BatchPipeline | null = null;
+    const classify = createBatchingClassifier(
+      (texts) => {
+        if (!loaded) throw new Error("NOT_LOADED");
+        return loaded(texts);
+      },
+      { maxBatch: batchSize, ...(batchChars === undefined ? {} : { maxBatchChars: batchChars }) },
+    );
+    env.allowLocalModels = true;
+    env.localModelPath = "/models/";
+    env.useCustomCache = true;
+    env.customCache = createLocalModelCache(modelFiles) as never;
+    loaded = (await pipeline("token-classification", LOCAL_MODEL_ID, {
+      dtype: "q8",
+      device,
+    })) as unknown as BatchPipeline;
+    this.pipe = loaded;
+    this.classify = classify;
+  }
+
+  recognize(text: string, ctx: AnalysisContext): Promise<Detection[]> {
+    if (!this.classify) throw new Error("NOT_LOADED");
+    return recognizeInBatches(text, this.classify, LOCAL_MODEL_ID, ctx.nextId);
+  }
+
+  async dispose(): Promise<void> {
+    const pipe = this.pipe;
+    this.pipe = null;
+    this.classify = null;
+    await pipe?.dispose?.();
+  }
+}
+
+/** Sans `--batch` : le moteur livré, un appel du modèle par segment (référence). */
+function createEngine(options: {
+  device: NerDevice;
+  batchSize?: number;
+  batchChars?: number;
+}): NerEngine {
+  if (options.batchSize === undefined) {
+    return new TransformersNerEngine({ modelFiles, device: options.device, dtype: "q8" });
+  }
+  return new BatchedNerEngine({
     device: options.device,
-    dtype: "q8",
-    ...(options.batchSize === undefined ? {} : { batchSize: options.batchSize }),
+    batchSize: options.batchSize,
     ...(options.batchChars === undefined ? {} : { batchChars: options.batchChars }),
   });
 }
@@ -120,7 +191,7 @@ const context = () => ({ nextId: () => `d${++ids}` });
 
 /** Analyse comme le CLI : fenêtres concurrentes avec lots, sinon une ligne après l'autre. */
 async function recognizeAll(
-  engine: TransformersNerEngine,
+  engine: NerEngine,
   lines: readonly string[],
   batched: boolean,
 ): Promise<Detection[][]> {

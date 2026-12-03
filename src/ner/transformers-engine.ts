@@ -14,7 +14,6 @@ import {
   type TransformersNerEngineOptions,
 } from "./options.ts";
 import { LOCAL_MODEL_ID, createLocalModelCache } from "./local-files.ts";
-import { createBatchingClassifier } from "./batch-classifier.ts";
 import {
   buildDetections,
   createProgressTracker,
@@ -50,7 +49,6 @@ function blockLocalModelRequests(env: {
 /** Sous-ensemble du pipeline utilisé ici (les types de Transformers.js sont trop larges). */
 interface TokenClassificationPipeline {
   (text: string): Promise<RawToken[]>;
-  (texts: string[]): Promise<RawToken[][]>;
   dispose?: () => Promise<void>;
 }
 
@@ -67,7 +65,6 @@ export class TransformersNerEngine implements NerEngine {
   readonly modelId: string;
   private readonly options: TransformersNerEngineOptions;
   private pipe: TokenClassificationPipeline | null = null;
-  private classify: Classifier | null = null;
   private loading: Promise<void> | null = null;
 
   constructor(options: TransformersNerEngineOptions = {}) {
@@ -119,29 +116,19 @@ export class TransformersNerEngine implements NerEngine {
       },
     })) as unknown as TokenClassificationPipeline;
     this.pipe = pipe;
-    const { batchSize, batchChars } = this.options;
-    // Sans agrégation : voir le commentaire du module.
-    this.classify =
-      batchSize === undefined
-        ? (segment) => pipe(segment)
-        : createBatchingClassifier((segments) => pipe(segments), {
-            maxBatch: batchSize,
-            ...(batchChars === undefined ? {} : { maxBatchChars: batchChars }),
-          });
     onProgress?.(1);
   }
 
   async recognize(text: string, ctx: AnalysisContext): Promise<Detection[]> {
-    const classify = this.classify;
-    if (!this.pipe || !classify) {
-      throw new Error("Le modèle NER n'est pas chargé : appeler load() d'abord.");
-    }
+    const pipe = this.pipe;
+    if (!pipe) throw new Error("Le modèle NER n'est pas chargé : appeler load() d'abord.");
+    // Sans agrégation : voir le commentaire du module.
+    const classify: Classifier = (segment) => pipe(segment);
     const spans = await recognizeSegments(text, classify, {
       maxChars: this.options.segmentChars,
       overlap: this.options.segmentOverlap,
       minScore: this.options.minScore ?? DEFAULT_MIN_SCORE,
       signal: ctx.signal,
-      parallel: this.options.batchSize !== undefined,
     });
     return buildDetections(spans, this.options.modelLabel ?? this.modelId, ctx.nextId);
   }
@@ -149,7 +136,6 @@ export class TransformersNerEngine implements NerEngine {
   async dispose(): Promise<void> {
     const pipe = this.pipe;
     this.pipe = null;
-    this.classify = null;
     this.loading = null;
     await pipe?.dispose?.();
   }

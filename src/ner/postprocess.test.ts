@@ -531,38 +531,6 @@ describe("recognizeSegments (textes longs)", () => {
     );
   });
 
-  it("en parallèle : mêmes entités, tous les segments demandés sans attendre", async () => {
-    const sentence = "Claire Dubois a écrit à Acme depuis Nyon, merci de répondre vite. ";
-    const text = sentence.repeat(80);
-    const sequential = await recognizeSegments(text, fakeClassifier(lexicon), { maxChars: 300 });
-    let waiting = 0;
-    let maxWaiting = 0;
-    const inner = fakeClassifier(lexicon);
-    const parallel = await recognizeSegments(
-      text,
-      async (segment) => {
-        maxWaiting = Math.max(maxWaiting, ++waiting);
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        waiting--;
-        return inner(segment);
-      },
-      { maxChars: 300, parallel: true },
-    );
-    expect(maxWaiting).toBe(inner.calls.length);
-    expect(maxWaiting).toBeGreaterThan(10);
-    expect(parallel).toEqual(sequential);
-  });
-
-  it("en parallèle : refuse un signal déjà annulé sans appeler le classifieur", async () => {
-    const classify = fakeClassifier(lexicon);
-    const controller = new AbortController();
-    controller.abort();
-    await expect(
-      recognizeSegments("Marie Curie", classify, { parallel: true, signal: controller.signal }),
-    ).rejects.toBeInstanceOf(AbortError);
-    expect(classify.calls).toEqual([]);
-  });
-
   it("texte court : un seul appel, positions exactes", async () => {
     const text = "Bonjour Marie Curie, de Nyon.";
     const classify = fakeClassifier(lexicon);
