@@ -32,7 +32,7 @@ La secrétaire présente le décompte. Les versements se font par virement sur l
 
 | Membre | Montant (CHF) | IBAN | Numéro AVS |
 |---|---:|---|---|
-| RAVESSOUD Odile | 1 800,00 | CH76 0000 0000 0112 2334 4 | 756.4242.0006.53 |
+| RAVESSOUD Odile | 1 800,00 | CH76 0000 0000 0112 2334 4 | 756.1234.5678.97 |
 | CUÉNOUD Jean-Pierre | 1 200,00 | CH86 0000 0000 0556 6778 8 | à communiquer |
 | Bulliard Maëlle | 1 200,00 | à communiquer | à communiquer |
 | de VALTREY Laurent | 1 200,00 | FR96 0000 0000 0009 8765 4321 098 | sans objet (résidence en France) |

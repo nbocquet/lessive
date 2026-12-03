@@ -37,7 +37,7 @@ const texts = Object.fromEntries(
 const MUST_REPLACE: Record<Name, readonly string[]> = {
   "08-fil-courriels-incident.txt": [
     "claire.martin@transcotiere.example.org",
-    "karim.benhalima@chablais-numerique.example.fr",
+    "karim.benhalima@chablais-numerique.example.org",
     "+41 22 555 01 12",
     "04 65 71 20 33",
     "06 39 98 21 47",
@@ -54,8 +54,8 @@ const MUST_REPLACE: Record<Name, readonly string[]> = {
     "Mme Rochaix",
   ],
   "09-dossier-sinistre.md": [
-    "756.4242.0004.17",
-    "756.4242.0005.85",
+    "756.1234.5678.97",
+    "756.9217.0769.85",
     "2 87 03 74 999 201 85",
     "1 84 09 74 999 317 68",
     "CHE-000.314.154",
@@ -86,7 +86,7 @@ const MUST_REPLACE: Record<Name, readonly string[]> = {
   ],
   "11-proces-verbal-conseil.md": [
     "CHE-001.234.500",
-    "756.4242.0006.53",
+    "756.1234.5678.97",
     "CH86 0000 0000 0556 6778 8",
     "FR96 0000 0000 0009 8765 4321 098",
     "greffe@regie-eaux.example.org",
@@ -135,16 +135,26 @@ describe.each(FILES)("exemple %s", (name) => {
   it("n'utilise que des domaines et des adresses IP réservés à la documentation (R10)", () => {
     const text = texts[name];
     for (const [, host] of text.matchAll(/[\w.+-]+@([\w.-]+\.[a-z]{2,})/gu)) {
-      expect(host, "domaine de courriel").toMatch(/(?:^|\.)example\.(?:org|com|fr)$/u);
+      expect(host, "domaine de courriel").toMatch(/(?:^|\.)example\.(?:org|com)$/u);
     }
     for (const [, host] of text.matchAll(/https?:\/\/([\w.-]+)/gu)) {
-      expect(host, "domaine d'URL").toMatch(/(?:^|\.)example\.(?:org|com|fr)$|^10\./u);
+      expect(host, "domaine d'URL").toMatch(/(?:^|\.)example\.(?:org|com)$|^10\./u);
     }
     for (const [ip] of text.matchAll(/\b\d{1,3}(?:\.\d{1,3}){3}\b/gu)) {
       if (NUMEROTATIONS.has(ip)) continue;
       expect(ip, "IPv4").toMatch(/^(?:192\.0\.2|198\.51\.100|203\.0\.113|10)\./u);
     }
     expect(text).not.toMatch(/anonymis/iu);
+  });
+
+  it("n'utilise que des numéros français des plages de fiction de l'ARCEP", () => {
+    // Plan national de numérotation : 04 65 71 et 06 39 98 (01 99 00, 02 61 91, 03 53 01, 05 36 49).
+    const fiction = /^0(?:199 ?00|261 ?91|353 ?01|465 ?71|536 ?49|639 ?98)/u;
+    const found = [...texts[name].matchAll(/(?:\+33 ?|\b0)[1-9](?: ?\d{2}){4}\b/gu)];
+    for (const [phone] of found) {
+      const national = phone.replace(/^\+33 ?/u, "0").replace(/\s/gu, "");
+      expect(national, `${phone} (numéro français)`).toMatch(fiction);
+    }
   });
 
   it("ne contient que des numéros à clé valide, tous détectés comme tels", async () => {

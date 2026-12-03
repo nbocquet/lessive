@@ -47,9 +47,9 @@ commune (3 chiffres), numéro d'ordre (3 chiffres), clé (2 chiffres).
 
 ### SIRET (`FR_SIRET`) et SIREN (`FR_SIREN`)
 
-- SIRET : 14 chiffres (SIREN de 9 chiffres + NIC de 5 chiffres), écrits `123 456 782 00010`, `12345678200010`,
-  `123456782 00010`, séparateurs espace, point, espace insécable (U+00A0) ou fine insécable (U+202F). Validé par Luhn (exception La Poste dans le validateur).
-- SIREN : 9 chiffres, `123 456 782`, `123.456.782` ou `123456782`. **Le contexte est obligatoire** (SIREN, RCS, immatriculé,
+- SIRET : 14 chiffres (SIREN de 9 chiffres + NIC de 5 chiffres), écrits `002 345 676 00015`, `00234567600015`,
+  `002345676 00015`, séparateurs espace, point, espace insécable (U+00A0) ou fine insécable (U+202F). Validé par Luhn (exception La Poste dans le validateur).
+- SIREN : 9 chiffres, `002 345 676`, `002.345.676` ou `002345676`. **Le contexte est obligatoire** (SIREN, RCS, immatriculé,
   entreprise, société, raison sociale, Kbis, SAS, SARL…), car un nombre de 9 chiffres sur 10 passe Luhn.
 - Un SIREN n'est jamais détecté à l'intérieur d'un SIRET : le motif SIREN refuse un numéro suivi de 5 chiffres
   (le NIC) ou de tout autre chiffre, et refuse un début précédé d'un chiffre. Cela vaut aussi quand la clé du
@@ -133,8 +133,9 @@ dépasse le budget du contrôle ReDoS statique (mémoire et temps) : il n'est pa
 Tous les séparateurs blancs (NIR, SIRET, SIREN, téléphones, code postal et commune) acceptent l'espace ordinaire, l'espace insécable (U+00A0) et l'espace fine insécable (U+202F) ; `tests/cases.json` contient des cas avec chacune, et `tests/cross.json` 2 cas croisés (tous packs actifs).
 
 `tests/cases.json` ne contient que des valeurs synthétiques : clés NIR et clés de Luhn calculées, jamais de vrais numéros.
-Les SIREN `123456782` et `987654324` sont des suites construites pour passer Luhn ; ils peuvent coïncider par hasard avec
-une entreprise réelle. Les téléphones ont été choisis dans des plages que l'on sait réservées à la fiction (01 99 00, 06 39 98,
+Les SIREN `002345676` et `009876541` sont des suites construites pour passer Luhn. Ils commencent par `00` ; le 3 décembre 2026,
+ni eux ni leurs SIRET de test ne figuraient dans l'annuaire public des entreprises (les suites `123456782` et `987654324`, utilisées
+auparavant, y figuraient : elles ont été remplacées). Les téléphones ont été choisis dans des plages que l'on sait réservées à la fiction (01 99 00, 06 39 98,
 07 38 76, 04 65 71), non vérifiées auprès de l'ARCEP pendant cette recherche.
 
 ## Limites connues

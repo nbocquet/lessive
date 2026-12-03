@@ -2,7 +2,7 @@
 
 Onze textes pour essayer Lessive sans utiliser vos propres documents : sept courts (01 à 07), puis quatre plus longs et plus réalistes (08 à 11). Ouvrez-en un, copiez-le dans l'application ou importez le fichier avec « Ou importer un fichier texte (.txt, .md) », puis suivez le parcours : vérification, résultat, réponse du LLM. Le journal `.log` se colle dans l'application ou se traite avec le CLI (`lessive docs/exemples/07-acces-nginx.log`) ; les exemples 08 à 11 se prêtent aussi au CLI (`lessive wash`, `lessive clean`).
 
-**Toutes les données sont inventées** ([R10](../../CONTRIBUTING.md#données-synthétiques-r10)) : noms fabriqués, courriels en `example.org`, `example.com` ou `example.fr`, adresses IP réservées à la documentation (`192.0.2.0/24`, `198.51.100.0/24`, `2001:db8::/32`), numéros français des plages réservées à la fiction, IBAN et carte bancaire d'essai publiés, clés de contrôle (AVS, NIR, SIREN, SIRET) calculées. Toute ressemblance avec une personne réelle serait fortuite.
+**Toutes les données sont inventées** ([R10](../../CONTRIBUTING.md#données-synthétiques-r10)) : noms fabriqués, courriels en `example.org`, `example.com` ou `example.fr` (08 à 11 : `example.org` et `example.com` seulement), adresses IP réservées à la documentation (`192.0.2.0/24`, `198.51.100.0/24`, `2001:db8::/32`), numéros français des plages réservées à la fiction, IBAN et carte bancaire d'essai publiés, clés de contrôle (AVS, NIR, SIREN, SIRET) calculées. Toute ressemblance avec une personne réelle serait fortuite.
 
 | Fichier | Situation | Ce qu'il montre |
 |---|---|---|
@@ -35,17 +35,19 @@ Ces quatre textes sont plus longs (de 4 à 24 Ko) et ressemblent à ce qu'on col
 
 ### Comment ils ont été construits
 
-- **Numéros à clé valide, mais inventés.** Les clés sont calculées avec les validateurs du dépôt (EAN-13 pour l'AVS, modulo 97 pour le NIR et les IBAN, Luhn pour SIREN et SIRET, modulo 11 pour l'IDE) : sans clé valide, Lessive ne les reconnaîtrait pas. Pour qu'ils ne désignent rien de réel autant que possible :
-  - les IBAN sont des exemples publiés (`CH93 0076 2011 6238 5295 7`, `CH56 0483 5012 3456 7800 9`, `FR14 2004 1010 0505 0001 3M02 606`) ou ont un code banque `00000`, qui n'existe pas ;
-  - les cartes sont les numéros d'essai des prestataires de paiement (`4012 8888 8888 1881`, `5105 1051 0510 5100`) ;
-  - les NIR ont un code de commune `999`, qui n'existe dans aucun département ;
-  - les SIREN commencent par `00` ; le 3 décembre 2026, aucun ne figurait dans l'annuaire public des entreprises (recherche faite sur les numéros, pas sur des noms) ;
-  - les numéros AVS (`756.4242.…`) et les IDE (`CHE-000.…`, `CHE-001.…`, `CHE-003.…`) suivent des motifs répétitifs : leur clé est juste, mais il n'existe pas de registre public qui permette de vérifier qu'ils ne sont attribués à personne.
-- **Téléphones.** Les numéros français sont dans les plages réservées à la fiction (`04 65 71 xx xx`, `06 39 98 xx xx`). La Suisse n'en publie pas à notre connaissance : les numéros suisses sont de forme `… 555 01 xx`, inventée, sans garantie qu'ils ne soient pas attribués.
-- **Adresses IP, domaines.** Plages de documentation (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`), adresses privées `10.x`, domaines `example.org`, `example.com` et `example.fr` (et leurs sous-domaines).
+- **Numéros à clé valide, mais inventés.** Les clés sont calculées avec les validateurs du dépôt (EAN-13 pour l'AVS, modulo 97 pour le NIR et les IBAN, Luhn pour SIREN et SIRET, modulo 11 pour l'IDE) : sans clé valide, Lessive ne les reconnaîtrait pas. Pour qu'ils ne désignent rien de réel, la règle est : un numéro officiel de test quand il existe, sinon un numéro que l'on a vérifié absent du registre public, sinon un numéro construit pour ne pas pouvoir exister.
+  - **IBAN** : exemples publiés (`CH93 0076 2011 6238 5295 7`, `CH56 0483 5012 3456 7800 9`, `FR14 2004 1010 0505 0001 3M02 606`), ou code banque `00000`, qui n'existe pas (`CH76 0000 …`, `CH86 0000 …`, `CH52 0000 …`, `FR93 0000 …`, `FR96 0000 …`).
+  - **Cartes** : numéros d'essai des prestataires de paiement (`4012 8888 8888 1881`, `5105 1051 0510 5100`).
+  - **AVS** : les deux numéros d'exemple publiés dans la documentation eCH, `756.1234.5678.97` et `756.9217.0769.85` (ce dernier est aussi celui de l'exemple 01). Les numéros AVS ne se vérifient dans aucun registre public : on n'en a pas fabriqué d'autres.
+  - **NIR** : code de commune `999`, qui n'existe dans aucun département, avec le département 74 ; aucun registre à interroger.
+  - **SIREN et SIRET** : numéros commençant par `00`. Le 3 décembre 2026, ni les SIREN ni les SIRET de ces quatre exemples (08 à 11) ne figuraient dans l'annuaire public des entreprises (interrogé par numéro, jamais par nom). Les suites `123 456 782` et `987 654 324`, utilisées d'abord dans l'exemple 04 et dans les tests du pack français, y figuraient : elles ont été remplacées par `002 345 676` et `009 876 541` (SIRET dérivés `002 345 676 00015` et `009 876 541 00427`), eux aussi absents.
+  - **IDE** : `CHE-000.…`, `CHE-001.…`, `CHE-003.…`, tous absents du registre IDE (service public `GetByUID`, interrogé par numéro, avec un numéro réel en témoin positif).
+  - **Plaques** : la plaque suisse `GE 000 000` (les numéros commencent à 1) et la plaque française `SS-482-KV` (le système d'immatriculation français n'attribue ni la combinaison `SS`, ni les lettres I, O et U).
+- **Téléphones.** Les numéros français sont tous dans les plages que l'ARCEP réserve aux œuvres audiovisuelles (`04 65 71`, `06 39 98`, selon le plan national de numérotation en vigueur au 1er janvier 2026). La Suisse n'en publie pas, d'après ce que nous avons pu consulter : les numéros suisses sont de forme `… 555 01 xx`, inventée ; on n'a pas pu vérifier qu'aucun n'est attribué.
+- **Adresses IP, domaines.** Plages de documentation (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`), adresses privées `10.x`, domaines `example.org` et `example.com` et leurs sous-domaines, seuls domaines réservés par la RFC 2606. `example.fr` et `example.ch`, eux, sont enregistrés par des tiers : les exemples 08 à 11 les évitent (l'exemple 04 utilise encore `example.fr`).
 - **Sociétés et personnes.** Toutes sont inventées ; des noms de communes réelles servent de décor (Gingins, Vulbens, Prévessin-Moëns…), car ce sont justement des pièges pour le modèle.
 - **Pas de jeton ou de clé à la forme connue.** Les formes reconnues par Lessive (AWS, GitHub, Slack, Stripe, JWT, clé PEM…) sont refusées en clair par le garde-fou du dépôt ([`packs/_tools/no-secrets.test.ts`](../../packs/_tools/no-secrets.test.ts)) et par GitHub. L'exemple 10 contient donc des mots de passe (reconnus par leur contexte) et des jetons **sans forme connue** (que Lessive ne reconnaît pas, voir plus bas). Les formes connues sont couvertes par les tests des règles, avec le premier caractère en `\uXXXX`.
-- **Un test les garde.** [`tests/regression/exemples-costauds.test.ts`](../../tests/regression/exemples-costauds.test.ts) vérifie, sans modèle, que les valeurs listées sont remplacées, que tous les numéros à clé sont valides et détectés, que les domaines et adresses IP restent réservés à la documentation, et que les variantes de l'exemple 08 se rattachent comme décrit ci-dessous.
+- **Un test les garde.** [`tests/regression/exemples-costauds.test.ts`](../../tests/regression/exemples-costauds.test.ts) vérifie, sans modèle, que les valeurs listées sont remplacées, que tous les numéros à clé sont valides et détectés, que les domaines et adresses IP restent réservés à la documentation, que les numéros français sont dans les plages de fiction de l'ARCEP, et que les variantes de l'exemple 08 se rattachent comme décrit ci-dessous.
 
 ### Comment les relire
 
@@ -90,7 +92,7 @@ Le CLI traite **ligne par ligne**, sans contexte entre lignes : un nom sur une l
 **Pièges volontaires.**
 
 - `MARCHISET-DUBOSSON Solène`, `Solène Marchiset-Dubosson`, `S. Marchiset-Dubosson`, `Mme Marchiset`, `Mme M.` : une même personne, une famille avec `M. Marchiset` (le conjoint, qui porte le même nom de famille).
-- Plaques d'immatriculation suisse (`GE 482 913`) et française (`FG-482-KV`).
+- Plaques d'immatriculation suisse (`GE 000 000`) et française (`SS-482-KV`).
 - Organisations contenant un prénom ou un nom propre : `Carrosserie Sainte-Anne SARL`, `Atelier Marchiset Menuiserie SARL`, `Maison Corbaz & Cie SA`.
 - Communes rares : Vulbens, Neydens, Chevrier, Thônex, Carouge.
 - Un numéro AVS communiqué par erreur par la partie adverse, deux cartes bancaires dans une note interne.
@@ -98,7 +100,7 @@ Le CLI traite **ligne par ligne**, sans contexte entre lignes : un nom sur une l
 
 **Règles seules.** Tous les numéros à clé (AVS, NIR, IDE, SIREN, SIRET, IBAN CH et FR, cartes), les courriels, téléphones, dates (toutes les formes présentes, y compris `1er décembre 2026`), adresses IP, URL (dont `http://10.4.2.15:8080/…`) et adresses postales sont remplacés, y compris dans les cellules de tableau. Les personnes ayant un prénom connu sont repérées. Il reste en clair : les lieux (`Annemasse`, `Vulbens`, `Chevrier`, `Carouge`), les organisations (`Assurances du Bout du Lac`, `Carrosserie Sainte-Anne`, `Mutuelle du Salève`), les plaques, le login `solene.marchiset`, le nom d'hôte `pc-sinistres-12.interne.example.org`, `A. Rambaldi` et `W. Sauthier` (initiale et nom), `Marchiset-` dans `MARCHISET-DUBOSSON Solène` (seul `DUBOSSON Solène` est repéré, comme une personne distincte de `Solène Marchiset-Dubosson`). `Maison Corbaz` est pris pour une personne. Dans les deux modes, `Mme Marchiset` reçoit le repère de `M. Bastien Marchiset` (même nom de famille : deux personnes à séparer à la main). Le « 3 » de `1211 Genève 3` reste ([#33](https://github.com/nbocquet/lessive/issues/33)).
 
-**Avec le modèle.** `MARCHISET-DUBOSSON Solène` se rattache à `Solène Marchiset-Dubosson` ; les lieux et les organisations sont remplacés. `S. Marchiset-Dubosson` et `Mme M.` restent des repères séparés. Restent en clair : les plaques, `solene.marchiset`, le nom d'hôte. Faux positifs : `S-2026` dans le numéro de dossier est pris pour un lieu, `Numéro AVS`, `Poste`, `Caisse`, `Visa`, `Mastercard` pour des organisations, `Française` et `permis G` pour des lieux, et la plaque `GE 482 913` devient `[ORGANISATION] 482 913` (le numéro reste visible).
+**Avec le modèle.** `MARCHISET-DUBOSSON Solène` se rattache à `Solène Marchiset-Dubosson` ; les lieux et les organisations sont remplacés. `S. Marchiset-Dubosson` et `Mme M.` restent des repères séparés. Restent en clair : les plaques, `solene.marchiset`, le nom d'hôte. Faux positifs : `S-2026` dans le numéro de dossier est pris pour un lieu, `Numéro AVS`, `Poste`, `Caisse`, `Visa`, `Mastercard` pour des organisations, `Française` et `permis G` pour des lieux.
 
 ### 10 — Ticket d'incident technique
 
