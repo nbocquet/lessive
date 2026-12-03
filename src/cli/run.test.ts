@@ -206,6 +206,78 @@ describe("run avec moteur injecté", () => {
     expect(engine.dispose).toHaveBeenCalledOnce();
   });
 
+  it("regroupe en une écriture les lignes d'un même bloc, dans l'ordre et sans perte", async () => {
+    const writes: string[] = [];
+    const stdout = new Writable({
+      write(chunk, _encoding, callback) {
+        writes.push(Buffer.from(chunk).toString("utf8"));
+        callback();
+      },
+    });
+    const code = await run(["--ner", "modele-local"], {
+      stdin: Readable.from([Buffer.from("\uFEFFun\r\ndeux\n"), Buffer.from("trois\nquatre")]),
+      stdout,
+      stderr: capture().stream,
+      loadNer: async () => fakeNer(),
+    });
+    expect(code).toBe(0);
+    // Une écriture par bloc d'entrée (le producteur lent n'attend pas), puis la ligne finale sans LF.
+    expect(writes).toEqual(["\uFEFFun\r\ndeux\n", "trois\n", "quatre"]);
+  });
+
+  it("vide le tampon dès qu'il atteint sa taille limite et borne les lignes en attente", async () => {
+    const line = `${"x".repeat(999)}\n`;
+    const writes: number[] = [];
+    let unblock: (() => void) | undefined;
+    let notifyFirstWrite: () => void = () => undefined;
+    const firstWrite = new Promise<void>((resolve) => {
+      notifyFirstWrite = resolve;
+    });
+    let blocked = true;
+    const stdout = new Writable({
+      write(chunk, _encoding, callback) {
+        writes.push(chunk.length);
+        if (blocked) {
+          unblock = callback;
+          notifyFirstWrite();
+        } else callback();
+      },
+    });
+    const engine = fakeNer();
+    const running = run(["--ner", "modele-local"], {
+      // Un seul bloc de 300 lignes (300 Kio) : seul le plafond du tampon déclenche l'écriture.
+      stdin: Readable.from([Buffer.from(line.repeat(300))]),
+      stdout,
+      stderr: capture().stream,
+      loadNer: async () => engine,
+    });
+    await firstWrite;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(writes).toEqual([5 * 1000]);
+    expect(engine.recognize).toHaveBeenCalledTimes(5);
+    blocked = false;
+    unblock!();
+    expect(await running).toBe(0);
+    expect(engine.recognize).toHaveBeenCalledTimes(300);
+    expect(writes.reduce((a, b) => a + b, 0)).toBe(300 * 1000);
+    expect(writes.slice(0, -1).every((size) => size >= 4 * 1024)).toBe(true);
+    expect(Math.max(...writes)).toBeLessThanOrEqual(4 * 1024 + 1000);
+  });
+
+  it("émet les lignes déjà masquées avant une ligne trop longue", async () => {
+    const stdout = capture();
+    const stderr = capture();
+    const code = await run(["--ner", "modele-local"], {
+      stdin: Readable.from([Buffer.from(`a\nb\n${"x".repeat(200_001)}\nc\n`)]),
+      stdout: stdout.stream,
+      stderr: stderr.stream,
+      loadNer: async () => fakeNer(),
+    });
+    expect(code).toBe(1);
+    expect(stdout.text()).toBe("a\nb\n");
+    expect(stderr.text()).toMatch(/LINE_TOO_LONG, ligne 3/);
+  });
+
   it("termine avec le code 1 sur EPIPE et libère le moteur", async () => {
     const engine = fakeNer();
     const stderr = capture();
@@ -216,7 +288,8 @@ describe("run avec moteur injecté", () => {
     });
     expect(
       await run(["--ner", "modele-local"], {
-        stdin: Readable.from([Buffer.from("texte\nsuivant\n")]),
+        // Un bloc par ligne : l'écriture du premier échoue avant la lecture du suivant.
+        stdin: Readable.from([Buffer.from("texte\n"), Buffer.from("suivant\n")]),
         stdout,
         stderr: stderr.stream,
         loadNer: async () => engine,
@@ -242,7 +315,7 @@ describe("run avec moteur injecté", () => {
       },
     });
     const running = run(["--ner", "modele-local"], {
-      stdin: Readable.from([Buffer.from("texte\nsuivant\n")]),
+      stdin: Readable.from([Buffer.from("texte\n"), Buffer.from("suivant\n")]),
       stdout,
       stderr: stderr.stream,
       signal: controller.signal,

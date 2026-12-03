@@ -27,8 +27,13 @@ export class LineError extends Error {
 /**
  * Lecture à la demande : seul le bloc courant et la ligne en construction sont retenus.
  * Le découpage sur l'octet LF est sûr en UTF-8 ; le décodeur strict valide chaque fragment.
+ * `afterChunk` est attendu une fois toutes les lignes d'un bloc rendues, avant d'attendre le
+ * suivant : l'appelant y vide ce qu'il retient, sans jamais bloquer sur une entrée au repos.
  */
-export async function* readLines(input: AsyncIterable<Uint8Array>): AsyncGenerator<InputLine> {
+export async function* readLines(
+  input: AsyncIterable<Uint8Array>,
+  afterChunk?: () => Promise<void>,
+): AsyncGenerator<InputLine> {
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   let pending = "";
   let bom = "";
@@ -79,6 +84,7 @@ export async function* readLines(input: AsyncIterable<Uint8Array>): AsyncGenerat
       lineNumber++;
       offset = newline + 1;
     }
+    await afterChunk?.();
   }
   append(decode(), true);
   if (pending.length > 0 || bom.length > 0) {
