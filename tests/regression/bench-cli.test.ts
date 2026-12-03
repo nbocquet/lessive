@@ -268,4 +268,37 @@ describe("métrologie du CLI", () => {
       await rm(directory, { recursive: true, force: true });
     }
   }, 20000);
+  it("mesure le coût de chaque règle, sans valeur dans le rapport", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "lessive-bench-rules-"));
+    const json = join(directory, "rules.json");
+    const bench = fileURLToPath(new URL("../../scripts/perf/bench-cli.ts", import.meta.url));
+    try {
+      await promisify(execFile)(process.execPath, [
+        bench,
+        "--scenarios",
+        "rules",
+        "--sample-lines",
+        "200",
+        "--dir",
+        directory,
+        "--json",
+        json,
+      ]);
+      const report = JSON.parse(await readFile(json, "utf8"));
+      const detail = report.engineMeasurements.filter(
+        (m: { scenario: string }) => m.scenario === "rules-detail",
+      );
+      const registry = await loadRules(true);
+      expect(detail).toHaveLength(registry.length);
+      for (const m of detail) {
+        expect(m.label).toMatch(/^[a-z-]+\/[a-z0-9-]+$/);
+        expect(m.values).toHaveLength(3);
+        expect(m.values.every((v: number) => v >= 0)).toBe(true);
+      }
+      const section = report.sections.find((s: { id: string }) => s.id === "rules-detail");
+      expect(section.rows.length).toBeLessThanOrEqual(25);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 60000);
 });
