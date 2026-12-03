@@ -369,3 +369,34 @@ Dans le processus (trois relevés concordants à ±0,5 ms, `performance.now()` d
 - Ne charger que les règles de la langue demandée (`--language fr` ou `en`) : mesuré en processus sur `createAnalyzer`, 5,6 ms avec les 147 règles, 4,9 ms avec les 118 règles `fr` ou `any`, 5,2 ms avec les 134 règles `en` ou `any` (instances chaudes) : moins d'une milliseconde, uniquement quand la langue est précisée.
 
 **Pistes non essayées, hors de ces « gains simples »** : regrouper le CLI en un seul fichier à la compilation (supprime la résolution et le chargement de 99 fichiers, mais ajoute un outil de compilation et change la structure de `dist-cli/`), cache de code V8 sur disque (`module.enableCompileCache()`, qui écrit dans un dossier partagé et charge du code depuis lui : écarté pour la confidentialité et la sûreté du chargement), instantané V8 (exige un drapeau de ligne de commande que le binaire `lessive` ne peut pas imposer). Chacune se discuterait avec le mainteneur ; sans elles, le démarrage reste dominé par Node (78 ms) et la compilation des modules.
+
+## Étape 7.2.4 — `--language` remesuré après les étapes précédentes (3 décembre 2026)
+
+**Critère.** Recommander `--language fr` ou `en` dans le README si le gain reste net. **Résultat : le gain reste net (−10 à −13 %)**, mais il se paie en détections perdues sur un texte de l'autre langue ou mixte : la recommandation est donc limitée aux fichiers monolingues.
+
+**Environnement.** Apple M4, Node v26.14.0, macOS/Darwin 27.2.0, sur secteur, machine de bureau en usage normal ; charge sur une minute au début de chaque série : 1,63, 1,58 et 1,73. Build de la branche 7.2.2 (donc avec les gains de 7.2.1 et 7.2.2). Sept séries alternées par corpus, `all`, `fr`, `en` dans un ordre inversé une série sur deux, un échauffement de chaque valeur exclu, `wash` avec `-o`, durée mesurée par le parent (démarrage inclus).
+
+```bash
+npm run build:cli
+node LANGAB 7 CORPUS dist-cli/src/cli/main.js      # LANGAB : boucle alternant wash CORPUS --language all|fr|en -o sortie
+node scripts/perf/language-loss.ts                 # détections perdues sur les cas des packs
+```
+
+Corpus synthétiques : `logs` = 63 000 lignes de logs du banc plus 3 000 lignes de formes de dates variées (5,9 Mo, graine 777) ; `prose-fr` = les exemples inventés 01 à 04 de `docs/exemples/` répétés jusqu'à 5 Mo ; `prose-en` = l'exemple 05 répété jusqu'à 5 Mo.
+
+| Corpus | `all` (s) | `fr` | `en` |
+|---|---:|---:|---:|
+| logs | 3,390 (3,336–3,440) | 2,952 (**−12,9 %**) | 3,033 (−10,5 %) |
+| prose française | 4,879 (4,837–4,948) | 4,236 (**−13,2 %**) | 4,328 (−11,3 %) |
+| prose anglaise | 3,906 (3,876–4,058) | 3,435 (−12,1 %) | 3,488 (**−10,7 %**) |
+
+Les valeurs en gras sont celles où la langue du filtre est celle du texte. Pour mémoire, la référence v0.2.0 donnait −12,9 % (`fr`) et −8,3 % (`en`) sur 30 000 lignes de logs ; les étapes 7.2.1 et 7.2.2 ont accéléré l'ensemble, et l'écart relatif reste du même ordre. Le gain ne dépend pas de la taille du fichier : il vient des 13 règles de dates `fr` et des 29 règles de dates `en` (seules règles propres à une langue ; 105 règles valent pour les deux) qu'on n'évalue pas, plus le filtrage des mots de contexte par langue (`apply-context.ts`).
+
+**Ce que le filtre fait perdre.** `scripts/perf/language-loss.ts` rejoue les 608 cas de `tests/cases.json` des packs (textes synthétiques versionnés) avec et sans filtre et compte ceux dont les détections changent :
+
+| Filtre | Cas de la même langue | Cas d'une autre langue | Cas sans langue |
+|---|---:|---:|---:|
+| `fr` | 1 sur 432 | **39 sur 164 (24 %)** | 0 sur 12 |
+| `en` | 1 sur 152 | **69 sur 444 (16 %)** | 0 sur 12 |
+
+Sur les cas de l'autre langue, les types perdus sont surtout des dates (31 avec `fr`, 38 avec `en`), puis des personnes (6 avec `fr`, 20 avec `en`), des lieux et quelques identifiants (`FR_NIR`, `FR_SIREN`, téléphones, secrets) : le filtre retire aussi les mots de contexte de l'autre langue, qui relèvent ou confirment ces détections. Le seul écart sur un cas de la même langue est une date au format de l'autre langue dans un cas de test. Sur le corpus de logs, la sortie diffère aussi (4 279 648 octets avec `all`, 4 283 318 avec `fr`, 4 288 977 avec `en`) à cause des 3 000 lignes de dates en toutes lettres : le filtre n'est « sans effet » que sur des logs aux horodatages numériques, comme ceux du scénario `language` du banc (sortie identique de 2 104 070 octets). D'où la formulation du README : environ 12 % de durée en moins sur un fichier d'une seule langue, à éviter sur un texte mixte.
