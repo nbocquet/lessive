@@ -1,0 +1,472 @@
+Fil exporté : « Incident billetterie mobile — week-end du 21 novembre 2026 »
+Vingt-deux messages, du plus ancien au plus récent. Tous les noms, sociétés et numéros sont inventés.
+
+======================================================================
+Message 1/22
+De : Aïcha Tounkara <aicha.tounkara@datalpe.example.com>
+À : Ismaël Brandalet <ismael.brandalet@datalpe.example.com>
+Cc : Camille Martin <camille.martin@datalpe.example.com>
+Date : samedi 21 novembre 2026, 07:03
+Objet : Alerte : validation des billets en échec (TCO-PROD)
+
+Bonjour Ismaël,
+
+L'astreinte vient de recevoir une série d'alertes : depuis 06 h 40, toutes les validations de billets mobiles échouent sur le réseau Transcôtière. Les contrôleurs de Nyon et de Gland signalent des écrans rouges. Le tableau de bord est ici : https://supervision.datalpe.example.com/d/billetterie-prod
+
+Je t'appelle dans deux minutes, sinon tu peux me joindre sur mon mobile.
+
+aïcha
+
+--
+Aïcha Tounkara
+Support applicatif niveau 2
+Datalpe Sàrl, chemin des Mésanges 9, 1020 Renens
+Tél. direct : +41 21 555 01 47 — Mobile : +41 79 555 01 48
+
+======================================================================
+Message 2/22
+De : Ismaël Brandalet <ismael.brandalet@datalpe.example.com>
+À : Claire Martin <claire.martin@transcotiere.example.org>, Jean Dupont <jean.dupont@transcotiere.example.org>
+Cc : Aïcha Tounkara <aicha.tounkara@datalpe.example.com>, Camille Martin <camille.martin@datalpe.example.com>
+Date : samedi 21 novembre 2026, 07:31
+Objet : Incident billetterie mobile : point de situation à 07 h 30
+
+Bonjour Madame Martin, bonjour Monsieur Dupont,
+
+Nous confirmons un incident majeur sur la validation des billets mobiles depuis 06 h 40. Cause probable : l'échange sécurisé avec la passerelle du partenaire français est rompu. Nous cherchons côté certificats.
+
+Les billets déjà achetés ne sont pas perdus ; les voyageurs peuvent montrer leur code à un contrôleur, qui valide à la main. Je vous tiens au courant toutes les 30 minutes.
+
+Ismaël Brandalet
+Responsable exploitation
+Datalpe Sàrl — IDE : CHE-003.141.507
+chemin des Mésanges 9, 1020 Renens
+Tél. : +41 21 555 01 20 | Mobile d'astreinte : +41 79 555 01 21
+
+======================================================================
+Message 3/22
+De : Claire Martin <claire.martin@transcotiere.example.org>
+À : Ismaël Brandalet <ismael.brandalet@datalpe.example.com>
+Cc : Jean Dupont <jean.dupont@transcotiere.example.org>, Sandrine Fumeaux <sandrine.fumeaux@transcotiere.example.org>, Thibault Meyrat <thibault.meyrat@transcotiere.example.org>
+Date : samedi 21 novembre 2026, 07:44
+Objet : RE: Incident billetterie mobile : point de situation à 07 h 30
+
+Bonjour Ismaël,
+
+Merci. J'ajoute Sandrine Fumeaux (direction commerciale) et Thibault Meyrat (communication) en copie. Pouvez-vous nous donner une heure de rétablissement estimée avant 08 h 30 ? Thibault doit décider s'il publie un message sur le site et aux guichets.
+
+Le Dr Pasquerel, notre juriste, sera informée si des données de voyageurs sont concernées.
+
+Le 21 nov. 2026 à 07:31, Ismaël Brandalet <ismael.brandalet@datalpe.example.com> a écrit :
+> Nous confirmons un incident majeur sur la validation des billets mobiles
+> depuis 06 h 40. Cause probable : l'échange sécurisé avec la passerelle du
+> partenaire français est rompu. Nous cherchons côté certificats.
+
+Claire Martin
+Cheffe de projet Billetterie numérique
+Transcôtière SA, avenue de la Gare 18, 1260 Nyon
+Tél. : +41 22 555 01 12 — Mobile : +41 79 555 01 34
+claire.martin@transcotiere.example.org
+
+======================================================================
+Message 4/22
+De : Camille Martin <camille.martin@datalpe.example.com>
+À : Karim Benhalima <karim.benhalima@chablais-numerique.example.fr>
+Cc : Ismaël Brandalet <ismael.brandalet@datalpe.example.com>
+Date : samedi 21 novembre 2026, 07:52
+Objet : [urgent] TLS handshake failures to your gateway (198.51.100.23)
+
+Hi Karim,
+
+Since 06:40 CET our calls to https://api-billets.chablais-numerique.example.fr/v2/validate fail with a handshake error. Our side has not changed since Thursday. Could you check whether the certificate presented by 198.51.100.23 has expired?
+
+For reference, the calls come from our relay 203.0.113.58 (IPv6: 2001:db8:4f2::58). The technical contact on our side is me; my login on the relay is cmartin.
+
+Best,
+Camille Martin
+Senior developer, Datalpe Sàrl
+Phone: +41 21 555 01 63
+
+======================================================================
+Message 5/22
+De : Karim Benhalima <karim.benhalima@chablais-numerique.example.fr>
+À : Camille Martin <camille.martin@datalpe.example.com>
+Cc : Ismaël Brandalet <ismael.brandalet@datalpe.example.com>
+Date : Sat, 21 Nov 2026 08:09 +0100
+Objet : Re: [urgent] TLS handshake failures to your gateway (198.51.100.23)
+
+Hello Camille,
+
+You are right: the server certificate expired at 06:38 this morning. The renewal job failed on Thursday because the account used by the automation had its password reset. I am generating a new certificate now; ETA about 40 minutes, then a restart of the gateway.
+
+Sorry about that. I am on call this weekend.
+
+On Sat, Nov 21, 2026 at 7:52 AM, Camille Martin <camille.martin@datalpe.example.com> wrote:
+> Since 06:40 CET our calls to https://api-billets.chablais-numerique.example.fr/v2/validate fail
+> with a handshake error. Our side has not changed since Thursday. Could you check whether the
+> certificate presented by 198.51.100.23 has expired?
+
+--
+Karim Benhalima
+Ingénieur réseau et sécurité
+Chablais Numérique SAS — SIRET 001 234 509 00014
+12 rue du Port, 74200 Thonon-les-Bains
+Tél. : 04 65 71 20 33 — Portable d'astreinte : 06 39 98 21 47
+
+======================================================================
+Message 6/22
+De : Ismaël Brandalet <ismael.brandalet@datalpe.example.com>
+À : Claire Martin <claire.martin@transcotiere.example.org>
+Cc : Jean Dupont <jean.dupont@transcotiere.example.org>, Sandrine Fumeaux <sandrine.fumeaux@transcotiere.example.org>, Thibault Meyrat <thibault.meyrat@transcotiere.example.org>, Aïcha Tounkara <aicha.tounkara@datalpe.example.com>
+Date : samedi 21 novembre 2026, 08:15
+Objet : RE: Incident billetterie mobile : point de situation à 07 h 30
+
+Madame Martin,
+
+La cause est identifiée : le certificat du partenaire français a expiré à 06 h 38. Karim Benhalima
+(Chablais Numérique) prépare le nouveau ; rétablissement estimé vers 09 h 00.
+
+Le 21 nov. 2026 à 07:44, Claire Martin <claire.martin@transcotiere.example.org> a écrit :
+> Pouvez-vous nous donner une heure de rétablissement estimée avant 08 h 30 ?
+
+Cordialement,
+I. Brandalet
+Datalpe Sàrl
+Mobile d'astreinte : +41 79 555 01 21
+
+======================================================================
+Message 7/22
+De : Thibault Meyrat <thibault.meyrat@transcotiere.example.org>
+À : Claire Martin <claire.martin@transcotiere.example.org>
+Cc : Sandrine Fumeaux <sandrine.fumeaux@transcotiere.example.org>
+Date : samedi 21 novembre 2026, 08:22
+Objet : Message voyageurs : validation avant 09 h 00 ?
+
+Salut claire,
+
+Voici le texte que je prévois pour le site et les guichets de Nyon, Gland et Genève :
+
+« Une panne technique perturbe la validation des billets mobiles jusqu'à environ 09 h 30.
+Présentez simplement votre billet au contrôleur : vous ne serez pas pénalisé. »
+
+OK pour toi ? Sandrine, tu valides côté commercial ? Je publie dès que j'ai vos retours.
+
+Th. Meyrat
+Chargé de communication
+Transcôtière SA
+Tél. : +41 22 555 01 19
+
+======================================================================
+Message 8/22
+De : Sandrine Fumeaux <sandrine.fumeaux@transcotiere.example.org>
+À : Thibault Meyrat <thibault.meyrat@transcotiere.example.org>, Claire Martin <claire.martin@transcotiere.example.org>
+Date : samedi 21 novembre 2026, 08:30
+Objet : RE: Message voyageurs : validation avant 09 h 00 ?
+
+Validé pour moi. J'ai juste une remarque : nos revendeurs vont aussi recevoir des appels. Je préviens Luc Delarzac, de Camille Voyages, qui vend nos abonnements à Saint-Cergue
+et à Gingins.
+
+S. Fumeaux
+Directrice commerciale
+Transcôtière SA — avenue de la Gare 18, 1260 Nyon
+Mobile : +41 79 555 01 41
+
+======================================================================
+Message 9/22
+De : Jean Dupont <jean.dupont@transcotiere.example.org>
+À : Claire Martin <claire.martin@transcotiere.example.org>
+Cc : Ismaël Brandalet <ismael.brandalet@datalpe.example.com>
+Date : samedi 21 novembre 2026, 09:47
+Objet : TR: Incident billetterie : rétablissement ?
+
+Claire,
+
+Je transfère ce message reçu de la préfecture du district. Merci de me confirmer le rétablissement dès que possible ; je dois répondre avant midi.
+
+Tout est tracé dans le ticket INC-2026-1121-07 (demandeur : DUPONT Jean, DSI).
+
+---------- Message transféré ----------
+De : Secrétariat de la préfecture <secretariat.prefecture@example.org>
+Date : samedi 21 novembre 2026, 09:12
+À : Jean Dupont <jean.dupont@transcotiere.example.org>
+Objet : Perturbations des transports
+
+Monsieur Dupont,
+
+Plusieurs habitants d'Arzier-Le Muids et de Duillier nous signalent des refus de validation. Pouvez-vous nous indiquer l'heure du retour à la normale ?
+
+Avec nos salutations,
+Le secrétariat
+Tél. : +41 22 555 01 75
+
+--
+Jean Dupont
+Directeur des systèmes d'information
+Transcôtière SA, avenue de la Gare 18, 1260 Nyon
+Tél. : +41 22 555 01 10 | Mobile : +41 79 555 01 11
+
+======================================================================
+Message 10/22
+De : Claire Martin <claire.martin@transcotiere.example.org>
+À : Jean Dupont <jean.dupont@transcotiere.example.org>
+Cc : Ismaël Brandalet <ismael.brandalet@datalpe.example.com>
+Date : samedi 21 novembre 2026, 09:58
+Objet : RE: TR: Incident billetterie : rétablissement ?
+
+Jean, c'est rétabli depuis 09 h 52 : le nouveau certificat est en place et les validations repassent. Je prépare la réponse à la préfecture et je te l'envoie pour relecture.
+
+Ismaël, merci de me confirmer par écrit que tout est stable pendant deux heures. Ensuite, il faudra un compte rendu complet pour lundi.
+
+CM
+
+======================================================================
+Message 11/22
+De : Ismaël Brandalet <ismael.brandalet@datalpe.example.com>
+À : Claire Martin <claire.martin@transcotiere.example.org>
+Cc : Jean Dupont <jean.dupont@transcotiere.example.org>, Camille Martin <camille.martin@datalpe.example.com>
+Date : samedi 21 novembre 2026, 12:05
+Objet : RE: TR: Incident billetterie : rétablissement ?
+
+Madame Martin,
+
+Stable depuis 09 h 52 : aucune alerte pendant plus de deux heures. Camille Martin et Aïcha
+Tounkara rédigent le compte rendu pour lundi.
+
+Un point à clarifier dès maintenant : pendant la panne, certains voyageurs ont été débités deux fois (nouvelle tentative d'achat). Aïcha en a compté 212 sur la matinée ; la liste complète est dans notre outil de support : https://support.datalpe.example.com/tickets/TCO-2026-4410
+
+Ismaël Brandalet
+Datalpe Sàrl
+
+======================================================================
+Message 12/22
+De : Claire Martin <claire.martin@transcotiere.example.org>
+À : Noémie Pasquerel <noemie.pasquerel@transcotiere.example.org>
+Cc : Jean Dupont <jean.dupont@transcotiere.example.org>, Sandrine Fumeaux <sandrine.fumeaux@transcotiere.example.org>
+Date : lundi 23 novembre 2026, 08:10
+Objet : TR: doubles débits et partage des journaux avec le partenaire français
+
+Bonjour Noémie,
+
+Je te transfère l'échange du week-end. Deux questions pour toi :
+1. Les doubles débits : quelle communication légale aux voyageurs concernés ?
+2. Karim Benhalima nous demande les journaux d'achat pour reconstituer la chronologie. Ils contiennent des noms, des courriels et des numéros de carte tronqués. Peut-on les lui transmettre ?
+
+Merci de me dire avant jeudi : une réunion est prévue avec Datalpe et Chablais Numérique le 26 novembre à 14 h.
+
+Claire Martin
+Cheffe de projet Billetterie numérique
+Tél. : +41 22 555 01 12
+
+---------- Message transféré ----------
+De : Jean Dupont <jean.dupont@transcotiere.example.org>
+Date : samedi 21 novembre 2026, 14:20
+À : Claire Martin <claire.martin@transcotiere.example.org>
+Objet : Incident : à suivre lundi
+
+Claire, pense à demander à la juriste si on peut partager les journaux. Bon week-end,
+JD
+
+======================================================================
+Message 13/22
+De : Noémie Pasquerel <noemie.pasquerel@transcotiere.example.org>
+À : Claire Martin <claire.martin@transcotiere.example.org>
+Cc : Jean Dupont <jean.dupont@transcotiere.example.org>
+Date : lundi 23 novembre 2026, 11:36
+Objet : RE: TR: doubles débits et partage des journaux avec le partenaire français
+
+Bonjour Claire,
+
+1. Les 212 voyageurs concernés doivent être informés individuellement et remboursés sans frais. Je propose un courriel type, que Thibault pourra envoyer.
+2. Pour les journaux : pas de transmission des données brutes. Le partenaire est en France ; il faut au minimum pseudonymiser les noms, courriels et cartes avant l'envoi, et conserver la table de correspondance chez nous. Pouvez-vous préparer une version nettoyée ?
+
+Je suis joignable au +41 22 555 01 14 si vous voulez en parler.
+
+Le 23 nov. 2026 à 08:10, Claire Martin <claire.martin@transcotiere.example.org> a écrit :
+> 2. Karim Benhalima nous demande les journaux d'achat pour reconstituer la chronologie.
+> Ils contiennent des noms, des courriels et des numéros de carte tronqués. Peut-on les lui transmettre ?
+
+Noémie Pasquerel
+Juriste et déléguée à la protection des données
+Transcôtière SA
+noemie.pasquerel@transcotiere.example.org
+
+======================================================================
+Message 14/22
+De : Luc Delarzac <luc.delarzac@camille-voyages.example.org>
+À : Sandrine Fumeaux <sandrine.fumeaux@transcotiere.example.org>
+Cc : Thibault Meyrat <thibault.meyrat@transcotiere.example.org>, Claire Martin <claire.martin@transcotiere.example.org>
+Date : lundi 23 novembre 2026, 14:02
+Objet : Clients mécontents — Fondation Sainte-Claire et autres
+
+Bonjour Sandrine,
+
+Camille Voyages a reçu une trentaine de réclamations samedi, dont celle de la Fondation Sainte-Claire (groupe de 24 enfants bloqué à Gingins pendant 40 minutes). Leur responsable, Mme Rochaix, demande un geste commercial et un courrier d'excuses signé. Elle est joignable au 022 555 01 86.
+
+Nous proposons de rembourser les doubles débits via notre compte : IBAN CH52 0000 0000 0123 4567 8 (Camille Voyages Sàrl, route de Saint-Cergue 41, 1264 Saint-Cergue). Pouvez-vous valider ce mode de remboursement ?
+
+Luc Delarzac
+Responsable partenariats
+Camille Voyages Sàrl
+Tél. : +41 22 555 01 90
+
+======================================================================
+Message 15/22
+De : Sandrine Fumeaux <sandrine.fumeaux@transcotiere.example.org>
+À : Luc Delarzac <luc.delarzac@camille-voyages.example.org>
+Cc : Claire Martin <claire.martin@transcotiere.example.org>, Thibault Meyrat <thibault.meyrat@transcotiere.example.org>
+Date : lundi 23 novembre 2026, 16:45
+Objet : RE: Clients mécontents — Fondation Sainte-Claire et autres
+
+Bonjour Luc,
+
+Merci pour ces précisions. Pas de remboursement via votre compte : nous remboursons directement les voyageurs depuis notre système, sur le moyen de paiement d'origine. Pour la Fondation Sainte-Claire, je rappelle moi-même Mme Rochaix demain matin et nous lui offrons un abonnement de groupe.
+
+Les aspects techniques restent suivis par C. Martin, en copie. Thibault, prépare un courrier d'excuses : je le signerai.
+
+S.F.
+
+======================================================================
+Message 16/22
+De : Camille Martin <camille.martin@datalpe.example.com>
+À : Claire Martin <claire.martin@transcotiere.example.org>, Ismaël Brandalet <ismael.brandalet@datalpe.example.com>
+Cc : Aïcha Tounkara <aicha.tounkara@datalpe.example.com>, Karim Benhalima <karim.benhalima@chablais-numerique.example.fr>
+Date : mardi 24 novembre 2026, 10:18
+Objet : Compte rendu technique : incident du 21 novembre (projet)
+
+Bonjour,
+
+Voici le projet de compte rendu technique. J'ai relu la chronologie avec Aïcha ; Madame Martin, vous trouverez les points qui concernent Transcôtière en section 3.
+
+1. Chronologie : 06 h 38 expiration du certificat ; 06 h 40 premières erreurs ; 09 h 52 rétablissement.
+2. Cause : échec du renouvellement automatique chez Chablais Numérique (mot de passe du compte d'automatisation réinitialisé le jeudi 19 novembre).
+3. Impact : 4 318 validations refusées, 212 doubles débits.
+4. Actions : supervision de l'expiration des certificats à 30 jours, 14 jours et 7 jours ; compte d'automatisation dédié ; test de renouvellement mensuel.
+
+Merci de vos remarques d'ici jeudi midi.
+
+Camille Martin
+Senior developer, Datalpe Sàrl
+Tél. : +41 21 555 01 63
+
+======================================================================
+Message 17/22
+De : Jean Dupont <jean.dupont@transcotiere.example.org>
+À : Claire Martin <claire.martin@transcotiere.example.org>
+Date : mardi 24 novembre 2026, 15:31
+Objet : RE: Compte rendu technique : incident du 21 novembre (projet)
+
+Claire,
+
+Je ne suis pas d'accord avec la formulation « incident chez le partenaire ». La chaîne de validation est sous la responsabilité de Datalpe, et le contrat prévoit une pénalité à partir de 3 heures d'indisponibilité (article 9). L'incident a duré 3 h 12. Peux-tu demander à Ismaël Brandalet de reformuler ?
+
+Je souhaite aussi que le prochain contrôle soit fait par quelqu'un d'autre que M. Martin, de Datalpe : c'est lui qui avait signé la dernière livraison.
+
+Jean
+
+Le 24 nov. 2026 à 10:18, Camille Martin <camille.martin@datalpe.example.com> a écrit :
+> 2. Cause : échec du renouvellement automatique chez Chablais Numérique (mot de passe du compte
+> d'automatisation réinitialisé le jeudi 19 novembre).
+
+======================================================================
+Message 18/22
+De : Claire Martin <claire.martin@transcotiere.example.org>
+À : Ismaël Brandalet <ismael.brandalet@datalpe.example.com>
+Cc : Jean Dupont <jean.dupont@transcotiere.example.org>, Noémie Pasquerel <noemie.pasquerel@transcotiere.example.org>, Camille Martin <camille.martin@datalpe.example.com>
+Date : mercredi 25 novembre 2026, 09:05
+Objet : RE: Compte rendu technique : incident du 21 novembre (projet)
+
+Bonjour Ismaël,
+
+Jean Dupont (DUPONT Jean dans notre outil de tickets) souhaite que la responsabilité de la chaîne de validation soit énoncée clairement dans le compte rendu. Je partage son avis sur le fond. Pouvez-vous reformuler la section 2 et nous indiquer comment Datalpe compte appliquer l'article 9 du contrat ?
+
+Pour la suite, merci d'utiliser le compte CMARTIN uniquement pour mes accès (c'est mon identifiant dans notre annuaire) ; vos développeurs
+utilisent déjà « cmartin » sur votre relais : il y a un risque de confusion dans les journaux.
+
+Bien cordialement,
+
+Claire Martin
+Cheffe de projet Billetterie numérique
+Transcôtière SA, avenue de la Gare 18, 1260 Nyon
+Tél. : +41 22 555 01 12
+
+======================================================================
+Message 19/22
+De : Ismaël Brandalet <ismael.brandalet@datalpe.example.com>
+À : Claire Martin <claire.martin@transcotiere.example.org>
+Cc : Jean Dupont <jean.dupont@transcotiere.example.org>, Noémie Pasquerel <noemie.pasquerel@transcotiere.example.org>, Camille Martin <camille.martin@datalpe.example.com>, Aïcha Tounkara <aicha.tounkara@datalpe.example.com>
+Date : jeudi 26 novembre 2026, 17:12
+Objet : RE: Compte rendu technique : incident du 21 novembre (projet)
+
+Madame Martin, Monsieur Dupont,
+
+Suite à la réunion de 14 h avec Chablais Numérique, voici nos engagements :
+- Datalpe reconnaît la responsabilité de la chaîne de validation et appliquera l'article 9 du contrat : l'avoir correspondant sera établi par notre comptabilité.
+- Une revue indépendante du dispositif de renouvellement sera faite par Karim Benhalima et un second ingénieur, avant le 18 décembre 2026.
+- Les journaux d'achat seront transmis à Chablais Numérique sous forme nettoyée, selon la demande de Mme Pasquerel.
+
+Ismaël Brandalet
+Responsable exploitation, Datalpe Sàrl
+Tél. : +41 21 555 01 20
+
+======================================================================
+Message 20/22
+De : Claire Martin <claire.martin@transcotiere.example.org>
+À : Karim Benhalima <karim.benhalima@chablais-numerique.example.fr>
+Cc : Noémie Pasquerel <noemie.pasquerel@transcotiere.example.org>, Jean Dupont <jean.dupont@transcotiere.example.org>, Ismaël Brandalet <ismael.brandalet@datalpe.example.com>
+Date : lundi 30 novembre 2026, 10:00
+Objet : Journaux nettoyés pour la chronologie (pièce jointe : journaux-achat-21-nov.txt)
+
+Bonjour Monsieur Benhalima,
+
+Ci-joint les journaux d'achat du 21 novembre, nettoyés par nos soins : noms, courriels, téléphones et cartes sont remplacés par des repères. Les adresses IP sont conservées, y compris celles de votre passerelle (198.51.100.23), pour que vous puissiez retrouver vos propres traces.
+
+Avec mes meilleures salutations,
+
+Claire Martin
+Cheffe de projet Billetterie numérique
+Transcôtière SA
+claire.martin@transcotiere.example.org
+
+======================================================================
+Message 21/22
+De : Karim Benhalima <karim.benhalima@chablais-numerique.example.fr>
+À : Claire Martin <claire.martin@transcotiere.example.org>
+Cc : Camille Martin <camille.martin@datalpe.example.com>, Noémie Pasquerel <noemie.pasquerel@transcotiere.example.org>
+Date : Tue, 1 Dec 2026 09:41 +0100
+Objet : Re: Journaux nettoyés pour la chronologie
+
+Bonjour Madame Martin,
+
+Merci pour les journaux. Nous avons retrouvé les 4 318 refus ; la chronologie correspond. Pour la revue du dispositif de renouvellement, je propose que nous nous voyions à Ferney-Voltaire le 10 décembre, dans nos locaux de Prévessin-Moëns (zone de la Poterie, 01280).
+
+Camille, can you send me your VPN logs for the night of Thursday 19 November? I want to check when the account was reset.
+
+Cordialement,
+K. Benhalima
+Chablais Numérique SAS
+04 65 71 20 33
+
+======================================================================
+Message 22/22
+De : Claire Martin <claire.martin@transcotiere.example.org>
+À : Jean Dupont <jean.dupont@transcotiere.example.org>, Sandrine Fumeaux <sandrine.fumeaux@transcotiere.example.org>, Thibault Meyrat <thibault.meyrat@transcotiere.example.org>, Noémie Pasquerel <noemie.pasquerel@transcotiere.example.org>
+Cc : Ismaël Brandalet <ismael.brandalet@datalpe.example.com>, Camille Martin <camille.martin@datalpe.example.com>, Aïcha Tounkara <aicha.tounkara@datalpe.example.com>, Karim Benhalima <karim.benhalima@chablais-numerique.example.fr>, Luc Delarzac <luc.delarzac@camille-voyages.example.org>
+Date : mercredi 2 décembre 2026, 11:30
+Objet : Clôture de l'incident INC-2026-1121-07
+
+Bonjour à toutes et à tous,
+
+Je clos l'incident INC-2026-1121-07. Résumé :
+- 4 318 validations refusées, 212 voyageurs remboursés ;
+- l'avoir de Datalpe (article 9) sera déduit de la prochaine facture ;
+- la revue du renouvellement des certificats aura lieu le 10 décembre à Prévessin-Moëns ;
+- Mme Rochaix, de la Fondation Sainte-Claire, a accepté l'abonnement de groupe.
+
+Un grand merci à Aïcha, Ismaël, Camille (Datalpe) et Karim, qui ont travaillé un samedi. Merci aussi à Thibault pour la communication et à Noémie pour son cadrage juridique.
+
+Si l'un d'entre vous a besoin de moi, mon numéro direct est le +41 22 555 01 12.
+
+Claire Martin
+Cheffe de projet Billetterie numérique
+Transcôtière SA, avenue de la Gare 18, 1260 Nyon
+claire.martin@transcotiere.example.org

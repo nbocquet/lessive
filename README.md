@@ -79,7 +79,7 @@ Lessive finds personal data in a text (names, e-mail addresses, phone numbers, I
 - **Review before sending.** Every detection is highlighted; you can add what was missed or remove false positives.
 - **Round trip.** Tokens are stable, so the assistant's answer can be re-identified; the mapping table lives only in memory, with an optional passphrase-encrypted export.
 - **Works offline** after the first visit.
-- **Try it with sample texts.** Seven synthetic examples (HR e-mail, meeting notes, refund request, French administrative file, English support ticket, nginx access log, and a text that shows the limits) are in [docs/exemples/](docs/exemples/).
+- **Try it with sample texts.** Eleven synthetic examples are in [docs/exemples/](docs/exemples/): seven short ones (HR e-mail, meeting notes, refund request, French administrative file, English support ticket, nginx access log, and a text that shows the limits) and four longer ones (a 22-message e-mail thread between ten people, an insurance claim file for a cross-border household, a technical incident ticket with logs and credentials, and meeting minutes).
 
 > **Lessive reduces risk; it does not anonymise.** A text without names can still identify someone (a rare job title, a place and a date). Always read the result before sending it.
 
@@ -110,7 +110,7 @@ Le parcours :
 
 La table des correspondances (qui est `PERSONNE_001` ?) ne vit qu'en mémoire : recharger la page l'efface. Un export chiffré par phrase de passe permet de la conserver ; sans la phrase, le fichier est inutilisable.
 
-**Pour essayer sans vos propres documents**, sept textes d'exemple entièrement inventés sont dans **[docs/exemples/](docs/exemples/)** :
+**Pour essayer sans vos propres documents**, onze textes d'exemple entièrement inventés sont dans **[docs/exemples/](docs/exemples/)** :
 
 | Exemple | Pour voir |
 |---|---|
@@ -121,6 +121,10 @@ La table des correspondances (qui est `PERSONNE_001` ?) ne vit qu'en mémoire : 
 | [Ticket de support (anglais)](docs/exemples/05-ticket-support-en.txt) | Adresses IP, URL, texte en anglais |
 | [Note sans nom](docs/exemples/06-limites.txt) | Ce que Lessive ne remplace pas : une personne reconnaissable par sa situation |
 | [Journal d'accès nginx](docs/exemples/07-acces-nginx.log) | Adresses IP, courriels et IBAN dans des logs ; à essayer avec le CLI |
+| [Fil de courriels](docs/exemples/08-fil-courriels-incident.txt) | 22 messages, 10 personnes : une même personne sous plusieurs formes, homonymes, ordre inversé ; Pseudonymisation |
+| [Dossier de sinistre](docs/exemples/09-dossier-sinistre.md) | Dossier de plusieurs pièces : AVS, NIR, IDE, SIREN, SIRET, IBAN CH et FR, cartes, plaques, adresses |
+| [Ticket d'incident technique](docs/exemples/10-ticket-incident-technique.md) | Journaux, configuration, mots de passe, logins, adresses IP ; ce que les règles couvrent et ratent |
+| [Procès-verbal de séance](docs/exemples/11-proces-verbal-conseil.md) | Listes de noms, communes peu connues, organisations, faux positifs sur des numéros de chapitre |
 
 Importez-les avec « Ou importer un fichier texte », ou copiez-les dans la zone de texte. Ce que le moteur repère et manque sur chacun : [docs/exemples/README.md](docs/exemples/README.md).
 
