@@ -504,7 +504,9 @@ Aucune variante n'approche le CPU, et toutes changent fortement les sorties.
 
 **Environnement.** Apple M4 (10 cœurs logiques : 4 performants et 6 d'efficacité), macOS/Darwin 27.2.0, Node v26.14.0, `onnxruntime-node` 1.30.0, modèle local `models/Xenova/camembert-ner` q8 (déposé à la main, jamais téléchargé), appareil `cpu`. Machine de bureau partagée avec d'autres travaux : charge sur une minute (`uptime`, relevée au début et à la fin de chaque processus) entre 2,9 et 11,8 pendant la grille des logs courts, entre 5,1 et 8,8 pendant celle des lignes longues, entre 4,7 et 8,0 pour le bout en bout. C'est plus que lors de la référence (2 à 3) : le bruit est plus élevé, d'où la répétition et l'alternance des configurations.
 
-**Méthode.** Un paramètre à la fois, puis les deux. « Avant » = même commit avec `yieldToEventLoop` restauré à `setTimeout(0)` (copie de travail `git worktree` dont seul `src/ner/postprocess.ts` revient à celui de `origin/main`). Chaque mesure est un processus (`compare-ner-devices.ts cpu`, trois séries chronométrées après échauffement) ; les dix configurations sont lancées l'une après l'autre, dans un ordre qui tourne d'un passage à l'autre, sur cinq passages (15 séries par configuration). Médiane et écart absolu médian (MAD) portent sur ces 15 séries.
+**Code mesuré.** Base : `eb79ed0` (`origin/main` au moment des mesures, fusion de #67). « Après » = `eb79ed0` plus les changements de cette étape, tels que livrés par `3e11d58` pour le code (`src`, `scripts`), sauf le refus de `--threads` hors du CPU sans lot dans `compare-ner-devices.ts`, ajouté ensuite sans nouveau chronométrage (il ne touche aucun chemin mesuré, qui n'utilise `--threads` qu'avec `cpu` sans lot). La branche a été rebasée depuis sur `origin/main` plus récent ; les chiffres ci-dessous ne sont pas refaits.
+
+**Méthode.** Un paramètre à la fois, puis les deux. « Avant » (comparaison `setTimeout`/`setImmediate`) = même commit avec `yieldToEventLoop` restauré à `setTimeout(0)` (copie de travail `git worktree` dont seul `src/ner/postprocess.ts` revient à celui de `eb79ed0`) ; « avant » du bout en bout = build:cli de `eb79ed0`. Chaque mesure est un processus (`compare-ner-devices.ts cpu`, trois séries chronométrées après échauffement) ; les dix configurations sont lancées l'une après l'autre, dans un ordre qui tourne d'un passage à l'autre, sur cinq passages (15 séries par configuration). Médiane et écart absolu médian (MAD) portent sur ces 15 séries.
 
 ```bash
 # moteur seul, logs courts : 1 024 lignes (graine 20261201), --threads absent = réglage par défaut d'ONNX Runtime
@@ -513,7 +515,7 @@ node scripts/perf/compare-ner-devices.ts cpu --corpus logs --lines 1024 [--threa
 node scripts/perf/compare-ner-devices.ts cpu --corpus long --lines 40 [--threads N]
 # parité : référence = réglage par défaut, candidat = --threads N, corpus d'évaluation, 2 048 lignes de logs, lignes longues
 node scripts/perf/compare-ner-devices.ts parity --threads 4 --logs 2048
-# bout en bout : BIN = build:cli de origin/main (avant) ou de cette branche (après), alternés, trois paires
+# bout en bout : BIN = build:cli de `eb79ed0` (avant) ou de cette branche (après), alternés, trois paires
 npm run build:cli
 node scripts/perf/bench-cli.ts --scenarios logs --sizes 1 --repeat 1 --commands wash --cardinality skip --ner models/Xenova/camembert-ner --ner-max-mb 1 --binary BIN
 ```

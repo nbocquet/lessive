@@ -18,6 +18,17 @@ describe("compare-ner-devices", () => {
     await expect(run(["cpu", "--batch", "0"])).rejects.toMatchObject({ stderr: /--batch/ });
   });
 
+  it("refuse --threads hors du CPU sans lot, en mesure comme en parité, avant tout chargement", async () => {
+    const refused = { stderr: /--threads exige l'appareil cpu et l'absence de --batch/ };
+    await expect(run(["cpu", "--batch", "1", "--threads", "1"])).rejects.toMatchObject(refused);
+    await expect(run(["webgpu", "--threads", "1"])).rejects.toMatchObject(refused);
+    await expect(run(["coreml", "--threads", "1"])).rejects.toMatchObject(refused);
+    await expect(run(["parity", "--batch", "8", "--threads", "1"])).rejects.toMatchObject(refused);
+    await expect(run(["parity", "--device", "coreml", "--threads", "1"])).rejects.toMatchObject(
+      refused,
+    );
+  });
+
   it.skipIf(!hasModel)(
     "mesure des lots sur les logs synthétiques sans imprimer de texte",
     async () => {

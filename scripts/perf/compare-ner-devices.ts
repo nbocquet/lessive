@@ -75,6 +75,13 @@ const batchChars = int(values["batch-chars"], "--batch-chars");
 const windowLines = int(values.window, "--window")!;
 const rounds = int(values.rounds, "--rounds")!;
 const threads = int(values.threads, "--threads");
+// Seul le moteur livré (CPU, sans lot) transmet `intraOpNumThreads` à ONNX Runtime : refuser ailleurs
+// évite un rapport qui afficherait un réglage que ce chemin ignore.
+if (threads !== undefined && (device !== "cpu" || batchSize !== undefined)) {
+  throw new Error(
+    `--threads exige l'appareil cpu et l'absence de --batch (moteur livré). ${USAGE}`,
+  );
+}
 const corpusName = values.corpus!;
 if (!["long", "logs", "eval"].includes(corpusName)) throw new Error(USAGE);
 
