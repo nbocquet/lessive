@@ -1,10 +1,11 @@
 /**
- * Essai local du NER par appareil (cpu, webgpu) et par taille de lot : aucun
+ * Essai local du NER par appareil (cpu, webgpu, coreml) et par taille de lot : aucun
  * téléchargement, texte synthétique uniquement (R10). Voir docs/performances-cli.md.
  *
  *   node scripts/perf/compare-ner-devices.ts cpu                     # lignes de 999 caractères
  *   node scripts/perf/compare-ner-devices.ts cpu --corpus logs --batch 32
  *   node scripts/perf/compare-ner-devices.ts parity --batch 8
+ *   node scripts/perf/compare-ner-devices.ts parity --device coreml --batch 8
  *
  * Mesure : une seule configuration par processus (le pic RSS est celui du processus). Les lignes
  * sont envoyées par fenêtres de `--window` appels `recognize` concurrents, comme le CLI ; sans
@@ -34,9 +35,14 @@ import { LogGen } from "./synthetic-logs.ts";
 /** Racine du dépôt : le corpus et le modèle par défaut n'y sont pas relatifs au dossier courant. */
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-const DEVICES = ["cpu", "webgpu"] as const;
+/**
+ * `coreml` (fournisseur CoreML d'onnxruntime-node, macOS) n'est pas un `NerDevice` du produit :
+ * l'étape 7.4 n'a pas montré de gain, l'option n'existe pas dans le CLI. Le script le transmet tel
+ * quel à Transformers.js, qui le connaît.
+ */
+const DEVICES = ["cpu", "webgpu", "coreml"] as const;
 const USAGE =
-  "Usage : node scripts/perf/compare-ner-devices.ts cpu|webgpu|parity [dossier] " +
+  "Usage : node scripts/perf/compare-ner-devices.ts cpu|webgpu|coreml|parity [dossier] " +
   "[--device D] [--corpus long|logs|eval] [--batch N] [--batch-chars N] [--window N] " +
   "[--lines N] [--rounds N] [--logs N]";
 

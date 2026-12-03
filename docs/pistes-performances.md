@@ -89,13 +89,13 @@ Hypothèses à vérifier par profil (`node --cpu-prof`) avant de coder :
 ## 6. Questions ouvertes
 
 - Le gain d'un lot NER est-il suffisant pour que le NER devienne praticable sur des logs de 100 Mo ?
-- CoreML accepte-t-il le modèle q8, ou faut-il fp16 ?
+- CoreML accepte-t-il le modèle q8, ou faut-il fp16 ? *Réponse partielle (7.4) : il l'accepte mais n'en exécute qu'une partie, plus lentement que le CPU et avec d'autres détections ; fp16 ou fp32 restent à essayer, avec des poids déposés à la main.*
 - Ne pas appeler le NER sur certaines lignes (section 2, piste 2) préserve-t-il le rappel sur les logs réels ? Les entrées réelles ne doivent pas servir de tests versionnés.
 - Faut-il documenter une recommandation de matériel (Apple Silicon, nombre de cœurs) selon la taille du fichier ?
 
 ## 7. Suite : prochaine campagne
 
-Plan préparé le 2 décembre 2026, après la version 0.2.0. **Avancement** : 7.1 réalisée le 3 décembre (référence dans [performances-cli.md](performances-cli.md#référence-de-la-campagne-suivante--v020--3-décembre-2026)) ; 7.2.1 réalisée par réutilisation de l'expression régulière dans le moteur (−27,6 % sur `wash`, sans réécriture des motifs Dates) ; 7.2.2 réalisée (écriture groupée, tampon de 1 Kio : −34,7 % sur `wash` de lignes de 35 octets vers un fichier) ; 7.2.3 abandonnée (critère de 20 % non atteint par les variantes testées : Node seul pèse 78 ms sur 138, le meilleur essai simple donne −5 %) ; 7.2.4 réalisée (`--language` : −10 à −13 %, présenté dans le README comme un compromis durée/couverture) ; la campagne 7.2 est close ; 7.3 abandonnée (lots NER : ×1,73 au mieux sur des logs courts, aucun gain sur des lignes longues, détections dépendantes de la composition du lot avec les poids q8) ; 7.4 et la suite ne sont pas commencées. Chaque étape est livrée par sa propre PR, avec son avant/après dans [performances-cli.md](performances-cli.md), une ligne au CHANGELOG si le gain est visible, et l'abandon consigné quand le critère n'est pas atteint.
+Plan préparé le 2 décembre 2026, après la version 0.2.0. **Avancement** : 7.1 réalisée le 3 décembre (référence dans [performances-cli.md](performances-cli.md#référence-de-la-campagne-suivante--v020--3-décembre-2026)) ; 7.2.1 réalisée par réutilisation de l'expression régulière dans le moteur (−27,6 % sur `wash`, sans réécriture des motifs Dates) ; 7.2.2 réalisée (écriture groupée, tampon de 1 Kio : −34,7 % sur `wash` de lignes de 35 octets vers un fichier) ; 7.2.3 abandonnée (critère de 20 % non atteint par les variantes testées : Node seul pèse 78 ms sur 138, le meilleur essai simple donne −5 %) ; 7.2.4 réalisée (`--language` : −10 à −13 %, présenté dans le README comme un compromis durée/couverture) ; la campagne 7.2 est close ; 7.3 abandonnée (lots NER : ×1,73 au mieux sur des logs courts, aucun gain sur des lignes longues, détections dépendantes de la composition du lot avec les poids q8) ; 7.4 abandonnée (CoreML avec les poids q8 : 2,8 à 4,6 fois plus lent que le CPU, 79 % d'accord, mémoire jusqu'à ×8,8 ; aucune option ajoutée) ; 7.5 n'est pas commencée. Chaque étape est livrée par sa propre PR, avec son avant/après dans [performances-cli.md](performances-cli.md), une ligne au CHANGELOG si le gain est visible, et l'abandon consigné quand le critère n'est pas atteint.
 
 ### 7.1 Référence — *réalisée le 3 décembre 2026*
 
@@ -126,7 +126,9 @@ Le contrat `NerEngine.recognize(text, ctx)` (`src/core/types/recognizer.ts`) tra
 
 Critères : débit au moins doublé sur 1 Mo et 10 Mo ; détections identiques au traitement ligne par ligne sur le corpus d'évaluation, ou écarts relus et inférieurs à 1 % ; pic RSS documenté, fenêtre de lignes bornée.
 
-### 7.4 CoreML, après les lots
+### 7.4 CoreML, après les lots — *abandonnée le 3 décembre 2026*
+
+*([Mesures](performances-cli.md#étape-74--coreml--abandonnée-aucun-critère-atteint-3-décembre-2026).) Avec les poids q8, CoreML ne prend que 546 nœuds sur 910, en 75 partitions : les produits matriciels entiers restent sur le CPU. Résultat : 33,83 ms par ligne de log contre 7,33 sur CPU avec des lots de 8, 79 % d'accord sur le corpus d'évaluation, jusqu'à 11 Go de pic RSS. Aucune option `--ner-device` n'est ajoutée. Un nouvel essai demanderait des poids fp16 ou fp32 déposés à la main par le mainteneur (question de la section 6).*
 
 Le GPU n'est rentable qu'avec des lots. La voie A de la section 3 (CoreML via onnxruntime) se mesure donc sur le meilleur lot de l'étape 7.3, avec les mêmes critères d'acceptation.
 

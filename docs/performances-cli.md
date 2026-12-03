@@ -94,7 +94,7 @@ Le passage de 100 Mo avec NER n'a pas été exécuté. Le passage de 100 Mo sans
 
 Les longues suites de `x` du remplissage ne représentent pas la distribution de jetons d'un log habituel. Les mesures portent sur ce corpus et ne prédisent pas le débit sur d'autres données. Deux longueurs sont comparées ci-dessus ; il reste à varier les contenus et la densité de détections. Aucun seuil minimal de débit n'est fixé à partir de ce premier relevé.
 
-Le CLI V1 impose le CPU. Aucun résultat GPU n'est inclus dans les chiffres du CLI CPU ci-dessus. Le fournisseur CoreML n'a pas été essayé.
+Le CLI V1 impose le CPU. Aucun résultat GPU n'est inclus dans les chiffres du CLI CPU ci-dessus. Le fournisseur CoreML a été essayé le 3 décembre 2026 (étape 7.4, plus bas) : plus lent que le CPU avec les poids q8.
 
 ## Comparaison courte CPU et WebGPU — 20 novembre 2026
 
@@ -455,3 +455,41 @@ Sur la sortie du CLI (2 048 lignes de logs, prototype à lots de 8), `wash` diff
 **Pourquoi.** (1) Le CPU est déjà occupé par le calcul : une ligne de 999 caractères ne gagne rien à être groupée, seules les lignes courtes amortissent un coût fixe par appel, et un lot plus grand ajoute du remplissage (128 est plus lent que 8). (2) Les écarts ne viennent ni du remplissage ni de l'ordre : huit copies d'une même ligne dans un lot donnent exactement le résultat d'un appel isolé (40 lignes sur 40), alors que des lignes différentes **de même longueur**, sans aucun remplissage, changent déjà (51 sur 144 identiques au dix-millième près). Le modèle q8 quantifie ses activations à la volée avec une échelle calculée sur tout le tenseur, donc sur tout le lot : le résultat d'une ligne dépend de ses voisines. Trier ou grouper par longueur n'y change rien, et le résultat dépendrait en outre du découpage des blocs de lecture sur une entrée standard.
 
 **Ce qui est livré** : uniquement des outils de mesure. `scripts/perf/compare-ner-devices.ts` est étendu (corpus `long`, `logs`, `eval`, `--batch`, `--batch-chars`, `--window`, mode `parity` ; corpus et modèle par défaut lus depuis la racine du dépôt), avec son module `scripts/perf/ner-batch.ts` (classifieur par lots). Le moteur `src/ner`, le CLI et l'application web sont inchangés. Tests : `tests/regression/ner-batch.test.ts` (lots, tri, erreurs, mêmes détections que `recognizeSegments`) et `tests/regression/compare-ner-devices.test.ts` (dont l'identité exacte du lot de 1 avec le modèle réel, lancé hors du dépôt, sauté en l'absence du modèle).
+
+## Étape 7.4 — CoreML : abandonnée, aucun critère atteint (3 décembre 2026)
+
+**Critères** (section 3 de [pistes-performances.md](pistes-performances.md#critères-dacceptation-avant-dajouter-une-option-gpu)) : débit au moins double de celui du CPU q8 à lot équivalent ; accord d'au moins 99 % sur les détections ; pic RSS au plus 30 % au-dessus du CPU ; repli explicite. **Résultat : CoreML est 2,8 à 4,6 fois plus lent que le CPU, perd environ un cinquième des détections du corpus d'évaluation et multiplie le pic de mémoire par 1,4 à 8,8. Aucune option n'est ajoutée au CLI** et `NerDevice` reste inchangé. Le critère de robustesse est donc sans objet.
+
+**Environnement.** Celui de l'étape 7.3 (Apple M4, Node v26.14.0, `onnxruntime-node` 1.30.0 avec le fournisseur `coreml` intégré, modèle local q8, aucun téléchargement ni dépendance ajoutée). Charge sur une minute entre 3,9 et 16 (machine partagée). Transformers.js transmet bien `device: "coreml"` à onnxruntime-node : `coreml` est accepté par `compare-ner-devices.ts`, sans être un appareil du produit.
+
+```bash
+node scripts/perf/compare-ner-devices.ts coreml --corpus logs --lines 2048 [--batch 8]
+node scripts/perf/compare-ner-devices.ts coreml --corpus long --lines 64 [--batch 8]
+node scripts/perf/compare-ner-devices.ts parity --device coreml [--batch 8] --logs 512
+```
+
+| Corpus (3 séries) | CPU sans lot | CPU lot de 8 | CoreML sans lot | CoreML lot de 8 | CoreML / CPU, lot de 8 |
+|---|---:|---:|---:|---:|---:|
+| logs, 2 048 lignes (ms/ligne) | 12,60 | 7,33 | 45,05 (43,25 / 45,05 / 51,26) | 33,83 (37,56 / 33,58 / 33,83) | **4,6 fois plus lent** |
+| lignes de 999 caractères, 64 lignes (ms/ligne) | 60,16 | 59,29 | 216,46 | 167,95 | **2,8 fois plus lent** |
+| pic RSS, logs (Kio) | 1 120 544 | 1 196 336 | 1 580 352 | 4 020 464 | +236 % |
+| pic RSS, lignes longues (Kio) | 1 136 064 | 1 260 848 | 2 576 720 | 11 033 040 | +775 % |
+| chargement / première inférence (ms) | 254–261 / 6–9 | | 935–951 / 104–119 | 916–974 / 108–195 | |
+
+Lors d'un premier balayage (1 024 lignes de logs, deux séries), les lots de 32 atteignaient 9,3 Gio de pic RSS pour 38,57 ms/ligne, et le processus à lots de 128 a été tué par le système faute de mémoire. La mémoire croît avec chaque nouvelle forme d'entrée (nombre de segments × longueur) : le fournisseur CoreML compile un modèle par forme rencontrée.
+
+**Parité** contre la référence CPU sans lot : corpus d'évaluation 79,0 % sans lot (282 entités communes, 56 perdues, 19 ajoutées sur 338) et 79,3 % avec des lots de 8 ; logs 9,2 % sans lot (164 entités CPU, 26 CoreML) et 6,5 % avec des lots de 8. Les pertes relues sont surtout des prénoms et des noms de personnes (« Camille », « Karine », « Romain »), c'est-à-dire du rappel perdu, et non des différences de frontière.
+
+**Pourquoi.** Le journal d'onnxruntime (`logSeverityLevel: 0`, sonde non versionnée) montre que CoreML ne prend en charge que 546 nœuds sur 910, découpés en **75 partitions** : les produits matriciels entiers du modèle q8 (`MatMulInteger`, `DynamicQuantizeLinear`) n'existent pas dans CoreML et restent sur le CPU. Chaque couche fait donc plusieurs allers-retours entre CPU et CoreML, avec des conversions, et les petits opérateurs exécutés par CoreML (en précision réduite) suffisent à faire basculer de nombreuses détections. Variantes essayées une fois chacune avec la même sonde (256 lignes de logs, sans lot, charge 16 à 23, donc indicatives) :
+
+| Drapeaux du fournisseur | ms/ligne | Jetons bruts rendus (CPU : 852) |
+|---|---:|---:|
+| CPU seul | 11,35 | 852 |
+| CoreML par défaut (NeuralNetwork, toutes unités) | 49,72 | 308 |
+| `COREML_FLAG_CREATE_MLPROGRAM` (714 nœuds sur 910, 76 partitions) | 235,42 | 309 |
+| `COREML_FLAG_USE_CPU_AND_GPU` | 39,73 | 308 |
+| `COREML_FLAG_ONLY_ALLOW_STATIC_INPUT_SHAPES` | 14,77 | 294 |
+
+Aucune variante n'approche le CPU, et toutes changent fortement les sorties.
+
+**Ce qui reste possible.** Avec des poids fp16 ou fp32 (`model_fp16.onnx`, `model.onnx`), les produits matriciels deviendraient des `MatMul` que CoreML sait placer sur le GPU ou le moteur neuronal. Ces fichiers ne sont pas présents et ne doivent pas être téléchargés par un agent : l'essai demande que le mainteneur les dépose à la main, et `loadNer` n'accepte aujourd'hui que `onnx/model_quantized.onnx`. Il faudrait alors refaire la parité contre le CPU q8 et une évaluation du rappel (`scripts/eval/evaluate.ts`). La voie B (MLX) reste hors périmètre (R9).
