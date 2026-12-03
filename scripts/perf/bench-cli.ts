@@ -1438,8 +1438,11 @@ if ((opt.scenarios.has("rules") || opt.scenarios.has("latency")) && sample) {
       for (const totals of perRule.values()) totals.push(0);
       const t0 = performance.now();
       for (const line of sample.lines) await timed.analyze(line, {});
-      if (k === 0) for (const totals of perRule.values()) totals.pop(); // échauffement
-      else ruleTotal = ruleTotal === 0 ? performance.now() - t0 : Math.min(ruleTotal, performance.now() - t0);
+      if (k === 0)
+        for (const totals of perRule.values()) totals.pop(); // échauffement
+      else
+        ruleTotal =
+          ruleTotal === 0 ? performance.now() - t0 : Math.min(ruleTotal, performance.now() - t0);
     }
     const ruleRows = [...perRule.entries()]
       .map(([id, totals]) => ({ id, ms: Math.min(...totals) }))
