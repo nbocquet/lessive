@@ -1,7 +1,7 @@
 # Procès-verbal de la séance du 25 novembre 2026
 
 **Association intercommunale « Régie des eaux du Pied-du-Jura »** — IDE : CHE-001.234.500
-Secrétariat : chemin du Modèle 4, 1276 Gingins — greffe@regie-eaux.example.org — 022 555 01 31
+Secrétariat : chemin du Modèle 4, 1276 Gingins — greffe@regie-eaux.example.org — 025 555 01 31
 
 **Séance ordinaire du conseil de l'association**, tenue le mercredi 25 novembre 2026, de 20 h 00 à 22 h 25, à la salle communale de Trélex.
 
@@ -47,7 +47,7 @@ Discussion. Mme la Présidente propose une pause de dix minutes à 21 h 15. À l
 
 ## 4. Travaux au réservoir des Combes
 
-Le conseil prend connaissance de la planification : démarrage du chantier le 8 mars 2027, fin des travaux prévue du 14 au 18 juin 2027. L'entreprise adjudicataire est Bassin & Fils SA (Nyon) ; la direction des travaux est confiée à M. Quentin Bardet (quentin.bardet@example.org, 079 555 01 62).
+Le conseil prend connaissance de la planification : démarrage du chantier le 8 mars 2027, fin des travaux prévue du 14 au 18 juin 2027. L'entreprise adjudicataire est Bassin & Fils SA (Nyon) ; la direction des travaux est confiée à M. Quentin Bardet (quentin.bardet@example.org, 070 555 01 62).
 
 Le crédit complémentaire de 85 000 CHF est accepté par 6 voix, à l'unanimité.
 
@@ -62,7 +62,7 @@ La séance est levée à 22 h 25.
 
 La secrétaire :
 Hélène Rochat
-Tél. : 022 555 01 31
+Tél. : 025 555 01 31
 
 La présidente :
 Odile Ravessoud

@@ -21,7 +21,7 @@ aïcha
 Aïcha Tounkara
 Support applicatif niveau 2
 Datalpe Sàrl, chemin des Exemples 9, 1020 Renens
-Tél. direct : +41 21 555 01 47 — Mobile : +41 79 555 01 48
+Tél. direct : +41 23 555 01 47 — Mobile : +41 70 555 01 48
 
 ======================================================================
 Message 2/22
@@ -41,7 +41,7 @@ Ismaël Brandalet
 Responsable exploitation
 Datalpe Sàrl — IDE : CHE-003.141.507
 chemin des Exemples 9, 1020 Renens
-Tél. : +41 21 555 01 20 | Mobile d'astreinte : +41 79 555 01 21
+Tél. : +41 23 555 01 20 | Mobile d'astreinte : +41 70 555 01 21
 
 ======================================================================
 Message 3/22
@@ -65,7 +65,7 @@ Le 21 nov. 2026 à 07:31, Ismaël Brandalet <ismael.brandalet@datalpe.example.co
 Claire Martin
 Cheffe de projet Billetterie numérique
 Transcôtière SA, avenue de l'Exemple 18, 1260 Nyon
-Tél. : +41 22 555 01 12 — Mobile : +41 79 555 01 34
+Tél. : +41 25 555 01 12 — Mobile : +41 70 555 01 34
 claire.martin@transcotiere.example.org
 
 ======================================================================
@@ -85,7 +85,7 @@ For reference, the calls come from our relay 203.0.113.58 (IPv6: 2001:db8:4f2::5
 Best,
 Camille Martin
 Senior developer, Datalpe Sàrl
-Phone: +41 21 555 01 63
+Phone: +41 23 555 01 63
 
 ======================================================================
 Message 5/22
@@ -132,7 +132,7 @@ Le 21 nov. 2026 à 07:44, Claire Martin <claire.martin@transcotiere.example.org>
 Cordialement,
 I. Brandalet
 Datalpe Sàrl
-Mobile d'astreinte : +41 79 555 01 21
+Mobile d'astreinte : +41 70 555 01 21
 
 ======================================================================
 Message 7/22
@@ -154,7 +154,7 @@ OK pour toi ? Sandrine, tu valides côté commercial ? Je publie dès que j'ai v
 Th. Meyrat
 Chargé de communication
 Transcôtière SA
-Tél. : +41 22 555 01 19
+Tél. : +41 25 555 01 19
 
 ======================================================================
 Message 8/22
@@ -169,7 +169,7 @@ et à Gingins.
 S. Fumeaux
 Directrice commerciale
 Transcôtière SA — avenue de l'Exemple 18, 1260 Nyon
-Mobile : +41 79 555 01 41
+Mobile : +41 70 555 01 41
 
 ======================================================================
 Message 9/22
@@ -197,13 +197,13 @@ Plusieurs habitants d'Arzier-Le Muids et de Duillier nous signalent des refus de
 
 Avec nos salutations,
 Le secrétariat
-Tél. : +41 22 555 01 75
+Tél. : +41 25 555 01 75
 
 --
 Jean Dupont
 Directeur des systèmes d'information
 Transcôtière SA, avenue de l'Exemple 18, 1260 Nyon
-Tél. : +41 22 555 01 10 | Mobile : +41 79 555 01 11
+Tél. : +41 25 555 01 10 | Mobile : +41 70 555 01 11
 
 ======================================================================
 Message 10/22
@@ -255,7 +255,7 @@ Merci de me dire avant jeudi : une réunion est prévue avec Datalpe et Chablais
 
 Claire Martin
 Cheffe de projet Billetterie numérique
-Tél. : +41 22 555 01 12
+Tél. : +41 25 555 01 12
 
 ---------- Message transféré ----------
 De : Jean Dupont <jean.dupont@transcotiere.example.org>
@@ -279,7 +279,7 @@ Bonjour Claire,
 1. Les 212 voyageurs concernés doivent être informés individuellement et remboursés sans frais. Je propose un courriel type, que Thibault pourra envoyer.
 2. Pour les journaux : pas de transmission des données brutes. Le partenaire est en France ; il faut au minimum pseudonymiser les noms, courriels et cartes avant l'envoi, et conserver la table de correspondance chez nous. Pouvez-vous préparer une version nettoyée ?
 
-Je suis joignable au +41 22 555 01 14 si vous voulez en parler.
+Je suis joignable au +41 25 555 01 14 si vous voulez en parler.
 
 Le 23 nov. 2026 à 08:10, Claire Martin <claire.martin@transcotiere.example.org> a écrit :
 > 2. Karim Benhalima nous demande les journaux d'achat pour reconstituer la chronologie.
@@ -300,14 +300,14 @@ Objet : Clients mécontents — Fondation Sainte-Claire et autres
 
 Bonjour Sandrine,
 
-Camille Voyages a reçu une trentaine de réclamations samedi, dont celle de la Fondation Sainte-Claire (groupe de 24 enfants bloqué à Gingins pendant 40 minutes). Leur responsable, Mme Rochaix, demande un geste commercial et un courrier d'excuses signé. Elle est joignable au 022 555 01 86.
+Camille Voyages a reçu une trentaine de réclamations samedi, dont celle de la Fondation Sainte-Claire (groupe de 24 enfants bloqué à Gingins pendant 40 minutes). Leur responsable, Mme Rochaix, demande un geste commercial et un courrier d'excuses signé. Elle est joignable au 025 555 01 86.
 
 Nous proposons de rembourser les doubles débits via notre compte : IBAN CH52 0000 0000 0123 4567 8 (Camille Voyages Sàrl, route de la Démonstration 41, 1264 Saint-Cergue). Pouvez-vous valider ce mode de remboursement ?
 
 Luc Delarzac
 Responsable partenariats
 Camille Voyages Sàrl
-Tél. : +41 22 555 01 90
+Tél. : +41 25 555 01 90
 
 ======================================================================
 Message 15/22
@@ -346,7 +346,7 @@ Merci de vos remarques d'ici jeudi midi.
 
 Camille Martin
 Senior developer, Datalpe Sàrl
-Tél. : +41 21 555 01 63
+Tél. : +41 23 555 01 63
 
 ======================================================================
 Message 17/22
@@ -387,7 +387,7 @@ Bien cordialement,
 Claire Martin
 Cheffe de projet Billetterie numérique
 Transcôtière SA, avenue de l'Exemple 18, 1260 Nyon
-Tél. : +41 22 555 01 12
+Tél. : +41 25 555 01 12
 
 ======================================================================
 Message 19/22
@@ -406,7 +406,7 @@ Suite à la réunion de 14 h avec Chablais Numérique, voici nos engagements :
 
 Ismaël Brandalet
 Responsable exploitation, Datalpe Sàrl
-Tél. : +41 21 555 01 20
+Tél. : +41 23 555 01 20
 
 ======================================================================
 Message 20/22
@@ -464,7 +464,7 @@ Je clos l'incident INC-2026-1121-07. Résumé :
 
 Un grand merci à Aïcha, Ismaël, Camille (Datalpe) et Karim, qui ont travaillé un samedi. Merci aussi à Thibault pour la communication et à Noémie pour son cadrage juridique.
 
-Si l'un d'entre vous a besoin de moi, mon numéro direct est le +41 22 555 01 12.
+Si l'un d'entre vous a besoin de moi, mon numéro direct est le +41 25 555 01 12.
 
 Claire Martin
 Cheffe de projet Billetterie numérique

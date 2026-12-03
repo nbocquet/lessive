@@ -42,7 +42,7 @@ const MUST_DETECT: Record<Name, ReadonlyArray<readonly [EntityType, string]>> = 
   "08-fil-courriels-incident.txt": [
     ["EMAIL", "claire.martin@transcotiere.example.org"],
     ["EMAIL", "karim.benhalima@chablais-numerique.example.org"],
-    ["PHONE", "+41 22 555 01 12"],
+    ["PHONE", "+41 25 555 01 12"],
     ["PHONE", "04 65 71 20 33"],
     ["PHONE", "06 39 98 21 47"],
     ["CH_UID", "CHE-003.141.507"],
@@ -186,6 +186,27 @@ describe.each(FILES)("exemple %s", (name) => {
       const national = phone.replace(/^\+33 ?/u, "0").replace(/\s/gu, "");
       expect(national, `${phone} (numéro français)`).toMatch(fiction);
     }
+  });
+
+  it("n'utilise que des numéros suisses d'indicatifs sans service au plan E.164, tous détectés", async () => {
+    // Tableau de répartition des plages (RS 784.101.113/2.2, 8e éd., en vigueur au 1.3.2024) :
+    // 023, 025 et 070 n'ont aucun type de service, donc aucun bloc n'y est attribuable.
+    const sansService = /^0(?:23|25|70)\d{7}$/u;
+    const { text, detections } = await analyze(name);
+    const found = [
+      ...text.matchAll(
+        /\+41[ ]?\d{2}(?:[ ]?\d{2,3}){3}(?!\d)|(?<![\d+] ?)\b0(?:2\d|7\d) \d{3} \d{2} \d{2}\b/gu,
+      ),
+    ];
+    for (const m of found) {
+      const national = m[0].replace(/^\+41 ?/u, "0").replace(/\s/gu, "");
+      expect(national, `${m[0]} (numéro suisse)`).toMatch(sansService);
+      const d = detections.find(
+        (x) => x.entityType === "PHONE" && x.start === m.index && x.end === m.index + m[0].length,
+      );
+      expect(d, `${m[0]} détecté comme PHONE`).toBeDefined();
+    }
+    if (name.startsWith("08") || name.startsWith("11")) expect(found.length).toBeGreaterThan(0);
   });
 
   it("ne contient que des numéros à clé valide, tous détectés comme tels", async () => {
