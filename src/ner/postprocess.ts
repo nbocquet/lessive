@@ -442,6 +442,12 @@ export interface SegmentedOptions {
   /** Score moyen minimal d'une entité (défaut 0). */
   minScore?: number;
   signal?: AbortSignal;
+  /**
+   * Demande tous les segments au classifieur sans attendre chaque réponse, pour qu'un classifieur
+   * par lots (`batch-classifier.ts`) les regroupe. Les positions, le dédoublonnage et le filtrage
+   * sont identiques ; seul l'ordre des appels change.
+   */
+  parallel?: boolean;
 }
 
 /** Rend la main à la boucle d'événements : les messages (annulation) peuvent être traités. */
@@ -460,16 +466,26 @@ export async function recognizeSegments(
 ): Promise<NerSpan[]> {
   const { signal, minScore = 0 } = options;
   const all: NerSpan[] = [];
-  for (const segment of segmentText(text, options.maxChars, options.overlap)) {
-    if (signal?.aborted) throw new AbortError();
-    if (segment.text.trim() === "") continue;
-    const tokens = await classify(segment.text);
+  const collect = (segment: Segment, tokens: readonly RawToken[]) => {
     const { spans } = locateGroups(segment.text, groupRawTokens(tokens));
     for (const s of spans) {
       if (s.score < minScore) continue;
       all.push({ ...s, start: s.start + segment.offset, end: s.end + segment.offset });
     }
-    await yieldToEventLoop();
+  };
+  const segments = segmentText(text, options.maxChars, options.overlap).filter(
+    (segment) => segment.text.trim() !== "",
+  );
+  if (options.parallel) {
+    if (signal?.aborted) throw new AbortError();
+    const results = await Promise.all(segments.map((segment) => classify(segment.text)));
+    segments.forEach((segment, i) => collect(segment, results[i] as readonly RawToken[]));
+  } else {
+    for (const segment of segments) {
+      if (signal?.aborted) throw new AbortError();
+      collect(segment, await classify(segment.text));
+      await yieldToEventLoop();
+    }
   }
   if (signal?.aborted) throw new AbortError();
   return filterContextualFalsePositives(text, dedupeSpans(all));
