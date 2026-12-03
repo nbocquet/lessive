@@ -6,7 +6,7 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ### Modifié
 
-- CLI : les lignes masquées sont écrites par groupes (tampon de 4 Kio, vidé à la fin de chaque bloc lu, de l'entrée et avant toute erreur) au lieu d'une écriture attendue par ligne. Sorties, codes de sortie et contre-pression inchangés ; sur des lignes de 35 octets, `wash` est 37 % plus rapide vers un fichier et 22 % vers la sortie standard, pour un pic de mémoire supérieur d'environ 5 % (Apple M4, règles seules).
+- CLI : les lignes masquées sont écrites par groupes (tampon de 1 Kio, vidé à la fin de chaque bloc lu, de l'entrée, avant toute erreur et à l'interruption) au lieu d'une écriture attendue par ligne. Sorties, codes de sortie et contre-pression inchangés ; sur des lignes de 35 octets, `wash` est 37 % plus rapide vers un fichier et 22 % vers la sortie standard, pour un pic de mémoire supérieur d'environ 5 à 7 % (Apple M4, règles seules).
 - Moteur et CLI : les règles par motif réutilisent leur expression régulière d'une analyse à l'autre au lieu d'en reconstruire une par ligne et par règle. Détections et sorties identiques octet pour octet ; `wash` et `clean` sont environ 27 % plus rapides sur 10 Mo de logs synthétiques (Apple M4, règles seules).
 
 ## [0.2.0] — 2026-12-02

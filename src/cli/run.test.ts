@@ -253,15 +253,15 @@ describe("run avec moteur injecté", () => {
     });
     await firstWrite;
     await new Promise<void>((resolve) => setImmediate(resolve));
-    expect(writes).toEqual([5 * 1000]);
-    expect(engine.recognize).toHaveBeenCalledTimes(5);
+    expect(writes).toEqual([2 * 1000]);
+    expect(engine.recognize).toHaveBeenCalledTimes(2);
     blocked = false;
     unblock!();
     expect(await running).toBe(0);
     expect(engine.recognize).toHaveBeenCalledTimes(300);
     expect(writes.reduce((a, b) => a + b, 0)).toBe(300 * 1000);
-    expect(writes.slice(0, -1).every((size) => size >= 4 * 1024)).toBe(true);
-    expect(Math.max(...writes)).toBeLessThanOrEqual(4 * 1024 + 1000);
+    expect(writes.slice(0, -1).every((size) => size >= 1024)).toBe(true);
+    expect(Math.max(...writes)).toBeLessThanOrEqual(1024 + 1000);
   });
 
   it("émet les lignes déjà masquées avant une ligne trop longue", async () => {
@@ -276,6 +276,52 @@ describe("run avec moteur injecté", () => {
     expect(code).toBe(1);
     expect(stdout.text()).toBe("a\nb\n");
     expect(stderr.text()).toMatch(/LINE_TOO_LONG, ligne 3/);
+  });
+
+  it("émet les lignes du tampon partiellement rempli quand SIGINT interrompt l'analyse", async () => {
+    const controller = new AbortController();
+    let analyses = 0;
+    const engine = fakeNer(async () => {
+      if (++analyses === 3) controller.abort();
+      return [];
+    });
+    const stdout = capture();
+    const stderr = capture();
+    const code = await run(["--ner", "modele-local"], {
+      stdin: Readable.from([Buffer.from("un\ndeux\ntrois\nquatre\n")]),
+      stdout: stdout.stream,
+      stderr: stderr.stream,
+      signal: controller.signal,
+      loadNer: async () => engine,
+    });
+    expect(code).toBe(130);
+    // Les deux lignes déjà masquées (sous le seuil, donc encore en tampon) sont sorties ; la
+    // troisième, dont l'analyse a été interrompue, et la suivante ne le sont pas.
+    expect(stdout.text()).toBe("un\ndeux\n");
+    expect(stderr.text()).toBe("Traitement interrompu.\n");
+    expect(engine.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("garde le préfixe traité d'une ligne multioctet sous le seuil d'unités UTF-16", async () => {
+    const controller = new AbortController();
+    // 1 000 unités UTF-16 de 3 octets : 3 001 octets avec LF, mais moins de 1 024 unités.
+    const long = "€".repeat(1000);
+    let analyses = 0;
+    const stdout = capture();
+    const code = await run(["--ner", "modele-local"], {
+      stdin: Readable.from([Buffer.from(`${long}\nsuite\n`)]),
+      stdout: stdout.stream,
+      stderr: capture().stream,
+      signal: controller.signal,
+      loadNer: async () =>
+        fakeNer(async () => {
+          if (++analyses === 2) controller.abort();
+          return [];
+        }),
+    });
+    expect(code).toBe(130);
+    expect(Buffer.byteLength(stdout.text())).toBe(3001);
+    expect(stdout.text()).toBe(`${long}\n`);
   });
 
   it("termine avec le code 1 sur EPIPE et libère le moteur", async () => {

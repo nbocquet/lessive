@@ -15,14 +15,19 @@ import { ENGINE_VERSION } from "../core/index.ts";
 
 /**
  * Les lignes masquées sont regroupées avant d'être écrites : une écriture attendue par ligne
- * coûtait plus que l'analyse des lignes courtes. Le tampon (en unités UTF-16, donc au plus trois
- * fois cette taille en octets) est vidé dès qu'il atteint cette taille, à la fin de chaque bloc
- * lu (un producteur lent, comme `tail -f`, n'attend donc jamais), à la fin de l'entrée et avant
- * toute erreur. Chaque vidage est attendu : la contre-pression et la mémoire bornée demeurent.
- * 4 Kio donnent la même vitesse que 64 Kio avec 70 Mio de pic RSS en moins (voir
- * docs/performances-cli.md) : un tampon plus gros ne fait qu'allonger les rafales d'allocation.
+ * coûtait plus que l'analyse des lignes courtes. Le tampon est vidé dès qu'il atteint cette taille
+ * (en unités UTF-16, vérifiée après chaque ligne), à la fin de chaque bloc lu (un producteur lent,
+ * comme `tail -f`, n'attend donc jamais), à la fin de l'entrée, avant toute erreur et à
+ * l'interruption (SIGINT) pour la sortie standard. Chaque vidage est attendu : la contre-pression et
+ * la mémoire bornée demeurent.
+ *
+ * Borne réelle : entre deux lignes, le tampon retient moins de 1 024 unités UTF-16 (au plus
+ * 3 072 octets UTF-8, trois par unité) ; il dépasse ce seuil un instant seulement, le temps
+ * d'ajouter une ligne qui est aussitôt écrite (au plus 200 000 unités de plus, voir `lines.ts`).
+ * Vitesse égale de 1 à 64 Kio, mais le pic RSS croît avec le seuil (voir docs/performances-cli.md) :
+ * 1 Kio est le seuil retenu, un tampon plus gros ne fait qu'allonger les rafales d'allocation.
  */
-const OUTPUT_BUFFER_LIMIT = 4 * 1024;
+const OUTPUT_BUFFER_LIMIT = 1024;
 
 interface RunOptions {
   stdin: Readable;
@@ -54,6 +59,11 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
   };
   const interrupt = () => {
     input?.destroy(new Error("INTERRUPTED"));
+    // Ce rappel précède celui du flux de sortie, qui le détruit : les lignes déjà masquées mais
+    // encore dans le tampon lui sont confiées d'abord, comme lorsqu'elles étaient écrites une à une.
+    const text = pending;
+    pending = "";
+    if (text) output?.writeOnInterrupt?.(text);
   };
   const diagnostics = streamOutput(io.stderr);
   const diagnostic = async (message: string) => {

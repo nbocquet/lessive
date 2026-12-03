@@ -9,6 +9,11 @@ export interface Output {
   write(text: string): Promise<void>;
   commit(): Promise<void>;
   cleanup(): Promise<void>;
+  /**
+   * Confie au flux, sans l'attendre, du texte déjà traité au moment d'une interruption. Absent pour
+   * un fichier : la sortie n'est pas publiée après une interruption, rien ne serait conservé.
+   */
+  writeOnInterrupt?(text: string): void;
 }
 
 export async function createFileOutput(destination: string): Promise<Output> {
@@ -80,6 +85,14 @@ export function streamOutput(stream: Writable, signal?: AbortSignal): Output {
         signal?.addEventListener("abort", abort, { once: true });
         stream.write(text, "utf8", finish);
       });
+    },
+    writeOnInterrupt(text) {
+      if (failure.error || stream.destroyed || stream.writableEnded) return;
+      try {
+        stream.write(text, "utf8", () => undefined);
+      } catch {
+        /* flux déjà fermé : l'interruption l'emporte */
+      }
     },
     async commit() {
       if (failure.error) throw failure.error;
