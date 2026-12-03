@@ -13,6 +13,25 @@ import { profileFor } from "./profiles.ts";
 import { createCleanSession } from "./session.ts";
 import { ENGINE_VERSION } from "../core/index.ts";
 
+/**
+ * Les lignes masquées sont regroupées avant d'être écrites : une écriture attendue par ligne
+ * coûtait plus que l'analyse des lignes courtes. Le tampon est vidé dès qu'il atteint cette taille
+ * (en unités UTF-16, vérifiée après chaque ligne), à la fin de chaque bloc lu (un producteur lent,
+ * comme `tail -f`, n'attend donc jamais), à la fin de l'entrée, avant toute erreur et à
+ * l'interruption (SIGINT) pour la sortie standard, dont la livraison est alors attendue dans une
+ * limite de temps (`INTERRUPT_GRACE_MS`, `output.ts`). Chaque vidage est attendu : la contre-pression
+ * et la mémoire bornée demeurent.
+ *
+ * Borne réelle : entre deux lignes, le tampon retient moins de 1 024 unités UTF-16 (au plus
+ * 3 072 octets UTF-8, trois par unité) ; il dépasse ce seuil un instant seulement, le temps
+ * d'ajouter une ligne transformée, séparateur compris, qui est aussitôt écrite. La limite de
+ * 200 000 unités de `lines.ts` vaut pour la ligne lue : les repères peuvent l'allonger (une ligne
+ * lue de 199 997 unités a donné 228 568 unités en sortie).
+ * Vitesse égale de 1 à 64 Kio, mais le pic RSS croît avec le seuil (voir docs/performances-cli.md) :
+ * 1 Kio est le seuil retenu, un tampon plus gros ne fait qu'allonger les rafales d'allocation.
+ */
+const OUTPUT_BUFFER_LIMIT = 1024;
+
 interface RunOptions {
   stdin: Readable;
   stdout: Writable;
@@ -29,11 +48,26 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
   let status = 0;
   let phase = "INITIALISATION";
   let lineNumber: number | undefined;
+  let pending = "";
+  const flush = async () => {
+    const text = pending;
+    if (!text) return;
+    pending = "";
+    phase = "ECRITURE";
+    await output!.write(text);
+    phase = "LECTURE";
+  };
   const checkAbort = () => {
     if (io.signal?.aborted) throw new Error("INTERRUPTED");
   };
   const interrupt = () => {
     input?.destroy(new Error("INTERRUPTED"));
+    // Ce rappel précède celui du flux de sortie : les lignes déjà masquées mais encore dans le tampon
+    // lui sont confiées d'abord, et leur livraison est attendue (dans une limite de temps) avant sa
+    // destruction, comme lorsqu'elles étaient écrites une à une.
+    const text = pending;
+    pending = "";
+    if (text) output?.writeOnInterrupt?.(text);
   };
   const diagnostics = streamOutput(io.stderr);
   const diagnostic = async (message: string) => {
@@ -83,7 +117,11 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
           throw error;
         }
       } else input = io.stdin;
-      for await (const line of readLines(input)) {
+      const flushBeforeWaiting = async () => {
+        checkAbort();
+        await flush();
+      };
+      for await (const line of readLines(input, flushBeforeWaiting)) {
         checkAbort();
         lineNumber = line.lineNumber;
         phase = "ANALYSE";
@@ -106,10 +144,12 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
           session,
         );
         checkAbort();
-        phase = "ECRITURE";
-        await output.write(line.bom + masked.text + line.separator);
+        pending += line.bom + masked.text + line.separator;
+        if (pending.length >= OUTPUT_BUFFER_LIMIT) await flush();
         phase = "LECTURE";
       }
+      checkAbort();
+      await flush();
       checkAbort();
       phase = "LIBERATION_MODELE";
       const loadedNer = ner;
@@ -121,6 +161,16 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
     }
   } catch (error) {
     status = io.signal?.aborted ? 130 : error instanceof ArgumentError ? 2 : 1;
+    // Les lignes traitées avant l'échec restent émises, comme lorsqu'elles étaient écrites une à une.
+    if (pending && status === 1) {
+      const failedPhase = phase;
+      try {
+        await flush();
+      } catch {
+        /* sortie inutilisable : le diagnostic suffit */
+      }
+      phase = failedPhase;
+    }
     const reason =
       error instanceof ArgumentError
         ? "ARGUMENTS"

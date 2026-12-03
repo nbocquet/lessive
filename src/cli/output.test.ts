@@ -69,4 +69,36 @@ describe("sortie CLI", () => {
     await new Promise((resolve) => setImmediate(resolve));
     await expect(output.write("suite")).rejects.toThrow();
   });
+  it("détruit après un délai borné un flux bloqué qui ne livre pas le texte d'interruption", async () => {
+    const received: string[] = [];
+    const stream = new Writable({
+      write(chunk) {
+        // Le consommateur reçoit le texte mais n'appelle jamais son callback.
+        received.push(Buffer.from(chunk).toString("utf8"));
+      },
+    });
+    const controller = new AbortController();
+    const output = streamOutput(stream, controller.signal, 20);
+    output.writeOnInterrupt!("tampon\n");
+    controller.abort();
+    expect(stream.destroyed).toBe(false);
+    const started = Date.now();
+    await output.cleanup();
+    expect(Date.now() - started).toBeGreaterThanOrEqual(15);
+    expect(stream.destroyed).toBe(true);
+    expect(received).toEqual(["tampon\n"]);
+  });
+  it("détruit le flux dès la livraison du texte d'interruption", async () => {
+    const stream = new Writable({
+      write(_chunk, _encoding, callback) {
+        setImmediate(callback);
+      },
+    });
+    const controller = new AbortController();
+    const output = streamOutput(stream, controller.signal, 60_000);
+    output.writeOnInterrupt!("tampon\n");
+    controller.abort();
+    await output.cleanup();
+    expect(stream.destroyed).toBe(true);
+  });
 });
