@@ -400,3 +400,58 @@ Les valeurs en gras sont celles où la langue du filtre est celle du texte. Pour
 | `en` | 1 sur 152 | **69 sur 444 (16 %)** | 0 sur 12 |
 
 Sur les cas de l'autre langue, les types perdus sont surtout des dates (31 avec `fr`, 38 avec `en`), puis des personnes (6 avec `fr`, 20 avec `en`), des lieux et quelques identifiants (`FR_NIR`, `FR_SIREN`, téléphones, secrets) : le filtre retire aussi les mots de contexte de l'autre langue, qui relèvent ou confirment ces détections. Le seul écart sur un cas de la même langue est une date au format de l'autre langue dans un cas de test. Sur le corpus de logs, la sortie diffère aussi (4 279 648 octets avec `all`, 4 283 318 avec `fr`, 4 288 977 avec `en`) à cause des 3 000 lignes de dates en toutes lettres : le filtre n'est « sans effet » que sur des logs aux horodatages numériques, comme ceux du scénario `language` du banc (sortie identique de 2 104 070 octets). D'où la formulation du README : `--language` est un compromis entre durée (environ 12 % en moins) et couverture ; des détections peuvent disparaître même sur un fichier d'une seule langue (1 cas sur 432 avec `fr`, 1 sur 152 avec `en`), et bien plus sur un texte de l'autre langue ou mixte (39 cas sur 164, soit 24 %, avec `fr` ; 69 sur 444, soit 16 %, avec `en`) ; `all` reste le choix quand la couverture prime. Les taux sont ceux des cas de test dont les détections changent, pas des détections perdues : un cas peut en perdre plusieurs.
+
+## Étape 7.3 — NER par lots : abandonnée, critères non atteints (3 décembre 2026)
+
+**Critères de l'étape** : débit au moins doublé sur 1 Mo et 10 Mo ; détections identiques au traitement ligne par ligne, ou écarts relus inférieurs à 1 % ; pic RSS documenté ; fenêtre de lignes bornée. **Résultat : aucun des deux premiers n'est atteint, aucun changement du CLI n'est livré.** Meilleur cas : ×1,73 sur des logs courts, aucun gain sur des lignes de 999 caractères, et les détections changent avec la composition du lot (79 % d'accord sur les logs, 98 % sur le corpus d'évaluation).
+
+**Vérification préalable.** Le pipeline `token-classification` de Transformers.js 4.3.2 accepte un tableau de textes : il les tokenise ensemble (`padding: true, truncation: true`), complète à droite et rend, pour chaque texte, les jetons bruts avec leur `index` dans la séquence, sans agrégation (`node_modules/@huggingface/transformers/src/pipelines/token-classification.js`). Les jetons de remplissage, décodés en chaîne vide, sont écartés. Les `index` d'un texte sont les mêmes que lors d'un appel isolé : `src/ner/postprocess.ts` s'applique sans changement. Le contrat `NerEngine` n'a pas été modifié (R11).
+
+**Ce qui a été essayé (voie « sans changer de contrat »).**
+- Classifieur par lots (`scripts/perf/ner-batch.ts`) : les segments demandés pendant un même tour de boucle sont triés par longueur, découpés en lots d'au plus N segments (et, en option, d'une taille complétée maximale), puis envoyés l'un après l'autre au modèle ; chaque appelant reçoit ses jetons. Tous les segments d'un texte sont demandés sans attendre chaque réponse ; positions, dédoublonnage et filtrage sont ceux de `src/ner/postprocess.ts`.
+- Moteur de mesure par lots, propre à `compare-ner-devices.ts --batch` : même chargement local que `TransformersNerEngine` (aucune requête), qui n'est pas modifié.
+- Prototype du CLI (branche `agent/perf-7-3-prototype-cli`, non fusionnée) : fenêtre de 256 lignes ou 256 Ki unités UTF-16 analysées en parallèle, puis pseudonymisation et écriture dans l'ordre des lignes ; fenêtre vidée en fin d'entrée, avant une erreur de lecture, et à la fin de chaque bloc quand l'entrée n'est pas un fichier ordinaire (pour ne pas retenir la sortie de `tail -f`, en accord avec l'étape 7.2.2) ; échec NER attribué à sa propre ligne.
+
+**Environnement.** Apple M4 (10 cœurs, 24 Gio), macOS/Darwin 27.2.0, Node v26.14.0, `onnxruntime-node` 1.30.0, modèle local `models/Xenova/camembert-ner` q8 (déposé à la main, jamais téléchargé), appareil `cpu`. Machine de bureau partagée avec d'autres travaux : charge sur une minute entre 4,7 et 9,4 pendant ces mesures (relevée avant chaque mesure), plus haute que lors de la référence (2 à 3). Une configuration par processus, mesures l'une après l'autre.
+
+```bash
+# moteur seul, fenêtres de 256 appels concurrents ; sans --batch : une ligne après l'autre (CLI actuel)
+node scripts/perf/compare-ner-devices.ts cpu --corpus logs --lines 2048 [--batch N]
+node scripts/perf/compare-ner-devices.ts cpu --corpus long --lines 64 [--batch N]
+# parité : moteur par lots contre la référence CPU sans lot (corpus d'évaluation, 2 048 lignes de logs, lignes longues)
+node scripts/perf/compare-ner-devices.ts parity --batch N --logs 2048
+# bout en bout : BIN = build de 116ef62, sommet de la pile 7.2 au moment de la mesure, tampon de sortie de 4 Kio (avant), ou du prototype avec des lots de 8 (après)
+node scripts/perf/bench-cli.ts --scenarios logs --sizes 1 --repeat 1 --commands wash --cardinality skip --ner models/Xenova/camembert-ner --ner-max-mb 1 --binary BIN
+```
+
+**Moteur seul** (trois séries ; médiane, séries entre crochets ; `logs` = lignes du banc, environ 97 octets, graine 20261201 ; `long` = la ligne de 999 caractères de `measure-cli.ts`) :
+
+| Corpus | Lot | ms/ligne | Séries | Écart à « sans lot » | Pic RSS (Kio) |
+|---|---|---:|---|---:|---:|
+| logs, 2 048 lignes | sans lot | 12,60 | 12,55 / 12,61 / 12,60 | — | 1 120 544 |
+| | 1 | 11,34 | 11,29 / 11,35 / 11,34 | −10,0 % | 1 172 080 |
+| | 8 | **7,33** | 7,33 / 7,46 / 7,33 | **−41,8 % (×1,72)** | 1 196 336 |
+| | 32 | 7,75 | 7,75 / 7,72 / 7,79 | −38,5 % | 1 297 808 |
+| | 128 | 8,98 | 8,98 / 9,00 / 8,96 | −28,7 % | 1 628 944 |
+| long, 64 lignes | sans lot | 60,16 | 60,36 / 59,98 / 60,16 | — | 1 136 064 |
+| | 1 | 58,57 | 58,75 / 58,57 / 58,53 | −2,6 % | 1 145 520 |
+| | 8 | 59,29 | 59,29 / 59,80 / 58,75 | −1,4 % | 1 260 848 |
+| | 32 | 58,67 | 58,57 / 58,67 / 58,72 | −2,5 % | 1 939 296 |
+
+Un premier passage moins chargé (charge 1,8 à 3,6, deux séries de 1 024 lignes) donnait 10,81 ms sans lot et 7,91 ms avec des lots de 8, soit seulement ×1,37 : le gain du lot croît avec la charge de la machine. Le lot « 1 » gagne 10 % sans changer aucune détection alors qu'il ne regroupe rien. Deux causes probables, non séparées : il évite le `setTimeout(0)` (au moins 1 ms sous Node) que `recognizeSegments` intercale entre deux segments pour laisser passer une annulation, et le post-traitement d'une ligne se déroule pendant l'inférence de la suivante.
+
+**Bout en bout**, `wash` sur 1 Mo de logs (10 297 lignes), deux paires alternées : avant 133,14 et 131,68 s, après (prototype, lots de 8) 76,18 et 76,47 s, soit **−42,4 % (×1,73)** ; pic RSS 1 165 344 → 1 333 920 Kio (+14,5 %). Le 10 Mo n'a pas été lancé : la mesure par ligne ne dépend pas de la taille du fichier, et le corpus de lignes de 1 000 octets ne gagne rien.
+
+**Parité** (détections début, fin, type ; accord = communes / union) :
+
+| Lot | Corpus d'évaluation (313 phrases) | Logs (2 048 lignes) | Lignes longues |
+|---|---|---|---|
+| 1 | identique (338 / 338) | identique (667 / 667) | identique (0) |
+| 8 | 97,95 % : 6 phrases, 3 + 4 entités | 79,0 % : 135 lignes, 667 → 715 entités | identique (0) |
+| 32 | 98,82 % : 2 phrases (point final inclus dans une organisation) | 79,7 % : 135 lignes, 667 → 715 entités | identique (0) |
+
+Sur la sortie du CLI (2 048 lignes de logs, prototype à lots de 8), `wash` diffère sur 87 lignes (4,2 %) et `clean` sur 603, parce qu'un repère ajouté ou retiré décale la numérotation de tous les suivants. Les écarts relus sont des détections à la limite du seuil : mots d'un log pris pour des personnes (`scheduler`, logins en minuscules), prénoms seuls ajoutés ou perdus dans le corpus d'évaluation (« Marc », « Estelle », « Victoire »), une frontière (« Chinedu Okafor » → « Okafor »).
+
+**Pourquoi.** (1) Le CPU est déjà occupé par le calcul : une ligne de 999 caractères ne gagne rien à être groupée, seules les lignes courtes amortissent un coût fixe par appel, et un lot plus grand ajoute du remplissage (128 est plus lent que 8). (2) Les écarts ne viennent ni du remplissage ni de l'ordre : huit copies d'une même ligne dans un lot donnent exactement le résultat d'un appel isolé (40 lignes sur 40), alors que des lignes différentes **de même longueur**, sans aucun remplissage, changent déjà (51 sur 144 identiques au dix-millième près). Le modèle q8 quantifie ses activations à la volée avec une échelle calculée sur tout le tenseur, donc sur tout le lot : le résultat d'une ligne dépend de ses voisines. Trier ou grouper par longueur n'y change rien, et le résultat dépendrait en outre du découpage des blocs de lecture sur une entrée standard.
+
+**Ce qui est livré** : uniquement des outils de mesure. `scripts/perf/compare-ner-devices.ts` est étendu (corpus `long`, `logs`, `eval`, `--batch`, `--batch-chars`, `--window`, mode `parity` ; corpus et modèle par défaut lus depuis la racine du dépôt), avec son module `scripts/perf/ner-batch.ts` (classifieur par lots). Le moteur `src/ner`, le CLI et l'application web sont inchangés. Tests : `tests/regression/ner-batch.test.ts` (lots, tri, erreurs, mêmes détections que `recognizeSegments`) et `tests/regression/compare-ner-devices.test.ts` (dont l'identité exacte du lot de 1 avec le modèle réel, lancé hors du dépôt, sauté en l'absence du modèle).
