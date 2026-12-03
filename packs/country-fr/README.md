@@ -134,9 +134,10 @@ Tous les séparateurs blancs (NIR, SIRET, SIREN, téléphones, code postal et co
 
 `tests/cases.json` ne contient que des valeurs synthétiques : clés NIR et clés de Luhn calculées, jamais de vrais numéros.
 Les SIREN `002345676` et `009876541` sont des suites construites pour passer Luhn. Ils commencent par `00` ; le 3 décembre 2026,
-ni eux ni leurs SIRET de test ne figuraient dans l'annuaire public des entreprises (les suites `123456782` et `987654324`, utilisées
-auparavant, y figuraient : elles ont été remplacées). Les téléphones ont été choisis dans des plages que l'on sait réservées à la fiction (01 99 00, 06 39 98,
-07 38 76, 04 65 71), non vérifiées auprès de l'ARCEP pendant cette recherche.
+ni eux ni leurs SIRET de test ne figuraient dans l'annuaire public des entreprises (interrogé par numéro). Les plages d'essai
+`01 99 00`, `02 61 91`, `03 53 01`, `04 65 71`, `05 36 49` et `06 39 98` sont celles que l'ARCEP réserve aux œuvres audiovisuelles
+(plan national de numérotation du 1er janvier 2026). La plage `07 38 76` de quelques cas n'en fait pas partie : ces cas ne prouvent rien
+sur l'attribution du numéro.
 
 ## Limites connues
 

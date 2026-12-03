@@ -1,6 +1,6 @@
 # Dossier sinistre n° S-2026-004417
 
-*Assurances du Bout du Lac SA — Service des sinistres, rue du Rhône 27, 1204 Genève — IDE : CHE-000.314.154*
+*Assurances du Bout du Lac SA — Service des sinistres, rue de l'Exemple 27, 1204 Genève — IDE : CHE-000.314.154*
 
 Document de travail interne, assemblé pour une revue de dossier. Les pièces ci-dessous sont des extraits : fiche d'identité, chronologie, courriers, notes de gestion, décompte et traces d'accès. Toutes les données sont inventées.
 
@@ -14,16 +14,16 @@ Document de travail interne, assemblé pour une revue de dossier. Les pièces ci
 | Nationalité | Française, frontalière (permis G) |
 | Numéro AVS | 756.1234.5678.97 |
 | Numéro de sécurité sociale (NIR) | 2 87 03 74 999 201 85 |
-| Adresse en France | chemin des Voirons 12, 74160 Saint-Julien-en-Genevois |
+| Adresse en France | chemin du Modèle 12, 74160 Saint-Julien-en-Genevois |
 | Adresse de correspondance en Suisse | Case postale 4417, 1211 Genève 3 |
 | Téléphone | +33 4 65 71 30 18 — portable : 06 39 98 24 70 |
 | Courriel | solene.marchiset@example.com |
-| Employeur | Maison Corbaz & Cie SA, route des Acacias 8, 1227 Carouge — IDE : CHE-000.987.614 |
+| Employeur | Maison Corbaz & Cie SA, route de l'Exemple 8, 1227 Carouge — IDE : CHE-000.987.614 |
 | IBAN pour les remboursements | CH76 0000 0000 0112 2334 4 |
 | Véhicule 1 | Berline immatriculée GE 000 000 |
 | Véhicule 2 | Fourgonnette immatriculée SS-482-KV (société du conjoint) |
 
-**Conjoint, co-assuré :** M. Bastien Marchiset, né le 03.09.1984, NIR 1 84 09 74 999 317 68. Gérant de Atelier Marchiset Menuiserie SARL, 14 rue de la Menoge, 74160 Neydens — SIREN : 009 876 509, SIRET : 009 876 509 00010. IBAN de la société : FR93 0000 0000 0011 2233 4455 667. Joignable au 04 65 71 30 52.
+**Conjoint, co-assuré :** M. Bastien Marchiset, né le 03.09.1984, NIR 1 84 09 74 999 317 68. Gérant de Atelier Marchiset Menuiserie SARL, 14 rue des Exemples, 74160 Neydens — SIREN : 009 876 509, SIRET : 009 876 509 00010. IBAN de la société : FR93 0000 0000 0011 2233 4455 667. Joignable au 04 65 71 30 52.
 
 **Enfant mineur :** un enfant, né en 2017, scolarisé à Chevrier ; aucune donnée supplémentaire n'est conservée dans ce dossier.
 
@@ -60,7 +60,7 @@ Document de travail interne, assemblé pour une revue de dossier. Les pièces ci
 
 Madame Marchiset-Dubosson,
 
-Nous avons examiné votre berline le 23 novembre dans nos ateliers de Carrosserie Sainte-Anne SARL (SIRET 003 141 595 00011), 8 route de Valleiry, 74520 Vulbens. Le montant des réparations, hors taxes, est de 5 740,00 CHF. Le règlement peut être fait sur le compte FR14 2004 1010 0505 0001 3M02 606.
+Nous avons examiné votre berline le 23 novembre dans nos ateliers de Carrosserie Sainte-Anne SARL (SIRET 003 141 595 00011), 8 route de la Démonstration, 74520 Vulbens. Le montant des réparations, hors taxes, est de 5 740,00 CHF. Le règlement peut être fait sur le compte FR14 2004 1010 0505 0001 3M02 606.
 
 Nous restons à votre disposition au 04 65 71 20 90.
 
@@ -74,7 +74,7 @@ Madame, Monsieur,
 M. Chatelanat conteste la version de Mme Marchiset. Il indique que le feu arrière de la berline était éteint, et que la collision a eu lieu le 14 novembre à 22 h 50, non à 22 h 40. Il joint ses coordonnées bancaires pour un éventuel remboursement : IBAN CH56 0483 5012 3456 7800 9. Son numéro AVS, communiqué par erreur dans son courrier, est le 756.9217.0769.85 ; veuillez ne pas le conserver.
 
 Rémi CHATELANAT
-chemin de la Tourelle 23, 1226 Thônex
+chemin de l'Exemple 23, 1226 Thônex
 
 ## 4. Notes internes de gestion
 

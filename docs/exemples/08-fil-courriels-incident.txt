@@ -20,7 +20,7 @@ aïcha
 --
 Aïcha Tounkara
 Support applicatif niveau 2
-Datalpe Sàrl, chemin des Mésanges 9, 1020 Renens
+Datalpe Sàrl, chemin des Exemples 9, 1020 Renens
 Tél. direct : +41 21 555 01 47 — Mobile : +41 79 555 01 48
 
 ======================================================================
@@ -40,7 +40,7 @@ Les billets déjà achetés ne sont pas perdus ; les voyageurs peuvent montrer l
 Ismaël Brandalet
 Responsable exploitation
 Datalpe Sàrl — IDE : CHE-003.141.507
-chemin des Mésanges 9, 1020 Renens
+chemin des Exemples 9, 1020 Renens
 Tél. : +41 21 555 01 20 | Mobile d'astreinte : +41 79 555 01 21
 
 ======================================================================
@@ -64,7 +64,7 @@ Le 21 nov. 2026 à 07:31, Ismaël Brandalet <ismael.brandalet@datalpe.example.co
 
 Claire Martin
 Cheffe de projet Billetterie numérique
-Transcôtière SA, avenue de la Gare 18, 1260 Nyon
+Transcôtière SA, avenue de l'Exemple 18, 1260 Nyon
 Tél. : +41 22 555 01 12 — Mobile : +41 79 555 01 34
 claire.martin@transcotiere.example.org
 
@@ -110,7 +110,7 @@ On Sat, Nov 21, 2026 at 7:52 AM, Camille Martin <camille.martin@datalpe.example.
 Karim Benhalima
 Ingénieur réseau et sécurité
 Chablais Numérique SAS — SIRET 001 234 509 00014
-12 rue du Port, 74200 Thonon-les-Bains
+12 rue de l'Exemple, 74200 Thonon-les-Bains
 Tél. : 04 65 71 20 33 — Portable d'astreinte : 06 39 98 21 47
 
 ======================================================================
@@ -168,7 +168,7 @@ et à Gingins.
 
 S. Fumeaux
 Directrice commerciale
-Transcôtière SA — avenue de la Gare 18, 1260 Nyon
+Transcôtière SA — avenue de l'Exemple 18, 1260 Nyon
 Mobile : +41 79 555 01 41
 
 ======================================================================
@@ -202,7 +202,7 @@ Tél. : +41 22 555 01 75
 --
 Jean Dupont
 Directeur des systèmes d'information
-Transcôtière SA, avenue de la Gare 18, 1260 Nyon
+Transcôtière SA, avenue de l'Exemple 18, 1260 Nyon
 Tél. : +41 22 555 01 10 | Mobile : +41 79 555 01 11
 
 ======================================================================
@@ -302,7 +302,7 @@ Bonjour Sandrine,
 
 Camille Voyages a reçu une trentaine de réclamations samedi, dont celle de la Fondation Sainte-Claire (groupe de 24 enfants bloqué à Gingins pendant 40 minutes). Leur responsable, Mme Rochaix, demande un geste commercial et un courrier d'excuses signé. Elle est joignable au 022 555 01 86.
 
-Nous proposons de rembourser les doubles débits via notre compte : IBAN CH52 0000 0000 0123 4567 8 (Camille Voyages Sàrl, route de Saint-Cergue 41, 1264 Saint-Cergue). Pouvez-vous valider ce mode de remboursement ?
+Nous proposons de rembourser les doubles débits via notre compte : IBAN CH52 0000 0000 0123 4567 8 (Camille Voyages Sàrl, route de la Démonstration 41, 1264 Saint-Cergue). Pouvez-vous valider ce mode de remboursement ?
 
 Luc Delarzac
 Responsable partenariats
@@ -386,7 +386,7 @@ Bien cordialement,
 
 Claire Martin
 Cheffe de projet Billetterie numérique
-Transcôtière SA, avenue de la Gare 18, 1260 Nyon
+Transcôtière SA, avenue de l'Exemple 18, 1260 Nyon
 Tél. : +41 22 555 01 12
 
 ======================================================================
@@ -437,7 +437,7 @@ Objet : Re: Journaux nettoyés pour la chronologie
 
 Bonjour Madame Martin,
 
-Merci pour les journaux. Nous avons retrouvé les 4 318 refus ; la chronologie correspond. Pour la revue du dispositif de renouvellement, je propose que nous nous voyions à Ferney-Voltaire le 10 décembre, dans nos locaux de Prévessin-Moëns (zone de la Poterie, 01280).
+Merci pour les journaux. Nous avons retrouvé les 4 318 refus ; la chronologie correspond. Pour la revue du dispositif de renouvellement, je propose que nous nous voyions à Ferney-Voltaire le 10 décembre, dans nos locaux de Prévessin-Moëns (zone de l'Exemple, 01280).
 
 Camille, can you send me your VPN logs for the night of Thursday 19 November? I want to check when the account was reset.
 
@@ -468,5 +468,5 @@ Si l'un d'entre vous a besoin de moi, mon numéro direct est le +41 22 555 01 12
 
 Claire Martin
 Cheffe de projet Billetterie numérique
-Transcôtière SA, avenue de la Gare 18, 1260 Nyon
+Transcôtière SA, avenue de l'Exemple 18, 1260 Nyon
 claire.martin@transcotiere.example.org

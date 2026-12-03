@@ -1,7 +1,7 @@
 # Procès-verbal de la séance du 25 novembre 2026
 
 **Association intercommunale « Régie des eaux du Pied-du-Jura »** — IDE : CHE-001.234.500
-Secrétariat : chemin de la Fontaine 4, 1276 Gingins — greffe@regie-eaux.example.org — 022 555 01 31
+Secrétariat : chemin du Modèle 4, 1276 Gingins — greffe@regie-eaux.example.org — 022 555 01 31
 
 **Séance ordinaire du conseil de l'association**, tenue le mercredi 25 novembre 2026, de 20 h 00 à 22 h 25, à la salle communale de Trélex.
 

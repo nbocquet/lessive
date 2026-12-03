@@ -582,22 +582,22 @@
     {
       "id": "siret-nbsp",
       "language": "fr",
-      "text": "SIRET : 123 456 782 00010.",
+      "text": "SIRET : 002 345 676 00015.",
       "expect": [
         {
           "type": "FR_SIRET",
-          "value": "123 456 782 00010"
+          "value": "002 345 676 00015"
         }
       ]
     },
     {
       "id": "siren-nbsp",
       "language": "fr",
-      "text": "Société immatriculée, SIREN 123 456 782.",
+      "text": "Société immatriculée, SIREN 002 345 676.",
       "expect": [
         {
           "type": "FR_SIREN",
-          "value": "123 456 782"
+          "value": "002 345 676"
         }
       ]
     },
@@ -681,22 +681,22 @@
     {
       "id": "siret-nnbsp",
       "language": "fr",
-      "text": "SIRET : 123 456 782 00010.",
+      "text": "SIRET : 002 345 676 00015.",
       "expect": [
         {
           "type": "FR_SIRET",
-          "value": "123 456 782 00010"
+          "value": "002 345 676 00015"
         }
       ]
     },
     {
       "id": "siren-nnbsp",
       "language": "fr",
-      "text": "Société immatriculée, SIREN 123 456 782.",
+      "text": "Société immatriculée, SIREN 002 345 676.",
       "expect": [
         {
           "type": "FR_SIREN",
-          "value": "123 456 782"
+          "value": "002 345 676"
         }
       ]
     },

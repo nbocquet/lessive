@@ -14,6 +14,11 @@
 </p>
 
 <p align="center">
+  <a href="https://nbocquet.github.io/lessive/"><img src="docs/demo/lessive-demo.gif" alt="Démonstration animée en quatre étapes (26 s) : deux courriels fictifs sont collés dans Lessive, les données détectées apparaissent dans la colonne Vérifiez (19 remplacements), un même nom garde le même repère (PERSONNE_001, EMAIL_001…) dans le texte à copier pour l'IA, puis la réponse de l'assistant est collée et les vrais noms et adresses sont retrouvés. Animated four-step demo (26 s): two fictitious e-mails are pasted into Lessive, the detected data appears in the Vérifiez (check) column (19 replacements), the same name keeps the same token (PERSONNE_001, EMAIL_001…) in the text to copy for the AI, then the assistant's answer is pasted back and the real names and addresses are restored." width="800"></a><br>
+  <sub>Démonstration sur l'exemple 08, données fictives · Demo on example 08, fictitious data · <a href="https://nbocquet.github.io/lessive/">Application en ligne / Live app</a></sub>
+</p>
+
+<p align="center">
   <a href="https://github.com/nbocquet/lessive/actions/workflows/ci.yml"><img src="https://github.com/nbocquet/lessive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/nbocquet/lessive/actions/workflows/pages.yml"><img src="https://github.com/nbocquet/lessive/actions/workflows/pages.yml/badge.svg" alt="GitHub Pages"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache%202.0-blue" alt="Licence Apache 2.0"></a>
@@ -81,6 +86,8 @@ Lessive finds personal data in a text (names, e-mail addresses, phone numbers, I
 - **Works offline** after the first visit.
 - **Try it with sample texts.** Eleven synthetic examples are in [docs/exemples/](docs/exemples/): seven short ones (HR e-mail, meeting notes, refund request, French administrative file, English support ticket, nginx access log, and a text that shows the limits) and four longer ones (a 22-message e-mail thread between ten people, an insurance claim file for a cross-border household, a technical incident ticket with logs and credentials, and meeting minutes).
 
+The animated demo at the top of this page shows the four steps on a fictitious e-mail thread ([example 08](docs/exemples/08-fil-courriels-incident.txt)); you can [try it online](https://nbocquet.github.io/lessive/).
+
 > **Lessive reduces risk; it does not anonymise.** A text without names can still identify someone (a rare job title, a place and a date). Always read the result before sending it.
 
 The interface and most documentation are in French; detection targets French and English texts and Swiss and French identifiers. Quick start for developers: `ONNXRUNTIME_NODE_INSTALL=skip npm ci && npm run dev` (Node.js 26+). Licence: Apache 2.0. Security reports: see [SECURITY.md](SECURITY.md).
@@ -90,6 +97,8 @@ The interface and most documentation are in French; detection targets French and
 ## Français
 
 Lessive repère les données personnelles d'un texte (noms, courriels, téléphones, IBAN, numéros AVS et NIR, adresses postales…) et les remplace par des repères neutres comme `PERSONNE_001`, **directement dans votre navigateur**, avant que vous ne colliez le texte dans un assistant IA. Quand l'assistant répond, Lessive remet les vraies valeurs dans sa réponse, toujours sur votre ordinateur. Votre texte n'est envoyé à aucun serveur, Lessive n'appelle aucun assistant IA et ne mesure rien de votre usage.
+
+La démonstration animée en haut de cette page montre les quatre étapes sur un fil de courriels fictif ([exemple 08](docs/exemples/08-fil-courriels-incident.txt)) ; vous pouvez [l'essayer en ligne](https://nbocquet.github.io/lessive/).
 
 > **Lessive réduit le risque, il ne garantit pas l'anonymat.** Un texte dont on a remplacé les noms peut rester reconnaissable (une fonction, un lieu et une date suffisent parfois). Relisez toujours le résultat avant de l'envoyer. Voir [les limites](docs/limites.md).
 
