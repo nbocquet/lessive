@@ -181,6 +181,9 @@ describe("parsePack", () => {
       true,
     );
     expect(errorsOf(oneRule({ ...caps, stopwords: [""] }))[0]).toContain("vide");
+    for (const entityType of ["URL", "ORGANIZATION", "LOCATION"]) {
+      expect(errorsOf(oneRule({ ...caps, entityType }))[0]).toContain("PERSON");
+    }
     expect(errorsOf(oneRule({ ...caps, particles: "de" }))[0]).toContain("liste");
     expect(errorsOf(oneRule({ ...caps, pattern: "x" }))[0]).toContain("inconnu");
     const missing: Record<string, unknown> = { ...caps };

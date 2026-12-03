@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PackRegistry, parsePack } from "../registry/index.ts";
+import { PackRegistry, parsePack, type ActiveRule } from "../registry/index.ts";
 import type { AnalysisContext, Detection, NerEngine, Pack } from "../types/index.ts";
 import { AbortError } from "../recognizers/index.ts";
 import { createAnalyzer } from "./analyzer.ts";
@@ -324,6 +324,41 @@ describe("noms par les majuscules (#37)", () => {
     const text = "Merci à Oumou Diakhaté. Voir Diakhaté demain.";
     const res = await capsAnalyzer().analyze(text, { language: "fr" });
     expect(kept(text, res.detections)).toEqual(["Oumou Diakhaté"]);
+  });
+
+  it("NER qui répond sur une URL à paramètres : jamais rappelée par la passe URL", async () => {
+    // Régression : la seconde passe URL rappelle les détecteurs qui annoncent le type URL. Le
+    // schéma limite ces règles à PERSON ; un type URL forcé hors schéma reste ignoré.
+    // La passe URL relit le texte original entier : le nom hors de l'URL y serait trouvé.
+    const text = "Merci à Jane Doe, voir https://example.org/search?q=Jane+Doe pour le détail.";
+    const caps: ActiveRule = {
+      globalId: "noms/majuscules-url",
+      packId: "noms",
+      rule: {
+        kind: "capitalized",
+        id: "majuscules-url",
+        entityType: "URL" as "PERSON",
+        score: 0.9,
+        stopwords: [],
+        particles: [],
+        notAfter: [],
+        notBefore: [],
+      },
+    };
+    const forced = await createAnalyzer([caps]).analyze(text, { ner: fakeNer([]) });
+    expect([...forced.detections, ...forced.discarded]).toEqual([]);
+    const res = await capsAnalyzer().analyze(text, { language: "fr", ner: fakeNer([]) });
+    expect([...res.detections, ...res.discarded].map((d) => d.recognizerId)).not.toContain(
+      "noms/majuscules",
+    );
+    // Sans NER, la règle PERSON voit bien le nom décodé dans la vue des paramètres.
+    const without = await createAnalyzer([
+      { ...caps, rule: { ...caps.rule, entityType: "PERSON" } },
+    ]).analyze(text);
+    expect(without.detections.map((d) => text.slice(d.start, d.end))).toEqual([
+      "Jane Doe",
+      "Jane+Doe",
+    ]);
   });
 
   it("une langue non couverte n'exécute pas la règle", async () => {

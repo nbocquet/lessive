@@ -1,4 +1,5 @@
 import { Readable, Writable } from "node:stream";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +7,17 @@ import { describe, expect, it, vi } from "vitest";
 import type { AnalysisContext, Detection, NerEngine } from "../core/types/index.ts";
 import * as outputs from "./output.ts";
 import { run } from "./run.ts";
+
+/** Activation livrée de la règle `lang-fr-en/noms-majuscules` (vrai si `enabled` est absent). */
+const capitalizedEnabledByDefault =
+  (
+    JSON.parse(
+      readFileSync(
+        new URL("../../packs/lang-fr-en/rules/noms-majuscules.json", import.meta.url),
+        "utf8",
+      ),
+    ) as { rules: Array<{ enabled?: boolean }> }
+  ).rules[0]?.enabled !== false;
 
 function capture() {
   const chunks: Buffer[] = [];
@@ -112,7 +124,7 @@ describe("run avec moteur injecté", () => {
     expect(engine.dispose).toHaveBeenCalledOnce();
   });
 
-  it("repère les noms par les majuscules sans --ner, pas avec un NER chargé (#37)", async () => {
+  it("noms par les majuscules : selon leur activation sans --ner, jamais avec un NER (#37)", async () => {
     // Noms inventés (R10).
     const line = "J'ai reçu Oumou Diakhaté et Bekim Krasniqi ce matin.";
     const withoutNer = capture();
@@ -123,7 +135,12 @@ describe("run avec moteur injecté", () => {
         stderr: capture().stream,
       }),
     ).toBe(0);
-    expect(withoutNer.text()).toBe("J'ai reçu [PERSONNE] et [PERSONNE] ce matin.");
+    // La règle se bascule par son seul champ `enabled` : le test suit la valeur livrée.
+    expect(withoutNer.text()).toBe(
+      capitalizedEnabledByDefault
+        ? "J'ai reçu [PERSONNE] et [PERSONNE] ce matin."
+        : "J'ai reçu Oumou Diakhaté et [PERSONNE] ce matin.",
+    );
     const withNer = capture();
     expect(
       await run(["--ner", "modele-local"], {

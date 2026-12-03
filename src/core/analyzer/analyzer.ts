@@ -255,7 +255,11 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
         const urls: Detection[] = [];
         for (const r of recognizers) {
           if (signal?.aborted) throw new AbortError();
-          if (appliesTo(r, language) && r.supportedEntities.includes("URL")) {
+          if (
+            appliesTo(r, language) &&
+            r.supportedEntities.includes("URL") &&
+            !(r instanceof CapitalizedRecognizer)
+          ) {
             urls.push(...(await r.analyze(original, ctx)));
           }
         }

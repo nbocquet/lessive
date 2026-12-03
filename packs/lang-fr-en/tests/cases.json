@@ -591,6 +591,7 @@
     },
     {
       "id": "majuscules-exemple-37",
+      "enableRules": ["lang-fr-en/noms-majuscules"],
       "language": "fr",
       "text": "J'ai reçu Oumou Diakhaté et Bekim Krasniqi ce matin.",
       "expect": [
@@ -606,6 +607,7 @@
     },
     {
       "id": "majuscules-nom-capitales",
+      "enableRules": ["lang-fr-en/noms-majuscules"],
       "language": "fr",
       "text": "Locataire : KRASNIQI Bekim, depuis mars.",
       "expect": [
@@ -617,6 +619,7 @@
     },
     {
       "id": "majuscules-particule",
+      "enableRules": ["lang-fr-en/noms-majuscules"],
       "language": "fr",
       "text": "Le dossier de Leïla de Rougemont est complet.",
       "expect": [
@@ -628,6 +631,7 @@
     },
     {
       "id": "majuscules-anglais",
+      "enableRules": ["lang-fr-en/noms-majuscules"],
       "language": "en",
       "text": "Thanks to Hannah Oyelaran for the careful review.",
       "expect": [
@@ -639,24 +643,28 @@
     },
     {
       "id": "majuscules-sans-nom-connu",
+      "enableRules": ["lang-fr-en/noms-majuscules"],
       "language": "fr",
       "text": "Merci à Chinwe Adeyemi pour le devis.",
       "expect": []
     },
     {
       "id": "majuscules-bruit-fr",
+      "enableRules": ["lang-fr-en/noms-majuscules"],
       "language": "fr",
       "text": "Le fichier Excel de la Banque Cantonale est sur Microsoft Teams, voir les Conditions Générales du Tribunal Fédéral.",
       "expect": []
     },
     {
       "id": "majuscules-organisation",
+      "enableRules": ["lang-fr-en/noms-majuscules"],
       "language": "fr",
       "text": "Le devis de Riverside Analytics Ltd et de Varlemont Conseil SA est arrivé.",
       "expect": []
     },
     {
       "id": "majuscules-bruit-en",
+      "enableRules": ["lang-fr-en/noms-majuscules"],
       "language": "en",
       "text": "We use Visual Studio Code and GitHub Actions; see the General Data Protection Regulation.",
       "expect": []

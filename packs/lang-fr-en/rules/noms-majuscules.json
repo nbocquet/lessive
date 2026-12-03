@@ -6,6 +6,7 @@
       "entityType": "PERSON",
       "score": 0.45,
       "languages": ["fr", "en"],
+      "enabled": true,
       "description": "Noms par les majuscules, seulement quand le modèle de noms n'est pas actif (#37) : au moins deux mots à majuscule initiale qui se suivent, particules admises (« de », « van »). Retenus si l'un des mots est un prénom ou un nom des listes ; sinon proposés sous le seuil, parmi les détections écartées.",
       "context": {
         "words": {

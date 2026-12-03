@@ -75,8 +75,10 @@ export interface DictionaryRule extends BaseRule {
  * que si l'analyse n'a pas de moteur NER, ou si celui-ci échoue : elle compense son absence et
  * ne s'ajoute jamais à lui. Scores dérivés de `score` par le moteur (voir ADR 0006).
  */
-export interface CapitalizedRule extends BaseRule {
+export interface CapitalizedRule extends Omit<BaseRule, "entityType"> {
   kind: "capitalized";
+  /** Toujours `PERSON` : la règle supplée le NER pour les noms de personnes, rien d'autre. */
+  entityType: "PERSON";
   /**
    * Mots qui ne sont jamais un élément de nom, même écrits avec une majuscule : mots outils,
    * jours, mois, formules d'appel, titres. Comparés sans tenir compte de la casse (accents compris :

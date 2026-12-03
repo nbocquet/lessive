@@ -163,6 +163,11 @@ const lowerWordList = (label: string) =>
 export const CapitalizedRuleSchema = z.strictObject({
   ...baseShape,
   kind: z.literal("capitalized"),
+  // Seulement des personnes : un autre type ferait entrer la règle dans des passes propres à ce
+  // type (la seconde passe URL de l'analyseur, par exemple), même quand le NER a répondu.
+  entityType: z.literal("PERSON", {
+    error: "Une règle « capitalized » ne détecte que des personnes (PERSON).",
+  }),
   stopwords: lowerWordList("Mots exclus"),
   particles: lowerWordList("Particules"),
   notAfter: lowerWordList("Mots bloquants avant une suite"),
