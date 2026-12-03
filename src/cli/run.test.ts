@@ -1,5 +1,5 @@
 import { Readable, Writable } from "node:stream";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -112,7 +112,8 @@ describe("run avec moteur injecté", () => {
     expect(stdout.text()).toBe("[PERSONNE]\n[PERSONNE]\n");
     expect(stderr.text()).toBe("Échec du traitement (ANALYSE). Ligne 3.\n");
     expect(stderr.text()).not.toMatch(/SOURCE_SYNTHETIQUE|BIBLIOTHEQUE|Error|at /);
-    expect(engine.recognize).toHaveBeenCalledTimes(3);
+    // La fenêtre analyse les quatre lignes ensemble ; seules celles d'avant l'échec sont émises.
+    expect(engine.recognize).toHaveBeenCalledTimes(4);
     expect(engine.dispose).toHaveBeenCalledOnce();
   });
 
@@ -254,7 +255,8 @@ describe("run avec moteur injecté", () => {
     await firstWrite;
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(writes).toEqual([5 * 1000]);
-    expect(engine.recognize).toHaveBeenCalledTimes(5);
+    // Les lignes analysées d'avance sont bornées par la fenêtre NER (256 lignes).
+    expect(engine.recognize).toHaveBeenCalledTimes(256);
     blocked = false;
     unblock!();
     expect(await running).toBe(0);
@@ -362,5 +364,106 @@ describe("run avec moteur injecté", () => {
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
+  });
+});
+
+describe("run : fenêtre de lignes avec le NER", () => {
+  /** Moteur factice qui note le nombre d'appels simultanés et répond dans le désordre. */
+  function concurrentNer() {
+    let active = 0;
+    let maxActive = 0;
+    const engine = fakeNer(async (text, context) => {
+      active++;
+      maxActive = Math.max(maxActive, active);
+      // Les lignes paires répondent plus tard que les impaires.
+      await new Promise<void>((resolve) => setTimeout(resolve, text.length % 2 ? 0 : 2));
+      active--;
+      return person(text, context);
+    });
+    return { engine, maxActive: () => maxActive };
+  }
+
+  it("analyse une fenêtre en parallèle et numérote les repères de clean dans l'ordre", async () => {
+    const { engine, maxActive } = concurrentNer();
+    const stdout = capture();
+    const input = ["Zorvane", "Kelvanes", "Zorvane", "Talvorine", "Kelvanes"].join("\n") + "\n";
+    const code = await run(["clean", "--ner", "modele-local"], {
+      stdin: Readable.from([Buffer.from(input)]),
+      stdout: stdout.stream,
+      stderr: capture().stream,
+      loadNer: async () => engine,
+    });
+    expect(code).toBe(0);
+    expect(maxActive()).toBe(5);
+    expect(stdout.text()).toBe(
+      "PERSONNE_001\nPERSONNE_002\nPERSONNE_001\nPERSONNE_003\nPERSONNE_002\n",
+    );
+  });
+
+  it("garde la fenêtre d'un bloc à l'autre pour un fichier ordinaire", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "lessive-cli-window-"));
+    try {
+      // 100 lignes de 1 000 octets : deux blocs de lecture de 64 Kio.
+      const path = join(directory, "entree.txt");
+      await writeFile(path, `${"x".repeat(999)}\n`.repeat(100));
+      const fromFile = concurrentNer();
+      expect(
+        await run(["--ner", "modele-local", path], {
+          stdin: Readable.from([]),
+          stdout: capture().stream,
+          stderr: capture().stream,
+          loadNer: async () => fromFile.engine,
+        }),
+      ).toBe(0);
+      expect(fromFile.maxActive()).toBe(100);
+      // Sur l'entrée standard, chaque bloc est traité avant d'attendre le suivant.
+      const fromStdin = concurrentNer();
+      const data = Buffer.from(`${"x".repeat(999)}\n`.repeat(100));
+      expect(
+        await run(["--ner", "modele-local"], {
+          stdin: Readable.from([data.subarray(0, 65_000), data.subarray(65_000)]),
+          stdout: capture().stream,
+          stderr: capture().stream,
+          loadNer: async () => fromStdin.engine,
+        }),
+      ).toBe(0);
+      expect(fromStdin.maxActive()).toBe(65);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("borne la fenêtre en unités UTF-16", async () => {
+    const { engine, maxActive } = concurrentNer();
+    const line = `${"x".repeat(99_999)}\n`;
+    expect(
+      await run(["--ner", "modele-local"], {
+        stdin: Readable.from([Buffer.from(line.repeat(5))]),
+        stdout: capture().stream,
+        stderr: capture().stream,
+        loadNer: async () => engine,
+      }),
+    ).toBe(0);
+    // 256 Kio par fenêtre : trois lignes de 99 999 unités la remplissent.
+    expect(maxActive()).toBe(3);
+    expect(engine.recognize).toHaveBeenCalledTimes(5);
+  });
+
+  it("émet les lignes précédant un échec situé plus loin dans la fenêtre", async () => {
+    const engine = fakeNer(async (text, context) => {
+      if (text === "ECHEC") throw new Error("SOURCE_SYNTHETIQUE");
+      return person(text, context);
+    });
+    const stdout = capture();
+    const stderr = capture();
+    const code = await run(["--ner", "modele-local"], {
+      stdin: Readable.from([Buffer.from("Zorvane\nKelvane\nTalvor\nECHEC\nJamais\n")]),
+      stdout: stdout.stream,
+      stderr: stderr.stream,
+      loadNer: async () => engine,
+    });
+    expect(code).toBe(1);
+    expect(stdout.text()).toBe("[PERSONNE]\n[PERSONNE]\n[PERSONNE]\n");
+    expect(stderr.text()).toBe("Échec du traitement (ANALYSE). Ligne 4.\n");
   });
 });

@@ -3,9 +3,10 @@ import { open } from "node:fs/promises";
 import type { Readable, Writable } from "node:stream";
 import { createAnalyzer } from "../core/analyzer/index.ts";
 import { transform } from "../core/transform/index.ts";
-import type { NerEngine } from "../core/types/index.ts";
+import type { Detection, NerEngine } from "../core/types/index.ts";
 import { parseArgs, ArgumentError, HELP } from "./args.ts";
 import { readLines, LineError } from "./lines.ts";
+import type { InputLine } from "./lines.ts";
 import { createFileOutput, streamOutput } from "./output.ts";
 import type { Output } from "./output.ts";
 import { loadRules } from "./packs.ts";
@@ -23,6 +24,17 @@ import { ENGINE_VERSION } from "../core/index.ts";
  * docs/performances-cli.md) : un tampon plus gros ne fait qu'allonger les rafales d'allocation.
  */
 const OUTPUT_BUFFER_LIMIT = 4 * 1024;
+
+/**
+ * Avec le NER, les lignes sont analysées par fenêtres : les appels au modèle d'une même fenêtre
+ * partent en lots (`src/ner/batch-classifier.ts`). La pseudonymisation et l'écriture restent
+ * séquentielles, dans l'ordre des lignes (les repères de `clean` dépendent de l'ordre
+ * d'apparition). La fenêtre est bornée en lignes et en unités UTF-16 ; elle est vidée en fin
+ * d'entrée, avant toute erreur de lecture, et à la fin de chaque bloc lu quand l'entrée n'est pas
+ * un fichier ordinaire (un producteur lent, comme `tail -f`, n'attend donc jamais).
+ */
+const NER_WINDOW_LINES = 256;
+const NER_WINDOW_CHARS = 256 * 1024;
 
 interface RunOptions {
   stdin: Readable;
@@ -91,6 +103,7 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
       }
       checkAbort();
       phase = "LECTURE";
+      let regularFile = false;
       if (args.input && args.input !== "-") {
         // Ne pas attendre un producteur si le chemin désigne un tube nommé.
         const file = await open(args.input, constants.O_RDONLY | constants.O_NONBLOCK);
@@ -98,30 +111,17 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
           if (!(await file.stat()).isFile()) throw new Error("INPUT_NOT_FILE");
           checkAbort();
           input = file.createReadStream({ highWaterMark: 64 * 1024 });
+          regularFile = true;
         } catch (error) {
           await file.close();
           throw error;
         }
       } else input = io.stdin;
-      const flushBeforeWaiting = async () => {
-        checkAbort();
-        await flush();
-      };
-      for await (const line of readLines(input, flushBeforeWaiting)) {
-        checkAbort();
-        lineNumber = line.lineNumber;
-        phase = "ANALYSE";
-        const result = await analyzer.analyze(line.text, {
-          ...(args.language === "all" ? {} : { language: args.language }),
-          ner,
-          signal: io.signal,
-        });
-        if (ner && (ner as NerEngine & { failed: boolean }).failed) throw new Error("NER_FAILED");
+      const language = args.language === "all" ? {} : { language: args.language };
+      const emit = async (line: InputLine, detections: readonly Detection[]) => {
         const masked = transform(
           line.text,
-          profile.keep.size
-            ? result.detections.filter((d) => !profile.keep.has(d.entityType))
-            : result.detections,
+          profile.keep.size ? detections.filter((d) => !profile.keep.has(d.entityType)) : detections,
           {
             mode: profile.mode,
             defaultOperator: profile.defaultOperator,
@@ -133,7 +133,73 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
         pending += line.bom + masked.text + line.separator;
         if (pending.length >= OUTPUT_BUFFER_LIMIT) await flush();
         phase = "LECTURE";
+      };
+      let window: InputLine[] = [];
+      let windowChars = 0;
+      /** Analyse la fenêtre en parallèle, puis émet ses lignes dans l'ordre. */
+      const analyzeWindow = async (engine: NerEngine) => {
+        const lines = window;
+        window = [];
+        windowChars = 0;
+        if (lines.length === 0) return;
+        phase = "ANALYSE";
+        // Un échec NER est absorbé par l'analyseur : chaque ligne note le sien.
+        const failed = lines.map(() => false);
+        const settled = await Promise.allSettled(
+          lines.map((line, i) =>
+            analyzer.analyze(line.text, {
+              ...language,
+              ner: {
+                load: (progress) => engine.load(progress),
+                dispose: () => engine.dispose(),
+                recognize: (text, context) =>
+                  engine.recognize(text, context).catch((error: unknown) => {
+                    failed[i] = true;
+                    throw error;
+                  }),
+              },
+              signal: io.signal,
+            }),
+          ),
+        );
+        for (const [i, line] of lines.entries()) {
+          checkAbort();
+          lineNumber = line.lineNumber;
+          phase = "ANALYSE";
+          const result = settled[i]!;
+          if (result.status === "rejected") throw result.reason;
+          if (failed[i]) throw new Error("NER_FAILED");
+          await emit(line, result.value.detections);
+        }
+      };
+      const beforeWaiting = async () => {
+        checkAbort();
+        if (ner && !regularFile) await analyzeWindow(ner);
+        await flush();
+      };
+      try {
+        for await (const line of readLines(input, beforeWaiting)) {
+          checkAbort();
+          if (ner) {
+            window.push(line);
+            windowChars += line.text.length;
+            if (window.length >= NER_WINDOW_LINES || windowChars >= NER_WINDOW_CHARS) {
+              await analyzeWindow(ner);
+            }
+            continue;
+          }
+          lineNumber = line.lineNumber;
+          phase = "ANALYSE";
+          const result = await analyzer.analyze(line.text, { ...language, signal: io.signal });
+          await emit(line, result.detections);
+        }
+      } catch (error) {
+        // Les lignes déjà lues avant une erreur de lecture sont traitées, comme ligne par ligne.
+        if (ner && error instanceof LineError && !io.signal?.aborted) await analyzeWindow(ner);
+        throw error;
       }
+      checkAbort();
+      if (ner) await analyzeWindow(ner);
       checkAbort();
       await flush();
       checkAbort();

@@ -5,6 +5,13 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { NerEngine } from "../core/types/index.ts";
 import type { LocalModelFileSource } from "../ner/local-files.ts";
 
+/**
+ * Segments par appel du modèle, et taille maximale d'un lot complété au plus long segment (unités
+ * UTF-16). Mesures et choix : docs/performances-cli.md, étape 7.3.
+ */
+export const NER_BATCH_SIZE = 8;
+export const NER_BATCH_CHARS = 32 * 1024;
+
 export class CliNerError extends Error {
   constructor() {
     super(
@@ -92,7 +99,13 @@ export async function loadNer(directory: string): Promise<NerEngine> {
     // Les fichiers facultatifs absents sont des 404 locaux, jamais des requêtes.
     env.fetch = () => Promise.resolve(new Response(null, { status: 404 }));
     const { TransformersNerEngine } = await import("../ner/transformers-engine.ts");
-    engine = new TransformersNerEngine({ modelFiles: source, device: "cpu", dtype: "q8" });
+    engine = new TransformersNerEngine({
+      modelFiles: source,
+      device: "cpu",
+      dtype: "q8",
+      batchSize: NER_BATCH_SIZE,
+      batchChars: NER_BATCH_CHARS,
+    });
     await engine.load();
     return engine;
   } catch {
