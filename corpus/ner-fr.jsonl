@@ -158,3 +158,27 @@
 {"id":"fr-158-ner-context","text":"Nous travaillons avec AVS Conseil SA.","entities":[{"start":22,"end":36,"type":"ORGANIZATION"}]}
 {"id":"fr-159-ner-context","text":"Réunion dans la salle Rhône du bâtiment B.","entities":[]}
 {"id":"fr-160-ner-context","text":"Banque : Banque Cantonale fictive, Neuchâtel","entities":[{"start":9,"end":33,"type":"ORGANIZATION"},{"start":35,"end":44,"type":"LOCATION"}]}
+{"id":"fr-161-caps","text":"Le fichier Excel joint contient les chiffres du trimestre.","entities":[]}
+{"id":"fr-162-caps","text":"Ouvre Microsoft Teams et rejoins la réunion de 10 h.","entities":[]}
+{"id":"fr-163-caps","text":"Le Conseil d'État a adopté le projet de loi mardi.","entities":[{"start":3,"end":17,"type":"ORGANIZATION"}]}
+{"id":"fr-164-caps","text":"La Suisse et la France ont signé un nouvel accord fiscal.","entities":[{"start":3,"end":9,"type":"LOCATION"},{"start":16,"end":22,"type":"LOCATION"}]}
+{"id":"fr-165-caps","text":"Relis le chapitre Conditions Générales avant de signer.","entities":[]}
+{"id":"fr-166-caps","text":"Ordre du jour : Budget Prévisionnel, Questions Diverses.","entities":[]}
+{"id":"fr-167-caps","text":"Selon la Direction Générale des Finances, le délai est prolongé.","entities":[{"start":9,"end":40,"type":"ORGANIZATION"}]}
+{"id":"fr-168-caps","text":"Le support de Google Drive ne répond pas.","entities":[]}
+{"id":"fr-169-caps","text":"Nous avons reçu la facture de l'Office Fédéral de la Statistique.","entities":[{"start":32,"end":64,"type":"ORGANIZATION"}]}
+{"id":"fr-170-caps","text":"Merci à Oumou Diakhaté pour sa relecture attentive.","entities":[{"start":8,"end":22,"type":"PERSON"}]}
+{"id":"fr-171-caps","text":"Le dossier de Bekim Krasniqi est complet.","entities":[{"start":14,"end":28,"type":"PERSON"}]}
+{"id":"fr-172-caps","text":"J'ai croisé Thanh Nguyen et Aïssatou Ndiaye à la cantine.","entities":[{"start":12,"end":24,"type":"PERSON"},{"start":28,"end":43,"type":"PERSON"}]}
+{"id":"fr-173-caps","text":"La demande de Joaquim Ferreira da Costa a été acceptée.","entities":[{"start":14,"end":39,"type":"PERSON"}]}
+{"id":"fr-174-caps","text":"Rendez-vous avec Leïla Benmansour au Service des Sports.","entities":[{"start":17,"end":33,"type":"PERSON"},{"start":37,"end":55,"type":"ORGANIZATION"}]}
+{"id":"fr-175-caps","text":"RAPPEL IMPORTANT : la séance est annulée.","entities":[]}
+{"id":"fr-176-caps","text":"Le PDF de la CAF est illisible sur mon iPhone.","entities":[{"start":13,"end":16,"type":"ORGANIZATION"}]}
+{"id":"fr-177-caps","text":"Vous trouverez le formulaire sur le site de la Confédération.","entities":[{"start":47,"end":60,"type":"ORGANIZATION"}]}
+{"id":"fr-178-caps","text":"La Croix-Rouge Suisse organise une collecte de sang.","entities":[{"start":3,"end":21,"type":"ORGANIZATION"}]}
+{"id":"fr-179-caps","text":"Nous utilisons Visual Studio Code et GitHub Actions.","entities":[]}
+{"id":"fr-180-caps","text":"Le Tribunal Fédéral a rendu son arrêt hier.","entities":[{"start":3,"end":19,"type":"ORGANIZATION"}]}
+{"id":"fr-181-caps","text":"Le colis est parti de Zurich vers Bâle-Campagne.","entities":[{"start":22,"end":28,"type":"LOCATION"},{"start":34,"end":47,"type":"LOCATION"}]}
+{"id":"fr-182-caps","text":"Projet Horizon : point d'étape du Comité de Pilotage.","entities":[]}
+{"id":"fr-183-caps","text":"Merci de transmettre à Xhevdet Berisha le planning de Noël.","entities":[{"start":23,"end":38,"type":"PERSON"}]}
+{"id":"fr-184-caps","text":"Le nouveau Règlement Général sur la Protection des Données s'applique.","entities":[]}
