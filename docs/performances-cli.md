@@ -135,7 +135,7 @@ node scripts/perf/bench-cli.ts --ner models/Xenova/camembert-ner --ner-max-mb 1
 
 Mesure du pic RSS : un module chargé par `node --import` relève `process.resourceUsage().maxRSS` à la sortie du CLI enfant (Kio, identique sur macOS et Linux), plutôt que `/usr/bin/time` dont l'option (`-l` ou `-v`) et le format diffèrent. Les durées sont celles du parent, démarrage du processus inclus.
 
-Scénarios : `threads` (fils de 10 courriels fr/en avec citations imbriquées, signatures, IBAN, téléphones, logins ; CLI en un fichier par fil, moteur en processus analyse + pseudonymisation + réidentification, fuite de wash) ; `logs` (wash, tidy, clean) ; annexes `memory` (RSS de clean selon les valeurs distinctes), `rules` (coût par pack, détections par type), `latency` (p50/p95/p99 par ligne), `coldstart`, `longlines` (≈ 200 000 unités UTF-16), `language`, `io` (fichier ou stdin), `leak` (valeurs fabriquées restant dans wash), `consistency` (une valeur, un repère pour clean). Le NER n'est mesuré que si `--ner` désigne un dossier lisible (sinon un message l'indique) et, pour les logs, jusqu'à `--ner-max-mb`.
+Scénarios : `threads` (fils de 10 courriels fr/en avec citations imbriquées, signatures, IBAN, téléphones, logins ; CLI en un fichier par fil, moteur en processus analyse + pseudonymisation + réidentification, fuite de wash) ; `logs` (wash, tidy, clean) ; annexes `memory` (RSS de clean selon les valeurs distinctes), `rules` (coût par pack, coût par règle, détections par type), `latency` (p50/p95/p99 par ligne), `coldstart`, `longlines` (≈ 200 000 unités UTF-16), `language`, `io` (fichier ou stdin), `leak` (valeurs fabriquées restant dans wash), `consistency` (une valeur, un repère pour clean). Le NER n'est mesuré que si `--ner` désigne un dossier lisible (sinon un message l'indique) et, pour les logs, jusqu'à `--ner-max-mb`.
 
 ### Relevés du 1er décembre 2026
 
@@ -260,3 +260,34 @@ Le NER est donc environ 99 fois plus lent que les règles seules sur ces logs co
 Écart avec les relevés du 20 novembre (56,85 ms/ligne, pic RSS 1 128 848 Kio, Apple M5, Node v26.13.1) : +5 % de durée sur une autre puce et une autre version de Node ; ne pas en conclure une régression.
 
 **Limites** : trois à cinq passages sur une machine de bureau non isolée ; un seul modèle, une seule précision (q8), pas de lots ; données synthétiques uniquement (R10) ; le passage NER sur 10 Mo n'est pas refait (693 s relevés le 20 novembre, extrapolable à 59,72 ms × 10 000 lignes ≈ 597 s).
+
+## Étape 7.2.1 — coût par règle et expression régulière réutilisée (3 décembre 2026)
+
+**Constat.** Le scénario `rules` du banc mesure désormais chaque règle (section « Coût par règle » du rapport ; entrées `rules-detail` du JSON) : chaque détecteur est chronométré dans l'analyseur complet, préfiltre compris. Sur le code de la référence, le pack Dates pèse 494 ms sur 1 741 ms passés dans les détecteurs (28 %), répartis sur 64 règles de 1,3 à 27 ms chacune : aucune règle ne domine. Un microbanc des seuls motifs (30 000 lignes, expression partagée) donne 138 ms pour **toutes** les règles Dates préfiltrées, et au plus 4 ms pour la plus coûteuse (`fr-time`). Le reste du coût venait de `PatternRecognizer.analyze`, qui construisait une `RegExp` à chaque ligne et pour chaque règle dépassant son préfiltre : sur un motif de mois en anglais, 9,5 ms pour 30 000 lignes avec construction contre 3,0 ms avec une instance réutilisée.
+
+**Décision.** Aucun motif du pack Dates n'est réécrit : des variantes équivalentes (assertion de première lettre, ordre des assertions, sans le drapeau `i`, lookahead sur le séparateur) ont été essayées sur `en-mdy-d1` et `timestamp-common` sans gain mesurable (9,2 à 10,3 ms contre 9,3 ms ; 1,66 à 1,75 ms contre 1,70 ms), et le coût de recherche de l'ensemble du pack ne dépasse pas 138 ms sur 1 489. Le gain vient de `src/core/recognizers/pattern-recognizer.ts` : une instance par règle, remise à zéro (`lastIndex`) à chaque analyse. La boucle de correspondance ne contient aucun `await` : deux analyses concurrentes ne s'entrelacent pas ; un appel réentrant (depuis `nextId` ou un validateur) prend une copie propre ; une exception en cours de boucle (annulation, validateur) n'affecte pas l'appel suivant. Les packs restent des données (R8), aucun contrat de `src/core/types` ne change (R11).
+
+**Environnement.** Apple M4, Node v26.14.0, macOS/Darwin 27.2.0, sur secteur, machine de bureau en usage normal ; charge sur une minute au début de chaque mesure : 2,0 / 2,1 (paire 1), 1,8 / 3,7 (paire 2, la charge extérieure monte pendant la mesure « après »), 2,3 / 2,5 (paire 3). Trois paires avant/après alternées (avant d'abord), mêmes entrées synthétiques (graine 20261201). « Avant » : copie locale du binaire de la référence v0.2.0 (SHA-256 `7c4f2308…fedf97e`) et `pattern-recognizer.ts` de `e0306e8` pour les mesures en processus ; « après » : cette branche.
+
+```bash
+npm run build:cli                     # après ; l'avant est une copie du build de la référence
+# pour chaque paire, avant puis après (BIN = binaire correspondant, src échangé pour les mesures en processus)
+node scripts/perf/bench-cli.ts --scenarios rules,latency,coldstart,language --repeat 5 --sizes 10 --binary BIN --json rapport.json
+node scripts/perf/bench-cli.ts --scenarios logs --sizes 10 --repeat 3 --commands wash,clean --cardinality skip --binary BIN --json rapport.json
+node scripts/perf/compare-clean-output.ts --reference REF/src/cli/main.js --candidate dist-cli/src/cli/main.js --json parite.json
+```
+
+| Mesure (règles seules) | Avant | Après | Écart |
+|---|---:|---:|---:|
+| `wash`, logs de 10 Mo (9 mesures) | 9,72 s (min–max 9,60–9,79) | 7,03 s (6,92–7,30) | **−27,6 %** (paires : −28,0 / −26,5 / −27,6) |
+| `clean`, logs de 10 Mo (9 mesures) | 9,90 s (9,80–10,16) | 7,20 s (7,15–7,27) | **−27,2 %** |
+| `--language all` / `fr` / `en`, `wash` 30 000 lignes (15 mesures) | 3,01 / 2,61 / 2,75 s | 2,20 / 1,98 / 2,00 s | −27,0 / −24,0 / −27,3 % |
+| Analyse seule, tous packs, 30 000 lignes (meilleure de 3 passes) | 2 281 ms | 1 489 ms | −34,7 % |
+| Idem sans le pack Dates | 1 762 ms | 1 170 ms | −33,6 % |
+| Latence par ligne p50 / p95 / p99, toutes lignes | 69 / 125 / 139 µs | 41 / 94 / 108 µs | −41 / −25 / −22 % |
+| Démarrage `--version` / `wash` fichier vide | 111 / 136 ms | 112 / 140 ms | +1 / +3 % (dans le bruit) |
+| Pic RSS `wash` / `clean` 10 Mo | 118 688 / 129 040 Kio | 118 912 / 129 840 Kio | +0,2 / +0,6 % |
+
+La part du pack Dates dans le temps des détecteurs reste d'environ un quart (237 ms sur 960 ms après le correctif, contre 494 ms sur 1 741 ms). Les règles les plus coûteuses sont maintenant les dictionnaires de prénoms, qui ne sont pas des règles par motif (`lang-fr-en/prenoms` 107 ms et `prenoms-ambigus` 76 ms sur 960 ms) : piste pour une étape ultérieure, non traitée ici.
+
+**Parité.** `compare-clean-output.ts` (corpus déterministe de 1 211 lignes) : `wash`, `tidy` et `clean` identiques octet pour octet (`equal: true`). Contrôle supplémentaire sur 63 000 lignes synthétiques (60 000 lignes de logs, graine 777, et 3 000 lignes de formes de dates littérales, numériques, plages et horodatages) : empreintes SHA-256 de `wash`, `tidy` et `clean` identiques avant et après. Tests : `npm test` vert ; deux tests ajoutés à `pattern-recognizer.test.ts` (reprise après exception, appel réentrant), vérifiés en cassant volontairement chacun des deux gardes.

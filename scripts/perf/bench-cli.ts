@@ -1411,6 +1411,68 @@ if ((opt.scenarios.has("rules") || opt.scenarios.has("latency")) && sample) {
       headers: ["Configuration", "Durée (ms)", "Gain (ms)", "µs/ligne", "Détections"],
       rows,
     });
+    // Coût par règle : chaque détecteur est chronométré dans l'analyseur complet, préfiltres et
+    // normalisation partagés compris. Le corps de `analyze` des détecteurs est synchrone : la
+    // durée de l'appel couvre tout leur travail. Meilleure de trois passes par règle.
+    const perRule = new Map<string, number[]>();
+    const timed = createAnalyzer(registry.activeRules());
+    for (const recognizer of timed.recognizers) {
+      const original = recognizer.analyze.bind(recognizer) as (
+        ...args: unknown[]
+      ) => ReturnType<typeof recognizer.analyze>;
+      const totals: number[] = [];
+      perRule.set(recognizer.id, totals);
+      Object.defineProperty(recognizer, "analyze", {
+        value: (...args: unknown[]) => {
+          const t0 = performance.now();
+          try {
+            return original(...args);
+          } finally {
+            totals[totals.length - 1]! += performance.now() - t0;
+          }
+        },
+      });
+    }
+    let ruleTotal = 0;
+    for (let k = 0; k < 4; k++) {
+      for (const totals of perRule.values()) totals.push(0);
+      const t0 = performance.now();
+      for (const line of sample.lines) await timed.analyze(line, {});
+      if (k === 0)
+        for (const totals of perRule.values()) totals.pop(); // échauffement
+      else
+        ruleTotal =
+          ruleTotal === 0 ? performance.now() - t0 : Math.min(ruleTotal, performance.now() - t0);
+    }
+    const ruleRows = [...perRule.entries()]
+      .map(([id, totals]) => ({ id, ms: Math.min(...totals) }))
+      .sort((a, b) => b.ms - a.ms);
+    for (const { id } of ruleRows)
+      engineMeasurements.push({
+        scenario: "rules-detail",
+        label: id,
+        unit: "ms",
+        values: perRule.get(id)!,
+        phase: "measurement",
+      });
+    const rulesSum = ruleRows.reduce((sum, r) => sum + r.ms, 0);
+    emit({
+      id: "rules-detail",
+      title: "Coût par règle (analyse seule, moteur en processus)",
+      note:
+        `${sample.lines.length} lignes, meilleure de 3 passes après un échauffement. Temps passé dans chaque détecteur, ` +
+        `préfiltre compris, au sein de l'analyseur complet (${fmt(ruleTotal, 0)} ms par passe, dont ${fmt(rulesSum, 0)} ms dans les détecteurs ; ` +
+        "le reste couvre contexte, fusion, propagation des noms et chronométrage). Les 25 règles les plus coûteuses ; le JSON les donne toutes.",
+      headers: ["Règle", "Durée (ms)", "Part des détecteurs (%)", "µs/ligne"],
+      rows: ruleRows
+        .slice(0, 25)
+        .map(({ id, ms }) => [
+          id,
+          fmt(ms, 1),
+          fmt((100 * ms) / rulesSum, 1),
+          fmt((ms * 1000) / sample.lines.length, 2),
+        ]),
+    });
     const byType = new Map<string, number>();
     for (const line of sample.lines) {
       for (const d of (await all.analyze(line, {})).detections)

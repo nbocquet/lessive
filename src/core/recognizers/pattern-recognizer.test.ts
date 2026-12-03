@@ -157,4 +157,36 @@ describe("PatternRecognizer", () => {
     expect(a).toHaveLength(1);
     expect(b[0]?.start).toBe(2);
   });
+
+  it("repart du début après une analyse interrompue par une exception", async () => {
+    let fail = true;
+    const r = new PatternRecognizer(rule({ validator: "luhn" }), "pk", (value) => {
+      if (fail && value === "333-444") throw new Error("ECHEC_VALIDATEUR");
+      return true;
+    });
+    const text = "111-222 puis 333-444 enfin 555-666";
+    await expect(r.analyze(text, makeCtx())).rejects.toThrow("ECHEC_VALIDATEUR");
+    fail = false;
+    const detections = await r.analyze(text, makeCtx());
+    expect(detections.map((d) => d.start)).toEqual([0, 13, 27]);
+    expect((await r.analyze(text, makeCtx())).map((d) => d.start)).toEqual([0, 13, 27]);
+  });
+
+  it("reste exact lorsqu'un appel réentrant survient pendant la boucle", async () => {
+    const r = new PatternRecognizer(rule(), "pk");
+    const inner = "444-555 et 666-777";
+    let nested: Promise<unknown> | undefined;
+    let calls = 0;
+    const ctx: AnalysisContext = {
+      nextId: () => {
+        calls++;
+        // Le même détecteur est rappelé avant la fin de la boucle externe.
+        nested ??= r.analyze(inner, makeCtx());
+        return `d${calls}`;
+      },
+    };
+    const outer = await r.analyze("111-222 puis 333-444 enfin 555-666", ctx);
+    expect(outer.map((d) => d.start)).toEqual([0, 13, 27]);
+    expect(((await nested) as { start: number }[]).map((d) => d.start)).toEqual([0, 11]);
+  });
 });

@@ -46,6 +46,10 @@ export class PatternRecognizer implements Recognizer {
   private readonly validator: Validator | undefined;
   private readonly prefilter: RegExp | undefined;
   private readonly prefilterKey: string | undefined;
+  /** Instance réutilisée d'un appel à l'autre : la construire à chaque analyse coûtait plus que la recherche. */
+  private readonly regex: RegExp;
+  /** Vrai pendant la boucle de correspondance, synchrone : un appel réentrant prend une instance propre. */
+  private scanning = false;
 
   /**
    * @param validator fonction fournie par le registre ; obligatoire si la règle déclare un validateur.
@@ -67,7 +71,7 @@ export class PatternRecognizer implements Recognizer {
     this.source = rule.pattern;
     this.flags = (rule.flags ?? "") + "g";
     try {
-      new RegExp(this.source, this.flags);
+      this.regex = new RegExp(this.source, this.flags);
     } catch {
       throw new Error(`Règle « ${rule.id} » : expression régulière invalide.`);
     }
@@ -92,40 +96,48 @@ export class PatternRecognizer implements Recognizer {
       if (!possible) return [];
     }
     const { rule } = this;
-    // Une instance par appel : lastIndex n'est jamais partagé entre analyses concurrentes.
-    const re = new RegExp(this.source, this.flags);
+    // La boucle ne contient aucun await : l'instance partagée n'est jamais entrelacée entre deux
+    // analyses concurrentes. Un appel réentrant (par exemple depuis `nextId`) utilise sa propre copie.
+    const shared = !this.scanning;
+    const re = shared ? this.regex : new RegExp(this.source, this.flags);
+    re.lastIndex = 0;
+    if (shared) this.scanning = true;
     const detections: Detection[] = [];
-    let iterations = 0;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(text)) !== null) {
-      if (++iterations % ABORT_CHECK_INTERVAL === 0) throwIfAborted(ctx.signal);
-      if (m[0].length === 0) {
-        // Correspondance vide : on avance pour ne pas boucler indéfiniment, sans créer de détection.
-        re.lastIndex = nextIndex(text, re.lastIndex);
-        continue;
+    try {
+      let iterations = 0;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(text)) !== null) {
+        if (++iterations % ABORT_CHECK_INTERVAL === 0) throwIfAborted(ctx.signal);
+        if (m[0].length === 0) {
+          // Correspondance vide : on avance pour ne pas boucler indéfiniment, sans créer de détection.
+          re.lastIndex = nextIndex(text, re.lastIndex);
+          continue;
+        }
+        const explanation = [`motif « ${rule.id} » (score ${formatScore(rule.score)})`];
+        let score = rule.score;
+        let validated: boolean | undefined;
+        if (this.validator) {
+          if (!this.validator(m[0])) continue;
+          score = 1;
+          validated = true;
+          explanation.push(`validateur ${rule.validator} réussi → 1,0`);
+        }
+        const d: Detection = {
+          id: ctx.nextId(),
+          start: m.index,
+          end: m.index + m[0].length,
+          entityType: rule.entityType,
+          score,
+          recognizerId: this.id,
+          packId: this.packId,
+          source: "pattern",
+          explanation,
+        };
+        if (validated) d.validated = true;
+        detections.push(d);
       }
-      const explanation = [`motif « ${rule.id} » (score ${formatScore(rule.score)})`];
-      let score = rule.score;
-      let validated: boolean | undefined;
-      if (this.validator) {
-        if (!this.validator(m[0])) continue;
-        score = 1;
-        validated = true;
-        explanation.push(`validateur ${rule.validator} réussi → 1,0`);
-      }
-      const d: Detection = {
-        id: ctx.nextId(),
-        start: m.index,
-        end: m.index + m[0].length,
-        entityType: rule.entityType,
-        score,
-        recognizerId: this.id,
-        packId: this.packId,
-        source: "pattern",
-        explanation,
-      };
-      if (validated) d.validated = true;
-      detections.push(d);
+    } finally {
+      if (shared) this.scanning = false;
     }
     return detections;
   }

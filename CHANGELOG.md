@@ -4,6 +4,10 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ## [Non publié]
 
+### Modifié
+
+- Moteur et CLI : les règles par motif réutilisent leur expression régulière d'une analyse à l'autre au lieu d'en reconstruire une par ligne et par règle. Détections et sorties identiques octet pour octet ; `wash` et `clean` sont environ 27 % plus rapides sur 10 Mo de logs synthétiques (Apple M4, règles seules).
+
 ## [0.2.0] — 2026-12-02
 
 ### Ajouté
