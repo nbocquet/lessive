@@ -68,9 +68,9 @@ console.log(JSON.stringify({ lines: 50000, seconds: (performance.now() - start) 
 
 ## Ce qui borne le travail en attente
 
-La lecture d'un fichier utilise des blocs de 64 Kio. `readLines` conserve le bloc courant et la ligne en construction ; la limite de ligne est de 200 000 unités UTF-16, avec un CR terminal éventuellement retenu en attente de LF. L'analyse et l'écriture sont attendues avant de demander la ligne suivante. Aucune file cumulative de lignes ou de détections n'est créée ; les noms ne sont pas retenus d'une ligne à l'autre. Les packs et l'analyseur sont initialisés une seule fois.
+La lecture d'un fichier utilise des blocs de 64 Kio. `readLines` conserve le bloc courant et la ligne en construction ; la limite de ligne est de 200 000 unités UTF-16, avec un CR terminal éventuellement retenu en attente de LF. L'analyse est attendue ligne par ligne ; les lignes masquées sont regroupées dans un tampon de 4 Kio, vidé et attendu à chaque dépassement, à la fin de chaque bloc lu et avant toute erreur (voir l'étape 7.2.2). Aucune file cumulative de lignes ou de détections n'est créée ; les noms ne sont pas retenus d'une ligne à l'autre. Les packs et l'analyseur sont initialisés une seule fois.
 
-La sortie fichier attend chaque écriture. La sortie standard attend également le callback de chaque écriture : un consommateur lent ralentit donc le traitement en amont. Les tests de flux vérifient cette absence d'anticipation ; le benchmark mesure le cas fichier, sans consommateur artificiellement ralenti.
+La sortie fichier attend chaque écriture du tampon. La sortie standard attend également le callback de chaque écriture du tampon : un consommateur lent ralentit donc le traitement en amont, après au plus 4 Kio de lignes déjà masquées. Les tests de flux vérifient cette absence d'anticipation ; le benchmark mesure le cas fichier, sans consommateur artificiellement ralenti.
 
 ## Mesure avec NER CPU q8
 
@@ -291,3 +291,34 @@ node scripts/perf/compare-clean-output.ts --reference REF/src/cli/main.js --cand
 La part du pack Dates dans le temps des détecteurs reste d'environ un quart (237 ms sur 960 ms après le correctif, contre 494 ms sur 1 741 ms). Les règles les plus coûteuses sont maintenant les dictionnaires de prénoms, qui ne sont pas des règles par motif (`lang-fr-en/prenoms` 107 ms et `prenoms-ambigus` 76 ms sur 960 ms) : piste pour une étape ultérieure, non traitée ici.
 
 **Parité.** `compare-clean-output.ts` (corpus déterministe de 1 211 lignes) : `wash`, `tidy` et `clean` identiques octet pour octet (`equal: true`). Contrôle supplémentaire sur 63 000 lignes synthétiques (60 000 lignes de logs, graine 777, et 3 000 lignes de formes de dates littérales, numériques, plages et horodatages) : empreintes SHA-256 de `wash`, `tidy` et `clean` identiques avant et après. Tests : `npm test` vert ; deux tests ajoutés à `pattern-recognizer.test.ts` (reprise après exception, appel réentrant), vérifiés en cassant volontairement chacun des deux gardes.
+
+## Étape 7.2.2 — écriture groupée dans `src/cli/run.ts` (3 décembre 2026)
+
+**Changement.** La boucle de `run.ts` n'attend plus une écriture par ligne : les lignes masquées s'accumulent dans un tampon vidé et attendu (a) dès qu'il atteint 4 Kio (unités UTF-16), (b) à la fin de chaque bloc lu — `readLines` accepte un rappel `afterChunk`, attendu avant d'attendre le bloc suivant : un producteur lent comme `tail -f` ne voit donc jamais sa sortie retenue —, (c) à la fin de l'entrée et (d) avant toute erreur (les lignes traitées avant une ligne en échec ou trop longue restent émises, comme avant). La contre-pression est conservée : le tampon est attendu à chaque vidage et la sortie standard attend toujours son callback. Après une interruption (SIGINT), les lignes encore dans le tampon ne sont pas écrites : la sortie n'est de toute façon pas publiée pour un fichier, et un flux interrompu l'est en un point arbitraire.
+
+**Taille du tampon.** L'étape proposait 64 Kio. La vitesse est la même de 1 à 64 Kio (3,46–3,51 s pour 63 000 lignes de logs), mais le pic RSS croît avec le tampon : le V8 laisse grossir le tas quand la boucle alloue en longues rafales (il y a 5 ramasse-miettes mineurs au lieu de 3 786 sur 35 Mo, et le tas atteint 130 Mio avant un premier marquage). Mesure de `wash`, 63 000 lignes de logs, cinq passages alternés : 1 Kio 123 712 Kio, 2 Kio 123 856, 4 Kio 127 200, 8 Kio 159 952, 16 Kio 173 552, 64 Kio 191 344, contre 117 840 Kio avant. Le plateau est atteint (237 Mio à 106 Mo d'entrée avec 64 Kio) : il n'y a pas de croissance avec la taille du fichier, mais 4 Kio évitent environ 70 Mio de pic pour aucun gain de vitesse perdu.
+
+**Environnement.** Apple M4, Node v26.14.0, macOS/Darwin 27.2.0, sur secteur, machine de bureau en usage normal ; charge sur une minute au début de chaque mesure entre 1,97 et 2,73. « Avant » : build de la branche 7.2.1 (`wash` sans écriture groupée), « après » : cette branche. Cinq paires alternées (l'ordre s'inverse à chaque paire), un échauffement de chaque binaire exclu, durée mesurée par le parent (démarrage inclus), sortie standard ou stdin lus par le parent quand ils sont des tubes. Corpus synthétiques générés à l'exécution : `courtes` = 200 000 lignes de 35 octets (7 Mo, un courriel `@example.org` par ligne, comme `measure-cli.ts --line-bytes 35`) ; `logs` = 63 000 lignes de logs du banc (environ 97 octets, 5,9 Mo).
+
+```bash
+npm run build:cli                      # après ; l'avant est une copie du build de la branche 7.2.1
+# par paire : AVANT puis APRÈS (ordre inversé une paire sur deux)
+node BIN wash courtes.log -o sortie.log        # mode « fichier »
+node BIN wash courtes.log                      # mode « stdout » (tube lu par le parent)
+cat courtes.log | node BIN wash -              # mode « stdin »
+node --import memhook.mjs BIN wash logs.log -o sortie.log   # pic RSS à la sortie
+```
+
+| Cas (5 paires) | Avant | Après | Écart | Paires |
+|---|---:|---:|---:|---|
+| `wash` courtes, fichier `-o` | 6,841 s | 4,339 s | **−36,6 %** | −35,5 / −37,9 / −35,2 / −35,8 / −36,2 |
+| `wash` courtes, stdout | 5,556 s | 4,357 s | **−21,6 %** | −23,3 / −20,7 / −20,3 / −21,9 / −23,5 |
+| `wash` courtes, stdin → stdout | 5,511 s | 4,338 s | −21,3 % | −20,3 / −21,9 / −21,7 / −23,3 / −20,0 |
+| `clean` courtes, fichier `-o` | 6,939 s | 4,363 s | −37,1 % | −36,8 / −37,7 / −36,6 / −37,0 / −37,1 |
+| `wash` logs, fichier `-o` | 4,302 s | 3,475 s | −19,2 % | −19,9 / −18,7 / −16,9 / −19,0 / −19,2 |
+| `wash` logs, stdout | 3,859 s | 3,487 s | −9,6 % | −8,2 / −8,9 / −8,6 / −9,9 / −8,8 |
+| `clean` logs, fichier `-o` | 4,371 s | 3,569 s | −18,4 % | −17,5 / −18,6 / −19,2 / −19,0 / −17,3 |
+
+Le critère (au moins 10 % sur les lignes courtes) est atteint partout sauf pour `wash` des logs vers stdout (−9,6 %, lignes d'environ 97 octets, déjà peu pénalisées par une écriture de tube). Pic RSS médian (5 passages, avant → après) : `wash` courtes 109 792 → 115 728 Kio (+5,4 %), `wash` logs 122 544 → 125 120 (+2,1 %), `clean` courtes 110 048 → 115 456 (+4,9 %), `clean` logs 122 224 → 160 304 Kio (+31 %, avec une session de repères dont l'allocation par rafales change aussi : à relire).
+
+**Parité.** `wash`, `tidy` et `clean` sur les 63 000 lignes de logs et les 3 000 lignes de dates variées de l'étape 7.2.1 : empreintes SHA-256 identiques à celles d'avant. Tests de `run.test.ts` : deux mis à jour (un bloc par ligne quand le test suppose une écriture par ligne : échec d'écriture EPIPE, interruption d'une écriture bloquée) ; trois ajoutés (une écriture par bloc, plafond du tampon et lignes en attente bornées pendant qu'une écriture est bloquée, lignes émises avant une ligne trop longue). Codes de sortie, diagnostics et nettoyage du temporaire inchangés (`cli.test.ts`, `output.test.ts`, `main.test.ts` verts).

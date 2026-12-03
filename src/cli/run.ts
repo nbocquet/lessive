@@ -13,6 +13,17 @@ import { profileFor } from "./profiles.ts";
 import { createCleanSession } from "./session.ts";
 import { ENGINE_VERSION } from "../core/index.ts";
 
+/**
+ * Les lignes masquées sont regroupées avant d'être écrites : une écriture attendue par ligne
+ * coûtait plus que l'analyse des lignes courtes. Le tampon (en unités UTF-16, donc au plus trois
+ * fois cette taille en octets) est vidé dès qu'il atteint cette taille, à la fin de chaque bloc
+ * lu (un producteur lent, comme `tail -f`, n'attend donc jamais), à la fin de l'entrée et avant
+ * toute erreur. Chaque vidage est attendu : la contre-pression et la mémoire bornée demeurent.
+ * 4 Kio donnent la même vitesse que 64 Kio avec 70 Mio de pic RSS en moins (voir
+ * docs/performances-cli.md) : un tampon plus gros ne fait qu'allonger les rafales d'allocation.
+ */
+const OUTPUT_BUFFER_LIMIT = 4 * 1024;
+
 interface RunOptions {
   stdin: Readable;
   stdout: Writable;
@@ -29,6 +40,15 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
   let status = 0;
   let phase = "INITIALISATION";
   let lineNumber: number | undefined;
+  let pending = "";
+  const flush = async () => {
+    const text = pending;
+    if (!text) return;
+    pending = "";
+    phase = "ECRITURE";
+    await output!.write(text);
+    phase = "LECTURE";
+  };
   const checkAbort = () => {
     if (io.signal?.aborted) throw new Error("INTERRUPTED");
   };
@@ -83,7 +103,11 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
           throw error;
         }
       } else input = io.stdin;
-      for await (const line of readLines(input)) {
+      const flushBeforeWaiting = async () => {
+        checkAbort();
+        await flush();
+      };
+      for await (const line of readLines(input, flushBeforeWaiting)) {
         checkAbort();
         lineNumber = line.lineNumber;
         phase = "ANALYSE";
@@ -106,10 +130,12 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
           session,
         );
         checkAbort();
-        phase = "ECRITURE";
-        await output.write(line.bom + masked.text + line.separator);
+        pending += line.bom + masked.text + line.separator;
+        if (pending.length >= OUTPUT_BUFFER_LIMIT) await flush();
         phase = "LECTURE";
       }
+      checkAbort();
+      await flush();
       checkAbort();
       phase = "LIBERATION_MODELE";
       const loadedNer = ner;
@@ -121,6 +147,16 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
     }
   } catch (error) {
     status = io.signal?.aborted ? 130 : error instanceof ArgumentError ? 2 : 1;
+    // Les lignes traitées avant l'échec restent émises, comme lorsqu'elles étaient écrites une à une.
+    if (pending && status === 1) {
+      const failedPhase = phase;
+      try {
+        await flush();
+      } catch {
+        /* sortie inutilisable : le diagnostic suffit */
+      }
+      phase = failedPhase;
+    }
     const reason =
       error instanceof ArgumentError
         ? "ARGUMENTS"
