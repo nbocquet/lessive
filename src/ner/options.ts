@@ -18,6 +18,12 @@ export interface TransformersNerEngineOptions {
   dtype?: NerDtype;
   /** Défaut : `wasm`. */
   device?: NerDevice;
+  /**
+   * Nombre de fils de calcul d'ONNX Runtime par opérateur (`intraOpNumThreads`), entier ≥ 1. Ne
+   * s'applique qu'avec `device: "cpu"` (onnxruntime-node) ; ignoré avec `wasm` et `webgpu`. Défaut :
+   * celui d'ONNX Runtime.
+   */
+  intraOpNumThreads?: number;
   /** Score moyen minimal d'une entité, entre 0 et 1. Défaut : 0,5. */
   minScore?: number;
   /** Taille maximale d'un segment, en unités UTF-16. Défaut : 1000. */

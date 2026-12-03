@@ -95,7 +95,7 @@ Hypothèses à vérifier par profil (`node --cpu-prof`) avant de coder :
 
 ## 7. Suite : prochaine campagne
 
-Plan préparé le 2 décembre 2026, après la version 0.2.0. **Avancement** : 7.1 réalisée le 3 décembre (référence dans [performances-cli.md](performances-cli.md#référence-de-la-campagne-suivante--v020--3-décembre-2026)) ; 7.2.1 réalisée par réutilisation de l'expression régulière dans le moteur (−27,6 % sur `wash`, sans réécriture des motifs Dates) ; 7.2.2 réalisée (écriture groupée, tampon de 1 Kio : −34,7 % sur `wash` de lignes de 35 octets vers un fichier) ; 7.2.3 abandonnée (critère de 20 % non atteint par les variantes testées : Node seul pèse 78 ms sur 138, le meilleur essai simple donne −5 %) ; 7.2.4 réalisée (`--language` : −10 à −13 %, présenté dans le README comme un compromis durée/couverture) ; la campagne 7.2 est close ; 7.3 abandonnée (lots NER : ×1,73 au mieux sur des logs courts, aucun gain sur des lignes longues, détections dépendantes de la composition du lot avec les poids q8) ; 7.4 abandonnée (CoreML avec les poids q8 : 2,8 à 4,6 fois plus lent que le CPU, 79 % d'accord, mémoire jusqu'à ×8,8 ; aucune option ajoutée) ; 7.5 n'est pas commencée. Chaque étape est livrée par sa propre PR, avec son avant/après dans [performances-cli.md](performances-cli.md), une ligne au CHANGELOG si le gain est visible, et l'abandon consigné quand le critère n'est pas atteint.
+Plan préparé le 2 décembre 2026, après la version 0.2.0. **Avancement** : 7.1 réalisée le 3 décembre (référence dans [performances-cli.md](performances-cli.md#référence-de-la-campagne-suivante--v020--3-décembre-2026)) ; 7.2.1 réalisée par réutilisation de l'expression régulière dans le moteur (−27,6 % sur `wash`, sans réécriture des motifs Dates) ; 7.2.2 réalisée (écriture groupée, tampon de 1 Kio : −34,7 % sur `wash` de lignes de 35 octets vers un fichier) ; 7.2.3 abandonnée (critère de 20 % non atteint par les variantes testées : Node seul pèse 78 ms sur 138, le meilleur essai simple donne −5 %) ; 7.2.4 réalisée (`--language` : −10 à −13 %, présenté dans le README comme un compromis durée/couverture) ; la campagne 7.2 est close ; 7.3 abandonnée (lots NER : ×1,73 au mieux sur des logs courts, aucun gain sur des lignes longues, détections dépendantes de la composition du lot avec les poids q8) ; 7.4 abandonnée (CoreML avec les poids q8 : 2,8 à 4,6 fois plus lent que le CPU, 79 % d'accord, mémoire jusqu'à ×8,8 ; aucune option ajoutée) ; 7.5 réalisée le 3 décembre (`setImmediate` entre segments et `intraOpNumThreads` pour le CLI : −20 % sur `wash` avec NER de 1 Mo de logs courts, détections identiques ; mesures dans [performances-cli.md](performances-cli.md#étape-75--ner-sous-node--setimmediate-et-fils-donnx-runtime-3-décembre-2026)). Chaque étape est livrée par sa propre PR, avec son avant/après dans [performances-cli.md](performances-cli.md), une ligne au CHANGELOG si le gain est visible, et l'abandon consigné quand le critère n'est pas atteint.
 
 ### 7.1 Référence — *réalisée le 3 décembre 2026*
 
@@ -132,7 +132,11 @@ Critères : débit au moins doublé sur 1 Mo et 10 Mo ; détections identiques a
 
 Le GPU n'est rentable qu'avec des lots. La voie A de la section 3 (CoreML via onnxruntime) se mesure donc sur le meilleur lot de l'étape 7.3, avec les mêmes critères d'acceptation.
 
-### 7.5 Plus tard, selon les chiffres
+### 7.5 NER sous Node : `setImmediate` et fils d'ONNX Runtime — *réalisée le 3 décembre 2026*
+
+*([Mesures](performances-cli.md#étape-75--ner-sous-node--setimmediate-et-fils-donnx-runtime-3-décembre-2026).) `setImmediate` seul : −14 % par ligne de log ; 4 fils seuls : −19 % ; les deux : −30 % au moteur, −20 % de bout en bout (Apple M4, 117,9 s → 94,1 s sur 1 Mo). Sur des lignes de 999 caractères, aucun gain et environ +7 % avec 3 ou 4 fils. Règle du CLI : la moitié des processeurs logiques, entre 1 et 4, vérifiée sur cette seule puce.*
+
+### 7.6 Plus tard, selon les chiffres
 
 - Parallélisme par `worker_threads` pour `wash` et `tidy` (pas `clean`, voir la piste 4.6), seulement si les étapes précédentes laissent un écart significatif.
 - Pistes 2 à 6 de la section 2 (éviter des appels au NER, cache, modèle plus léger), chacune évaluée contre le rappel.

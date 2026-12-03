@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
@@ -16,6 +16,17 @@ describe("compare-ner-devices", () => {
   it("refuse un appareil ou une taille de lot invalides avant de charger un modèle", async () => {
     await expect(run(["gpu"])).rejects.toMatchObject({ stderr: /Usage/ });
     await expect(run(["cpu", "--batch", "0"])).rejects.toMatchObject({ stderr: /--batch/ });
+  });
+
+  it("refuse --threads hors du CPU sans lot, en mesure comme en parité, avant tout chargement", async () => {
+    const refused = { stderr: /--threads exige l'appareil cpu et l'absence de --batch/ };
+    await expect(run(["cpu", "--batch", "1", "--threads", "1"])).rejects.toMatchObject(refused);
+    await expect(run(["webgpu", "--threads", "1"])).rejects.toMatchObject(refused);
+    await expect(run(["coreml", "--threads", "1"])).rejects.toMatchObject(refused);
+    await expect(run(["parity", "--batch", "8", "--threads", "1"])).rejects.toMatchObject(refused);
+    await expect(run(["parity", "--device", "coreml", "--threads", "1"])).rejects.toMatchObject(
+      refused,
+    );
   });
 
   it.skipIf(!hasModel)(
@@ -45,7 +56,16 @@ describe("compare-ner-devices", () => {
       );
       const report = JSON.parse(stdout) as Record<string, { agreement: number; lines: number }>;
       for (const corpus of ["eval", "logs", "long"]) expect(report[corpus]!.agreement).toBe(1);
-      expect(report.eval!.lines).toBe(313);
+      // Le corpus d'évaluation s'agrandit avec les étapes : on le compte au lieu de figer sa taille.
+      const evalLines = ["fr", "en"].reduce(
+        (n, lang) =>
+          n +
+          readFileSync(resolve(`corpus/ner-${lang}.jsonl`), "utf8")
+            .split("\n")
+            .filter((l) => l.trim() !== "").length,
+        0,
+      );
+      expect(report.eval!.lines).toBe(evalLines);
     },
     120_000,
   );
