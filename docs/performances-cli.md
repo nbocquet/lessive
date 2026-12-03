@@ -420,7 +420,7 @@ node scripts/perf/compare-ner-devices.ts cpu --corpus logs --lines 2048 [--batch
 node scripts/perf/compare-ner-devices.ts cpu --corpus long --lines 64 [--batch N]
 # parité : moteur par lots contre la référence CPU sans lot (corpus d'évaluation, 2 048 lignes de logs, lignes longues)
 node scripts/perf/compare-ner-devices.ts parity --batch N --logs 2048
-# bout en bout : BIN = build de agent/perf-7-2-4-language (avant) ou du prototype avec des lots de 8 (après)
+# bout en bout : BIN = build de 116ef62, sommet de la pile 7.2 au moment de la mesure, tampon de sortie de 4 Kio (avant), ou du prototype avec des lots de 8 (après)
 node scripts/perf/bench-cli.ts --scenarios logs --sizes 1 --repeat 1 --commands wash --cardinality skip --ner models/Xenova/camembert-ner --ner-max-mb 1 --binary BIN
 ```
 
