@@ -4,6 +4,14 @@
  * Exécution, sans dépendance nouvelle (Node 26, qui exécute le TypeScript directement) :
  *
  *   node scripts/eval/evaluate.ts [--models <dossier>] [--model <identifiant>] [--json <fichier>] [--errors <n>]
+ *                                 [--sans-ner] [--enable <pack/règle>]… [--disable <pack/règle>]…
+ *                                 [--corpus <nom>]
+ *
+ * `--sans-ner` ne charge aucun modèle et ne mesure que la configuration « Packs seuls ».
+ * `--enable` et `--disable` (répétables) activent ou désactivent une règle par son identifiant
+ * global, pour comparer avant/après (par exemple `--enable lang-fr-en/noms-majuscules`).
+ * `--corpus <nom>` lit `corpus/<nom>-{fr,en}.jsonl` au lieu de `corpus/ner-{fr,en}.jsonl`
+ * (par exemple `--corpus orgs-prenoms`, jeu d'organisations et de produits contenant un prénom).
  *
  * Le corpus n'annote que PERSON, ORGANIZATION et LOCATION : les autres types détectés par les packs
  * (courriel, date…) sont ignorés dans le calcul, ni vrais ni faux positifs. Corpus 100 % synthétique.
@@ -33,7 +41,7 @@ const TYPES = ["PERSON", "ORGANIZATION", "LOCATION"] as const;
 type Type = (typeof TYPES)[number];
 type Mode = "exact" | "overlap";
 type ConfigName = "packs" | "ner" | "combined";
-const CONFIGS: ConfigName[] = ["packs", "ner", "combined"];
+const ALL_CONFIGS: ConfigName[] = ["packs", "ner", "combined"];
 const CONFIG_LABEL: Record<ConfigName, string> = {
   packs: "Packs seuls",
   ner: "NER seul",
@@ -79,10 +87,21 @@ const arg = (name: string): string | undefined => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : undefined;
 };
+const args = (name: string): string[] =>
+  argv.flatMap((a, i) => (a === name && argv[i + 1] ? [argv[i + 1] as string] : []));
+const withoutNer = argv.includes("--sans-ner");
+const CONFIGS: ConfigName[] = withoutNer ? ["packs"] : ALL_CONFIGS;
+const ruleOverrides = new Map<string, boolean>([
+  ...args("--enable").map((id) => [id, true] as const),
+  ...args("--disable").map((id) => [id, false] as const),
+]);
+const corpusName = arg("--corpus") ?? "ner";
+if (!/^[a-z0-9-]+$/.test(corpusName)) throw new Error("Nom de corpus invalide.");
 const modelId = arg("--model") ?? DEFAULT_NER_MODEL;
 const jsonOut = arg("--json");
 const errorsPerKind = Number(arg("--errors") ?? 0);
 const modelsDir = (() => {
+  if (withoutNer) return "";
   const candidates = [
     arg("--models"),
     join(REPO, "models"),
@@ -96,7 +115,7 @@ const modelsDir = (() => {
 
 // ---------- corpus et packs ----------
 function readCorpus(lang: Language): Sentence[] {
-  return readFileSync(join(REPO, "corpus", `ner-${lang}.jsonl`), "utf8")
+  return readFileSync(join(REPO, "corpus", `${corpusName}-${lang}.jsonl`), "utf8")
     .split("\n")
     .filter((l) => l.trim() !== "")
     .map((l) => {
@@ -108,13 +127,21 @@ function readCorpus(lang: Language): Sentence[] {
 function allActiveRules(): ActiveRule[] {
   const registry = new PackRegistry();
   for (const dir of bundledPackDirs()) registry.register(loadPackDir(dir));
-  return registry.orderedPacks().flatMap((pack) =>
-    pack.rules.map((rule) => ({
-      globalId: `${pack.manifest.id}/${rule.id}`,
-      packId: pack.manifest.id,
-      rule,
-    })),
+  const known = new Set<string>();
+  const active = registry.orderedPacks().flatMap((pack) =>
+    pack.rules.flatMap((rule) => {
+      const globalId = `${pack.manifest.id}/${rule.id}`;
+      known.add(globalId);
+      // Comme l'évaluation initiale, toutes les règles sont actives, sauf surcharge explicite.
+      return (ruleOverrides.get(globalId) ?? true)
+        ? [{ globalId, packId: pack.manifest.id, rule }]
+        : [];
+    }),
   );
+  for (const id of ruleOverrides.keys()) {
+    if (!known.has(id)) throw new Error(`Règle inconnue : ${id}.`);
+  }
+  return active;
 }
 
 // ---------- appariement ----------
@@ -163,13 +190,11 @@ const timings: Record<string, number> = {};
 async function main() {
   const rules = allActiveRules();
   const analyzer: Analyzer = createAnalyzer(rules);
-  const engine: NerEngine = new TransformersNerEngine({
-    modelId,
-    localModelPath: modelsDir,
-    device: "cpu",
-  });
+  const engine: NerEngine | undefined = withoutNer
+    ? undefined
+    : new TransformersNerEngine({ modelId, localModelPath: modelsDir, device: "cpu" });
   const t0 = performance.now();
-  await engine.load();
+  await engine?.load();
   timings.loadMs = performance.now() - t0;
 
   for (const lang of LANGS) {
@@ -177,33 +202,28 @@ async function main() {
     for (const s of sentences) {
       let nextId = 0;
       const ctx: AnalysisContext = { nextId: () => `e${++nextId}`, language: lang };
-      const t1 = performance.now();
-      const nerOnly = await engine.recognize(s.text, ctx);
-      timings.nerMs = (timings.nerMs ?? 0) + performance.now() - t1;
       const packsOnly = (await analyzer.analyze(s.text, { language: lang })).detections;
-      const t2 = performance.now();
-      const combined = (await analyzer.analyze(s.text, { language: lang, ner: engine })).detections;
-      timings.combinedMs = (timings.combinedMs ?? 0) + performance.now() - t2;
+      const results: Partial<Record<ConfigName, Span[]>> = { packs: toSpans(packsOnly) };
+      if (engine) {
+        const t1 = performance.now();
+        results.ner = toSpans(await engine.recognize(s.text, ctx));
+        timings.nerMs = (timings.nerMs ?? 0) + performance.now() - t1;
+        const t2 = performance.now();
+        const combined = await analyzer.analyze(s.text, { language: lang, ner: engine });
+        timings.combinedMs = (timings.combinedMs ?? 0) + performance.now() - t2;
+        results.combined = toSpans(combined.detections);
+      }
       timings.sentences = (timings.sentences ?? 0) + 1;
 
-      const results: Record<ConfigName, Span[]> = {
-        packs: toSpans(packsOnly),
-        ner: toSpans(nerOnly),
-        combined: toSpans(combined),
-      };
       for (const config of CONFIGS) {
-        const pred = results[config];
+        const pred = results[config] ?? [];
         for (const mode of ["exact", "overlap"] as Mode[]) {
           const { usedG, usedP } = match(s.entities, pred, mode);
           s.entities.forEach((g, i) => {
             const hit = usedG.has(i);
             bump(key(config, lang, g.type, mode), hit ? "tp" : "fn");
             bump(key(config, lang, "ALL", mode), hit ? "tp" : "fn");
-            if (
-              mode === "overlap" &&
-              g.type === "PERSON" &&
-              (config === "combined" || config === "ner")
-            ) {
+            if (mode === "overlap" && g.type === "PERSON") {
               const k = `${config}|${lang}|${s.category}`;
               const c = byCategory.get(k) ?? { hit: 0, total: 0 };
               c.total++;
@@ -244,7 +264,7 @@ async function main() {
       }
     }
   }
-  await engine.dispose();
+  await engine?.dispose();
 }
 
 const ratio = (a: number, b: number) => (b === 0 ? NaN : a / b);
@@ -292,16 +312,18 @@ function report(final: Map<string, Counts>): string {
     }
   }
   lines.push("\n### Rappel PERSON par catégorie de phrase (recouvrement)\n");
-  lines.push("| Catégorie | Langue | NER seul | Packs + NER | Support |");
-  lines.push("|---|---|---:|---:|---:|");
+  lines.push(
+    `| Catégorie | Langue | ${CONFIGS.map((c) => CONFIG_LABEL[c]).join(" | ")} | Support |`,
+  );
+  lines.push(`|---|---|${CONFIGS.map(() => "---:|").join("")}---:|`);
   const cats = [...new Set([...byCategory.keys()].map((k) => k.split("|")[2] as string))].sort();
   for (const cat of cats) {
     for (const l of LANGS) {
-      const n = byCategory.get(`ner|${l}|${cat}`);
-      const cb = byCategory.get(`combined|${l}|${cat}`);
-      if (!n || !cb) continue;
+      const cells = CONFIGS.map((c) => byCategory.get(`${c}|${l}|${cat}`));
+      const first = cells[0];
+      if (!first || cells.some((c) => !c)) continue;
       lines.push(
-        `| ${cat} | ${l} | ${f3(n.hit / n.total)} | ${f3(cb.hit / cb.total)} | ${n.total} |`,
+        `| ${cat} | ${l} | ${cells.map((c) => f3(c!.hit / c!.total)).join(" | ")} | ${first.total} |`,
       );
     }
   }
@@ -311,16 +333,24 @@ function report(final: Map<string, Counts>): string {
 await main();
 const final = counts;
 const out: string[] = [];
-out.push(`Modèle : ${modelId} (q8, onnxruntime-node, device cpu) — dossier ${modelsDir}`);
-out.push(`Node ${process.version} — ${cpus()[0]?.model ?? "CPU inconnu"} (${cpus().length} cœurs)`);
 out.push(
-  `Chargement du modèle : ${((timings.loadMs ?? 0) / 1000).toFixed(1)} s ; ` +
-    `NER seul : ${((timings.nerMs ?? 0) / (timings.sentences ?? 1)).toFixed(0)} ms/phrase ; ` +
-    `analyse complète : ${((timings.combinedMs ?? 0) / (timings.sentences ?? 1)).toFixed(0)} ms/phrase (${timings.sentences} phrases)`,
+  withoutNer
+    ? "Sans modèle NER : configuration « Packs seuls » uniquement"
+    : `Modèle : ${modelId} (q8, onnxruntime-node, device cpu) — dossier ${modelsDir}`,
 );
+if (corpusName !== "ner") out.push(`Corpus : corpus/${corpusName}-{fr,en}.jsonl`);
+for (const [id, on] of ruleOverrides) out.push(`Règle ${on ? "activée" : "désactivée"} : ${id}`);
+out.push(`Node ${process.version} — ${cpus()[0]?.model ?? "CPU inconnu"} (${cpus().length} cœurs)`);
+if (!withoutNer) {
+  out.push(
+    `Chargement du modèle : ${((timings.loadMs ?? 0) / 1000).toFixed(1)} s ; ` +
+      `NER seul : ${((timings.nerMs ?? 0) / (timings.sentences ?? 1)).toFixed(0)} ms/phrase ; ` +
+      `analyse complète : ${((timings.combinedMs ?? 0) / (timings.sentences ?? 1)).toFixed(0)} ms/phrase (${timings.sentences} phrases)`,
+  );
+}
 out.push(report(final));
 if (errorsPerKind > 0) {
-  for (const config of ["ner", "combined"] as ConfigName[]) {
+  for (const config of withoutNer ? CONFIGS : (["ner", "combined"] as ConfigName[])) {
     for (const kind of ["FN", "FP"] as const) {
       for (const type of TYPES) {
         const list = examples.filter(

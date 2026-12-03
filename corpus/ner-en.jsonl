@@ -151,3 +151,27 @@
 {"id":"en-151-ner-context","text":"IT support, Riverside Analytics Ltd","entities":[{"start":12,"end":35,"type":"ORGANIZATION"}]}
 {"id":"en-152-ner-context","text":"Please contact IT Support Ltd for assistance.","entities":[{"start":15,"end":29,"type":"ORGANIZATION"}]}
 {"id":"en-153-ner-context","text":"IBAN: GB82 WEST 1234 5698 7654 32","entities":[]}
+{"id":"en-154-caps","text":"The attached Excel file has the quarterly figures.","entities":[]}
+{"id":"en-155-caps","text":"Open Microsoft Teams and join the 10 am call.","entities":[]}
+{"id":"en-156-caps","text":"The Federal Council approved the bill on Tuesday.","entities":[{"start":4,"end":19,"type":"ORGANIZATION"}]}
+{"id":"en-157-caps","text":"Switzerland and France signed a new tax agreement.","entities":[{"start":0,"end":11,"type":"LOCATION"},{"start":16,"end":22,"type":"LOCATION"}]}
+{"id":"en-158-caps","text":"Please read the Terms and Conditions before signing.","entities":[]}
+{"id":"en-159-caps","text":"Agenda: Budget Review, Any Other Business.","entities":[]}
+{"id":"en-160-caps","text":"According to the Finance Department, the deadline is extended.","entities":[{"start":17,"end":35,"type":"ORGANIZATION"}]}
+{"id":"en-161-caps","text":"Google Drive support is not answering.","entities":[]}
+{"id":"en-162-caps","text":"We received the invoice from the Federal Statistical Office.","entities":[{"start":33,"end":59,"type":"ORGANIZATION"}]}
+{"id":"en-163-caps","text":"Thanks to Oumou Diakhaté for her careful review.","entities":[{"start":10,"end":24,"type":"PERSON"}]}
+{"id":"en-164-caps","text":"Bekim Krasniqi's file is complete.","entities":[{"start":0,"end":14,"type":"PERSON"}]}
+{"id":"en-165-caps","text":"I ran into Thanh Nguyen and Aïssatou Ndiaye at the canteen.","entities":[{"start":11,"end":23,"type":"PERSON"},{"start":28,"end":43,"type":"PERSON"}]}
+{"id":"en-166-caps","text":"The request from Joaquim Ferreira da Costa was accepted.","entities":[{"start":17,"end":42,"type":"PERSON"}]}
+{"id":"en-167-caps","text":"Meeting with Leïla Benmansour at the Sports Department.","entities":[{"start":13,"end":29,"type":"PERSON"},{"start":37,"end":54,"type":"ORGANIZATION"}]}
+{"id":"en-168-caps","text":"IMPORTANT REMINDER: the session is cancelled.","entities":[]}
+{"id":"en-169-caps","text":"The NHS letter will not open on my iPhone.","entities":[{"start":4,"end":7,"type":"ORGANIZATION"}]}
+{"id":"en-170-caps","text":"You will find the form on the Human Resources portal.","entities":[]}
+{"id":"en-171-caps","text":"The Swiss Red Cross is organising a blood drive.","entities":[{"start":4,"end":19,"type":"ORGANIZATION"}]}
+{"id":"en-172-caps","text":"We use Visual Studio Code and GitHub Actions.","entities":[]}
+{"id":"en-173-caps","text":"The Supreme Court delivered its ruling yesterday.","entities":[{"start":4,"end":17,"type":"ORGANIZATION"}]}
+{"id":"en-174-caps","text":"The parcel left Zurich for Basel.","entities":[{"start":16,"end":22,"type":"LOCATION"},{"start":27,"end":32,"type":"LOCATION"}]}
+{"id":"en-175-caps","text":"Project Horizon: Steering Committee Update.","entities":[]}
+{"id":"en-176-caps","text":"Please send Xhevdet Berisha the Christmas schedule.","entities":[{"start":12,"end":27,"type":"PERSON"}]}
+{"id":"en-177-caps","text":"The new General Data Protection Regulation applies.","entities":[]}

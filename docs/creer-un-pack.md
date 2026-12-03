@@ -8,7 +8,7 @@ Lecture conseillée avant : [ARCHITECTURE.md](../ARCHITECTURE.md) (comment le mo
 
 Un pack est un dossier de **données JSON** : un manifeste et des fichiers de règles. Il ne contient **jamais de code** (R8).
 
-- Il déclare des **règles motif** (expression régulière) et des **règles dictionnaire** (liste de termes).
+- Il déclare des **règles motif** (expression régulière) et des **règles dictionnaire** (liste de termes), plus rarement une **règle de noms par les majuscules** (section 6 bis).
 - Il référence les **validateurs** par leur nom, dans une liste fermée de sept (voir section 7).
 - Il ne peut utiliser que les **seize types d'entités** du moteur (`src/core/types/entities.ts`) : personne, organisation, lieu, courriel, téléphone, URL, adresse IP, IBAN, carte bancaire, secret technique, date, AVS, IDE, NIR, SIREN, SIRET. Ajouter un type, un validateur ou un opérateur modifie les contrats de `src/core` : c'est une tâche à part (R11), pas un pack.
 - Il est livré avec le dépôt, au format JSON. L'import d'un pack par l'utilisateur n'est pas proposé ; s'il l'est un jour, un pack tiers sera traité comme non fiable, et le schéma est déjà strict en ce sens (voir [SECURITY.md](../SECURITY.md)).
@@ -180,6 +180,29 @@ Conseils d'écriture, tirés des packs livrés :
 - `terms` : les termes cherchés, un à 50 000. La recherche porte sur des **mots entiers** (limites de mots Unicode) et ignore la casse **et les accents**, sauf avec `"caseSensitive": true`, qui exige la casse exacte (les accents restent ignorés).
 - **Séparez les termes ambigus** de ceux qui ne le sont pas. Une commune qui s'appelle aussi un mot courant (`Marais`, `Source`) irait signaler « le marais » dans n'importe quel texte. L'exemple la range dans `ze-communes-ambigues` : majuscule exacte, score sous le seuil, **mot de contexte obligatoire**. C'est le schéma de `prenoms-ambigus` dans `lang-fr-en`.
 - Pour une longue liste issue d'une source officielle, **ne l'éditez pas à la main** : écrivez un script de génération (voir `packs/lang-fr-en/tools/`), relu à chaque régénération, et documentez les commandes dans le README du pack.
+
+## 6 bis. Règles de noms par les majuscules
+
+Une règle `"kind": "capitalized"` repère les suites d'au moins deux mots à majuscule initiale (« Oumou Diakhaté ») et **ne s'exécute que sans réponse du NER** : quand aucun modèle n'est chargé, ou si le modèle échoue pendant l'analyse ([ADR 0006](adr/0006-noms-par-les-majuscules.md)). Le pack `lang-fr-en` en livre une, `noms-majuscules` ; un autre pack de langue pourrait en déclarer une avec ses propres listes.
+
+```json
+{
+  "kind": "capitalized",
+  "id": "noms-majuscules",
+  "entityType": "PERSON",
+  "score": 0.45,
+  "languages": ["fr", "en"],
+  "stopwords": ["et", "the", "lundi", "bonjour", "excel"],
+  "particles": ["de", "de la", "van der"],
+  "notAfter": ["la", "the", "banque", "office"],
+  "notBefore": ["sa", "sàrl", "ltd"]
+}
+```
+
+- `entityType` vaut toujours `"PERSON"` : le schéma refuse tout autre type.
+- `stopwords` : mots jamais pris pour un élément de nom, même avec une majuscule (mots outils, jours, mois, formules, titres). `particles` : admises entre un premier mot et la suite du nom (« Charles de Gaulle »). `notAfter` : une suite qui suit directement l'un de ces mots n'est pas proposée (« la Banque Cantonale »). `notBefore` : une suite suivie de l'un de ces mots est une organisation (« Alpimex SA »). Toutes ces listes se comparent **sans casse mais avec les accents** (« à » n'est pas « a »).
+- Le moteur dérive les scores de `score` : `score` hors début de phrase, `score − 0,1` en début de phrase ou de ligne, `score − 0,25` pour une suite entièrement en capitales. Un mot seul n'est jamais proposé. Une suite qui contient une autre détection de personne plus courte (prénom, nom, titre) gagne +0,15 ; le contexte s'ajoute comme pour les autres règles.
+- Ces détections ne servent ni à la fusion des noms adjacents ni à la propagation des noms dans le texte.
 
 ## 7. Validateurs : une liste fermée
 

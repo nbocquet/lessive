@@ -60,6 +60,11 @@ export interface PropagateOptions {
   ambiguousGivenNames?: ReadonlySet<string>;
   /** Noms de famille ambigus : propagés seulement avec une majuscule initiale. */
   ambiguousFamilyNames?: ReadonlySet<string>;
+  /**
+   * Détections qui bloquent leur emplacement sans jamais servir de source de noms : les noms par
+   * les majuscules, heuristiques, ne sont pas assez sûrs pour être recherchés ailleurs (#37).
+   */
+  notSource?: (d: Detection) => boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -365,7 +370,10 @@ export function createPersonNamePropagator(ambiguous: ReturnType<typeof collectA
     text: string,
     detections: readonly Detection[],
     ctx: AnalysisContext,
-    options: Pick<PropagateOptions, "minScore" | "knownPersons" | "ambiguousGivenNames">,
+    options: Pick<
+      PropagateOptions,
+      "minScore" | "knownPersons" | "ambiguousGivenNames" | "notSource"
+    >,
   ): Detection[] => {
     const extra = options.ambiguousGivenNames;
     const given = extra?.size
@@ -402,7 +410,7 @@ function propagateWithAmbiguity(
   text: string,
   detections: readonly Detection[],
   ctx: AnalysisContext,
-  options: Pick<PropagateOptions, "minScore" | "knownPersons">,
+  options: Pick<PropagateOptions, "minScore" | "knownPersons" | "notSource">,
   amb: Ambiguity,
 ): Detection[] {
   if (!options.knownPersons?.length && !detections.some((d) => d.entityType === "PERSON"))
@@ -430,6 +438,7 @@ function propagateWithAmbiguity(
       (d.entityType === "USERNAME" && !manual ? usernames : blockers).push([d.start, d.end]);
     }
     if (d.entityType !== "PERSON" || (!manual && d.score < minScore)) continue;
+    if (!manual && options.notSource?.(d)) continue;
     const raw = text.slice(d.start, d.end);
     if (raw.length === 0 || raw.length > 80 || /[\r\n]/u.test(raw)) continue;
     const words = normalizeForm(raw, "PERSON").split(" ").filter(Boolean).length;

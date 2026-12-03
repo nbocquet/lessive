@@ -1,4 +1,5 @@
 import { Readable, Writable } from "node:stream";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +7,17 @@ import { describe, expect, it, vi } from "vitest";
 import type { AnalysisContext, Detection, NerEngine } from "../core/types/index.ts";
 import * as outputs from "./output.ts";
 import { run } from "./run.ts";
+
+/** Activation livrée de la règle `lang-fr-en/noms-majuscules` (vrai si `enabled` est absent). */
+const capitalizedEnabledByDefault =
+  (
+    JSON.parse(
+      readFileSync(
+        new URL("../../packs/lang-fr-en/rules/noms-majuscules.json", import.meta.url),
+        "utf8",
+      ),
+    ) as { rules: Array<{ enabled?: boolean }> }
+  ).rules[0]?.enabled !== false;
 
 function capture() {
   const chunks: Buffer[] = [];
@@ -110,6 +122,37 @@ describe("run avec moteur injecté", () => {
     expect(loadNer).toHaveBeenCalledExactlyOnceWith("modele-local");
     expect(engine.recognize).toHaveBeenCalledTimes(2);
     expect(engine.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("noms par les majuscules : selon leur activation sans --ner, jamais avec un NER (#37)", async () => {
+    // Noms inventés (R10).
+    const line = "J'ai reçu Oumou Diakhaté et Bekim Krasniqi ce matin.";
+    const withoutNer = capture();
+    expect(
+      await run([], {
+        stdin: Readable.from([Buffer.from(line)]),
+        stdout: withoutNer.stream,
+        stderr: capture().stream,
+      }),
+    ).toBe(0);
+    // La règle se bascule par son seul champ `enabled` : le test suit la valeur livrée.
+    expect(withoutNer.text()).toBe(
+      capitalizedEnabledByDefault
+        ? "J'ai reçu [PERSONNE] et [PERSONNE] ce matin."
+        : "J'ai reçu Oumou Diakhaté et [PERSONNE] ce matin.",
+    );
+    const withNer = capture();
+    expect(
+      await run(["--ner", "modele-local"], {
+        stdin: Readable.from([Buffer.from(line)]),
+        stdout: withNer.stream,
+        stderr: capture().stream,
+        loadNer: async () => fakeNer(),
+      }),
+    ).toBe(0);
+    // Le NER factice ne trouve rien : seuls restent les dictionnaires, qui réunissent le prénom
+    // et le nom connus de « Bekim Krasniqi » mais laissent « Oumou » seul sous le seuil.
+    expect(withNer.text()).toBe("J'ai reçu Oumou Diakhaté et [PERSONNE] ce matin.");
   });
 
   it("interrompt avant d'émettre une ligne dont la reconnaissance a échoué", async () => {

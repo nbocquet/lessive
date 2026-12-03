@@ -12,6 +12,7 @@
 import * as z from "zod";
 import { ENTITY_TYPES, VALIDATOR_NAMES } from "../types/index.ts";
 import type {
+  CapitalizedRule,
   ContextConfig,
   DictionaryRule,
   PackManifest,
@@ -149,12 +150,40 @@ export const DictionaryRuleSchema = z.strictObject({
   caseSensitive: z.boolean().optional(),
 });
 
-export const RuleSchema = z.discriminatedUnion("kind", [PatternRuleSchema, DictionaryRuleSchema], {
-  error: (iss) =>
-    iss.code === "invalid_union"
-      ? 'Le champ « kind » doit valoir "pattern" ou "dictionary".'
-      : undefined,
+const lowerWordList = (label: string) =>
+  z
+    .array(
+      z
+        .string({ error: `${label} : chaque entrée doit être une chaîne.` })
+        .min(1, { error: `${label} : une entrée ne doit pas être vide.` }),
+      { error: `${label} : une liste de mots est attendue.` },
+    )
+    .max(MAX_TERMS, { error: `${label} : la liste dépasse ${MAX_TERMS} entrées.` });
+
+export const CapitalizedRuleSchema = z.strictObject({
+  ...baseShape,
+  kind: z.literal("capitalized"),
+  // Seulement des personnes : un autre type ferait entrer la règle dans des passes propres à ce
+  // type (la seconde passe URL de l'analyseur, par exemple), même quand le NER a répondu.
+  entityType: z.literal("PERSON", {
+    error: "Une règle « capitalized » ne détecte que des personnes (PERSON).",
+  }),
+  stopwords: lowerWordList("Mots exclus"),
+  particles: lowerWordList("Particules"),
+  notAfter: lowerWordList("Mots bloquants avant une suite"),
+  notBefore: lowerWordList("Mots bloquants après une suite"),
 });
+
+export const RuleSchema = z.discriminatedUnion(
+  "kind",
+  [PatternRuleSchema, DictionaryRuleSchema, CapitalizedRuleSchema],
+  {
+    error: (iss) =>
+      iss.code === "invalid_union"
+        ? 'Le champ « kind » doit valoir "pattern", "dictionary" ou "capitalized".'
+        : undefined,
+  },
+);
 
 /** Fichier de règles : `{ "rules": [...] }`. */
 export const RuleFileSchema = z.strictObject({
@@ -212,6 +241,7 @@ type Assert<T extends true> = T;
 export type _CompatChecks = [
   Assert<Mutual<z.infer<typeof PatternRuleSchema>, PatternRule>>,
   Assert<Mutual<z.infer<typeof DictionaryRuleSchema>, DictionaryRule>>,
+  Assert<Mutual<z.infer<typeof CapitalizedRuleSchema>, CapitalizedRule>>,
   Assert<Mutual<z.infer<typeof RuleSchema>, Rule>>,
   Assert<Mutual<z.infer<typeof PackManifestSchema>, PackManifest>>,
   Assert<Mutual<z.infer<typeof ContextConfigSchema>, ContextConfig>>,

@@ -7,7 +7,7 @@ Source de vérité : `src/core/types/`. Ce document en donne la carte ; en cas d
 | `entities.ts` | `EntityType` (16 types), `ENTITY_PRIORITY` pour départager les égalités |
 | `detection.ts` | `Detection` (intervalle UTF-16, score, origine, explication), `AnalysisResult`, `MAX_INPUT_LENGTH` |
 | `recognizer.ts` | `Recognizer`, `AnalysisContext`, `NerEngine`, `Language` |
-| `rules.ts` | Liste fermée `VALIDATOR_NAMES`, `PatternRule`, `DictionaryRule`, `ContextConfig`, `PackManifest`, `Pack` |
+| `rules.ts` | Liste fermée `VALIDATOR_NAMES`, `PatternRule`, `DictionaryRule`, `CapitalizedRule` (noms par les majuscules, sans NER : [ADR 0006](adr/0006-noms-par-les-majuscules.md)), `ContextConfig`, `PackManifest`, `Pack` |
 | `transform.ts` | `Mode`, `OperatorId`, `Entity`, `Session`, `Operator`, `TransformPlan`, `TransformResult` |
 
 ## Principes

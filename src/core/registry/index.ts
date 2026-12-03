@@ -1,6 +1,7 @@
 /** API publique du registre de packs (T1.5). */
 export {
   ALLOWED_FLAGS,
+  CapitalizedRuleSchema,
   ContextConfigSchema,
   DictionaryRuleSchema,
   MAX_PATTERN_LENGTH,

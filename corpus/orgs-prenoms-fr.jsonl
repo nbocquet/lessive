@@ -1,0 +1,26 @@
+{"id":"fr-001-org","text":"Nous avons commandé les livres chez Camille Édition.","entities":[{"start":36,"end":51,"type":"ORGANIZATION"}]}
+{"id":"fr-002-org","text":"Le tableau de bord vient d'Alice Analytics.","entities":[{"start":27,"end":42,"type":"ORGANIZATION"}]}
+{"id":"fr-003-org","text":"La facture de Julien Transports est arrivée hier.","entities":[{"start":14,"end":31,"type":"ORGANIZATION"}]}
+{"id":"fr-004-org","text":"Le site a été refait par Léa Digital.","entities":[{"start":25,"end":36,"type":"ORGANIZATION"}]}
+{"id":"fr-005-org","text":"Les fleurs viennent de Margot Fleurs à Morges.","entities":[{"start":23,"end":36,"type":"ORGANIZATION"},{"start":39,"end":45,"type":"LOCATION"}]}
+{"id":"fr-006-org","text":"Le cabinet Thomas Partners nous accompagne pour l'audit.","entities":[{"start":11,"end":26,"type":"ORGANIZATION"}]}
+{"id":"fr-007-org","text":"Inscris-toi sur Emma Pilates pour le cours du jeudi.","entities":[{"start":16,"end":28,"type":"ORGANIZATION"}]}
+{"id":"fr-008-org","text":"Commande passée chez Sophie Bijoux, livraison prévue vendredi.","entities":[{"start":21,"end":34,"type":"ORGANIZATION"}]}
+{"id":"fr-009-org","text":"Le traiteur Antoine Saveurs s'occupe du buffet.","entities":[{"start":12,"end":27,"type":"ORGANIZATION"}]}
+{"id":"fr-010-org","text":"Le garage Maxime Auto a envoyé le devis.","entities":[{"start":10,"end":21,"type":"ORGANIZATION"}]}
+{"id":"fr-011-org","text":"Rendez-vous au salon Chloé Coiffure à 15 h.","entities":[{"start":21,"end":35,"type":"ORGANIZATION"}]}
+{"id":"fr-012-org","text":"La crèche Les Petits Louis ferme en août.","entities":[{"start":10,"end":26,"type":"ORGANIZATION"}]}
+{"id":"fr-013-org","text":"L'association Amis de Jeanne organise une collecte.","entities":[{"start":14,"end":28,"type":"ORGANIZATION"}]}
+{"id":"fr-014-produit","text":"Nous testons l'application Lucas Planner depuis lundi.","entities":[]}
+{"id":"fr-015-produit","text":"Le logiciel Hugo Compta plante à chaque export.","entities":[]}
+{"id":"fr-016-produit","text":"Nous utilisons Clara Agenda pour les réservations.","entities":[]}
+{"id":"fr-017-produit","text":"Le podcast Nathan Raconte sort chaque mardi.","entities":[]}
+{"id":"fr-018-produit","text":"Le robot Oscar Clean aspire tout seul.","entities":[]}
+{"id":"fr-019-temoin","text":"La commande a été préparée par Camille Ravenel.","entities":[{"start":31,"end":46,"type":"PERSON"}]}
+{"id":"fr-020-temoin","text":"Merci à Alice Ferrandin pour son aide.","entities":[{"start":8,"end":23,"type":"PERSON"}]}
+{"id":"fr-021-temoin","text":"Julien Mazerolle conduira le camion.","entities":[{"start":0,"end":16,"type":"PERSON"}]}
+{"id":"fr-022-temoin","text":"J'ai déjeuné avec Léa Quinchard et Hugo Barbezat.","entities":[{"start":18,"end":31,"type":"PERSON"},{"start":35,"end":48,"type":"PERSON"}]}
+{"id":"fr-023-temoin","text":"Le dossier est suivi par Margot Tissandier.","entities":[{"start":25,"end":42,"type":"PERSON"}]}
+{"id":"fr-024-temoin","text":"Thomas Bellerive a validé la maquette.","entities":[{"start":0,"end":16,"type":"PERSON"}]}
+{"id":"fr-025-temoin","text":"Envoie le contrat à Sophie Vaudrey avant midi.","entities":[{"start":20,"end":34,"type":"PERSON"}]}
+{"id":"fr-026-temoin","text":"Chloé Armandine sera absente demain.","entities":[{"start":0,"end":15,"type":"PERSON"}]}

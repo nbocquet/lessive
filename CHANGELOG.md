@@ -4,6 +4,11 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ## [Non publié]
 
+### Ajouté
+
+- Sans modèle de reconnaissance des noms (ou s'il échoue), les noms de deux mots ou plus à majuscule initiale sont repérés hors des listes : « J'ai reçu Oumou Diakhaté et Bekim Krasniqi » donne deux personnes. Une suite est retenue si l'un de ses mots est un prénom ou un nom des listes ; sinon elle est proposée parmi les passages écartés. Particules admises (« de », « van », « von der »), mots outils, jours, mois, noms d'institutions et formes juridiques exclus (listes en JSON). Sur le corpus d'évaluation, le rappel des personnes sans modèle passe de 0,57 à 0,66 sans faux positif mesuré supplémentaire ; sur un jeu d'organisations et de produits dont le nom contient un prénom (« Camille Édition »), 25 sur 36 sont pris pour des personnes. Inactif dès que le modèle est chargé ; navigateur et CLI ; désactivable dans les réglages avancés (règle `noms-majuscules` du pack `lang-fr-en`) (#37, ADR 0006).
+- `scripts/eval/evaluate.ts` : options `--sans-ner` (aucun modèle, configuration « Packs seuls » seule), `--enable` et `--disable` (activer ou désactiver une règle pour comparer avant/après) et `--corpus <nom>` (autre jeu de phrases, par exemple `orgs-prenoms` : organisations et produits fictifs contenant un prénom).
+
 ### Modifié
 
 - CLI : les lignes masquées sont écrites par groupes (tampon de 1 Kio, vidé à la fin de chaque bloc lu, de l'entrée, avant toute erreur et à l'interruption) au lieu d'une écriture attendue par ligne. Sorties, codes de sortie et contre-pression inchangés ; sur des lignes de 35 octets, `wash` est 35 % plus rapide vers un fichier et 20 % vers la sortie standard, pour un pic de mémoire supérieur d'environ 5 à 7 % (Apple M4, règles seules). À l'interruption (Ctrl+C), les lignes déjà traitées sont livrées à la sortie standard, avec une attente d'au plus 500 ms si le consommateur ne lit plus.
