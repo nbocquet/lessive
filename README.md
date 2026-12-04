@@ -167,7 +167,7 @@ npm run build                          # site statique dans dist/
 npm run preview                        # le site tel qu'il sera servi
 ```
 
-`dist/` est un site statique : tout serveur de fichiers convient. Pour l'héberger vous-même, avec ou sans modèle fourni, ou charger un autre modèle (par exemple DistilBERT multilingue pour l'anglais) : **[docs/deploiement.md](docs/deploiement.md)**.
+`dist/` est un site statique : tout serveur de fichiers convient. Pour l'héberger vous-même, avec ou sans modèle fourni, ou charger un autre modèle (par exemple DistilBERT multilingue pour l'anglais) : **[docs/deploiement.md](docs/deploiement.md)**. Pour le proposer en interne dans une entreprise (nginx ou Apache, en-têtes de sécurité, accès interne, mises à jour) : **[docs/heberger-en-entreprise.md](docs/heberger-en-entreprise.md)**.
 
 ### Documentation
 
@@ -177,6 +177,7 @@ npm run preview                        # le site tel qu'il sera servi
 | Savoir ce que Lessive peut manquer | [docs/limites.md](docs/limites.md) |
 | Comprendre les garanties de confidentialité et leurs tests | [docs/confidentialite.md](docs/confidentialite.md) |
 | Héberger Lessive, gérer le modèle NER | [docs/deploiement.md](docs/deploiement.md) |
+| Proposer Lessive en interne dans une entreprise | [docs/heberger-en-entreprise.md](docs/heberger-en-entreprise.md) |
 | Ajouter un pays ou une règle | [docs/creer-un-pack.md](docs/creer-un-pack.md) |
 | Comprendre le moteur | [ARCHITECTURE.md](ARCHITECTURE.md), [docs/contrats.md](docs/contrats.md) |
 | Contribuer | [CONTRIBUTING.md](CONTRIBUTING.md) |
