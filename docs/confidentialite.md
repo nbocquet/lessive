@@ -27,7 +27,7 @@ Tous les navigateurs courants ont un outil qui liste chaque communication d'une 
 2. Appuyez sur **F12** (ou clic droit, « Inspecter » ; sur Mac : Cmd + Option + I) et choisissez l'onglet **Réseau** (« Network »).
 3. Dans Chrome, affichez la colonne **« Domaine »** : clic droit sur l'en-tête du tableau, puis cochez « Domain » ([explication](https://developer.chrome.com/docs/devtools/network/reference#add-or-remove-columns)). Elle indique d'où vient chaque fichier.
 4. Cliquez sur l'icône « Effacer » pour vider la liste.
-5. Cas simple : collez un texte inventé (par exemple « Écrivez à Hélène Sträuli, helene@exemple.org »), puis déroulez le parcours : analyse, vérification, résultat, réidentification.
+5. Cas simple : collez un texte inventé (par exemple « Écrivez à Hélène Sträuli, helene@example.org »), puis déroulez le parcours : analyse, vérification, résultat, réidentification.
 6. Regardez la liste. Elle devrait rester vide ou presque ; si des lignes apparaissent, la colonne « Domaine » doit montrer le site de l'application elle-même, jamais un autre domaine.
 
 Si le service worker est actif, certains fichiers sont servis depuis la mémoire du navigateur plutôt que depuis le réseau : c'est normal, ils viennent de l'application.
@@ -58,7 +58,7 @@ Une précision honnête : le dépôt ne publie pas d'empreintes (sommes de contr
 
 Avec un assistant IA en ligne, envoyer votre texte à un serveur est le principe même du service : sans cela, il ne peut pas répondre. Vous ne pouvez pas le vérifier du dehors, et vous devez faire confiance à la politique du fournisseur.
 
-Avec Lessive, le texte **n'a pas besoin de sortir** : la détection et le remplacement se font par du code qui tourne dans votre navigateur, et la réponse est réidentifiée au même endroit. Et surtout, **on peut le constater** par les trois vérifications ci-dessus : une fois l'application (et le modèle, si vous le voulez) chargés, le traitement fonctionne sans réseau, la liste des requêtes ne montre que le site de l'application, et le navigateur interdit toute connexion vers un autre site. Lessive ne contient aucun modèle d'IA générative et n'appelle aucune API distante.
+Avec Lessive, le texte **n'a pas besoin de sortir** : la détection et le remplacement se font par du code qui tourne dans votre navigateur, et la réponse est réidentifiée au même endroit. Et surtout, **on peut le constater** par les trois vérifications ci-dessus : une fois l'application (et le modèle, si vous le voulez) chargés, le traitement fonctionne sans réseau, la liste des requêtes ne montre que le site de l'application, et le navigateur empêche le code de la page d'ouvrir une connexion vers un autre site. Lessive ne contient aucun modèle d'IA générative et n'appelle aucune API distante.
 
 Ce que Lessive produit, en revanche, est le texte transformé que *vous* copiez ensuite dans l'assistant : ce texte-là sort volontairement. Lessive ne détecte pas tout : relisez toujours à l'étape « Vérification » (voir [limites.md](limites.md)). Et un texte pseudonymisé peut quand même identifier quelqu'un indirectement (une fonction rare, un lieu, une date) : Lessive ne promet pas l'anonymat, comme le dit [SECURITY.md](../SECURITY.md).
 
