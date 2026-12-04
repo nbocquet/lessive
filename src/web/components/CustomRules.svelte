@@ -50,6 +50,7 @@
     void app.minScore;
     void app.language;
     void app.ner;
+    void app.modelRevision;
     void app.session;
     void app.cleaningCategories;
     invalidate();
@@ -139,11 +140,14 @@
     invalidate();
     error = "";
     const current = revision;
+    const modelRevision = app.modelRevision;
+    // La réponse peut arriver avant que l'effet d'invalidation ait eu le temps de s'exécuter.
+    const isCurrent = () => current === revision && modelRevision === app.modelRevision;
     try {
       job = app.previewCustomRules(example, { rules: drafts });
       busy = true;
       const result = await job.result;
-      if (current !== revision) return;
+      if (!isCurrent()) return;
       const detections = selectCleaningDetections(
         result.detections,
         result.discarded,
@@ -174,9 +178,9 @@
         discarded: result.discarded.length,
       };
     } catch (e) {
-      if (current === revision) error = e instanceof Error ? e.message : "Aperçu impossible.";
+      if (isCurrent()) error = e instanceof Error ? e.message : "Aperçu impossible.";
     } finally {
-      if (current === revision) {
+      if (isCurrent()) {
         busy = false;
         job = undefined;
       }

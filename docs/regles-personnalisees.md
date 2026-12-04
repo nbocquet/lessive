@@ -3,25 +3,39 @@
 Dans **Réglages → Règles personnalisées**, créez des règles pour les références internes
 dont vous connaissez le format. Exemple entièrement fictif : préfixe `CLT-`, six chiffres,
 catégorie « Identifiant de connexion [LOGIN] », nom « Référence client ».
+Pour suivre cet essai, gardez les réglages par défaut, dont la catégorie Identité à nettoyer,
+et laissez la reconnaissance des noms (NER) décochée.
 
 1. Remplissez le formulaire et choisissez **Ajouter à la liste**. Une règle de la liste peut
    ensuite être modifiée ou retirée. Le nom est un libellé ; le repère dépend de la catégorie
-   existante (`LOGIN_001`, par exemple).
+   existante (`LOGIN_001`, par exemple). Pour suivre cet exemple fictif, gardez le nom
+   « Référence client », la catégorie « Identifiant de connexion [LOGIN] », le préfixe
+   `CLT-`, six chiffres et aucun contexte.
 2. Saisissez un texte d'exemple et choisissez **Tester la liste**. L'aperçu affiche les valeurs
    retenues, leurs occurrences et leurs repères en pseudonymisation. Il utilise le vrai worker,
    les packs actifs, la langue, le seuil, le modèle et les catégories à nettoyer actuels.
    L'arbitrage est celui du moteur : une URL englobante peut gagner contre une référence.
    Les repères proviennent d'une session d'exemple indépendante ; leur numéro peut différer
    dans votre session de travail. Les corrections manuelles du texte traité ne concernent pas
-   cet exemple.
+   cet exemple. Testez `CLT-004271, puis CLT-004271.` : les deux occurrences de la même
+   valeur donnent `LOGIN_001, puis LOGIN_001.` dans cette session d'exemple.
 3. Choisissez **Activer cette liste pour la page**. La liste remplace les règles personnalisées
    actives. Une nouvelle analyse suit le parcours habituel ; les passages apparaissent dans
    **Vérifier**, avec les mêmes corrections et opérateurs que les règles intégrées, dans les
    deux modes. Une liste vide désactive les règles personnalisées. Rétablir les réglages par
-   défaut les désactive également.
+   défaut les désactive également. Collez le même texte dans la zone de travail : en
+   pseudonymisation, les deux occurrences reçoivent le même repère dans Vérifier ; en
+   masquage, elles suivent l'opérateur choisi (des astérisques par défaut).
 4. **Télécharger le JSON** conserve les seules règles de la liste. **Ouvrir un fichier de règles
    JSON** remplace la liste à tester après validation, sans modifier la liste active. Testez puis
-   activez-la. Un import invalide laisse les anciennes règles utilisables.
+   activez-la. Un import invalide laisse les anciennes règles utilisables. Par exemple,
+   téléchargez `lessive-regles.json`, rechargez la page, rouvrez **Règles personnalisées**,
+   choisissez ce fichier, retestez le même exemple puis activez la liste pour cette page :
+   vous retrouvez les mêmes détections avec les mêmes réglages.
+
+Ce JSON de règles est distinct de la sauvegarde chiffrée de la session de pseudonymisation,
+qui contient les correspondances et demande une phrase de passe. Partager des règles ne
+partage ni les textes ni les correspondances. Voir [les limites de la session](limites.md).
 
 `CLT-004271` est reconnu devant une ponctuation ; `CLT-00427`, `CLT-0042719` et
 `XCLT-004271` sont ignorés. Les lettres, chiffres et soulignements adjacents empêchent une
@@ -44,11 +58,26 @@ charge que sa forme guidée canonique ; un fichier de pack compatible avec le mo
 contenant un autre motif ou des options avancées est signalé comme non pris en charge.
 Réexporter puis réimporter conserve les mêmes règles et le même comportement à réglages égaux.
 
-La génération, l'aperçu, l'import, l'export et l'application sont locaux, sans requête réseau
-après chargement de l'application. Les règles et les textes restent en mémoire, ne sont pas
-enregistrés dans le navigateur, et disparaissent au rechargement. Réimportez votre JSON à
-la prochaine visite. L'édition libre de motifs, les repères personnalisés et le CLI restent
-hors de cette première version.
+La génération, l'import et l'export des règles sont locaux. Le worker d'analyse est initialisé
+au premier aperçu ou à la première analyse : son fichier JavaScript peut alors être récupéré
+depuis l'origine de l'application. Si le NER est activé, son runtime et ses ressources WebAssembly
+peuvent aussi être récupérés depuis cette origine au premier usage. L'installation du modèle
+fourni, lorsqu'il est proposé, télécharge ses fichiers depuis la même origine sur demande ;
+un modèle choisi sur le disque est lu localement. Ces chargements de ressources statiques et
+la préparation du cache hors ligne se distinguent du traitement des données.
+
+Une fois l'application et les ressources nécessaires préparées, génération, aperçu, import,
+export et application des règles fonctionnent hors ligne sans nouvelle requête. Pour vérifier
+le chemin NER hors ligne, effectuez aussi une première analyse avec le modèle choisi avant
+de couper le réseau : l'indicateur « Prêt hors ligne » ne garantit pas à lui seul que ce modèle
+et son moteur ont déjà été utilisés.
+
+Les règles, le texte d'exemple et le texte traité ne sont envoyés dans aucune requête, y compris
+pendant ces chargements. Ils restent en mémoire, ne sont pas enregistrés dans le navigateur,
+et disparaissent au rechargement. Seul l'export JSON demandé enregistre les règles dans un
+fichier ; il ne contient aucun des deux textes. Réimportez votre JSON à la prochaine visite.
+L'édition libre de motifs, les repères personnalisés et le CLI restent hors de cette première
+version.
 
 ## Validation des motifs
 

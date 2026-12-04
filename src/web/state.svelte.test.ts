@@ -622,6 +622,26 @@ describe("AppState : modèle local (ADR 0003)", () => {
     expect(models.at(-1)).toEqual({ kind: "cache" });
   });
 
+  it("révise la source au chargement, remplacement et oubli avec NER toujours coché", async () => {
+    const { app, models } = withModelService();
+    app.setNer(true);
+    const initial = app.modelRevision;
+    expect(await app.loadModelFromFiles(goodFiles())).toBe(true);
+    expect(app.ner).toBe(true);
+    expect(app.modelRevision).toBe(initial + 1);
+    // Même nom et mêmes métadonnées : une nouvelle sélection reste une nouvelle source.
+    expect(await app.loadModelFromFiles(goodFiles())).toBe(true);
+    expect(app.ner).toBe(true);
+    expect(app.modelRevision).toBe(initial + 2);
+    expect(await app.loadModelFromFiles([])).toBe(false);
+    expect(app.modelRevision).toBe(initial + 2);
+    await app.forgetModel();
+    expect(app.ner).toBe(true);
+    expect(app.modelRevision).toBe(initial + 3);
+    expect(models).toHaveLength(3);
+    app.dispose();
+  });
+
   it("suit l'issue du chargement du NER rapportée par le worker", async () => {
     const { app, calls } = withModelService();
     await app.loadModelFromFiles(goodFiles());

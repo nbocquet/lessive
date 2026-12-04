@@ -981,6 +981,8 @@ export class AppState {
   modelStatus = $state<ModelStatus>("absent");
   /** Description du modèle conservé, `null` si absent. */
   modelInfo = $state.raw<ModelInfo | null>(null);
+  /** Identité de la source NER : change même si son nom et la case NER restent identiques. */
+  modelRevision = $state(0);
   /** Dernier problème (sélection refusée, chargement impossible), en français et sans valeur du texte. */
   modelError = $state<string | null>(null);
   /** Explication quand le modèle ne vit que dans cette session (Cache Storage indisponible). */
@@ -1029,6 +1031,7 @@ export class AppState {
     const stored = await readStoredModel(this.#appRoot());
     if (stored && !this.#memoryModel) {
       this.modelInfo = stored;
+      this.modelRevision++;
       this.modelStatus = "stored";
       this.modelError = null;
       // Un modèle déjà chargé lors d'une visite précédente : la reconnaissance des noms est
@@ -1138,6 +1141,7 @@ export class AppState {
     this.modelError = null;
     this.modelNotice = null;
     this.#getService().setModel?.({ kind: "dev" });
+    this.modelRevision++;
     if (this.ner) this.#analysisInputsChanged();
     else this.setNer(true);
   }
@@ -1151,6 +1155,7 @@ export class AppState {
         ? { kind: "memory", files, dtype: mem.info.dtype, name: mem.info.name }
         : { kind: "cache" },
     );
+    this.modelRevision++;
   }
 
   /** Issue du chargement du NER, rapportée par le worker. */
