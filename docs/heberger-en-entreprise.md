@@ -78,7 +78,7 @@ Pour détecter une modification de `dist/` sur le serveur, enregistrez ses empre
 
 Deux constructions consécutives de la même version, sur la même machine, ont donné les mêmes empreintes. Nous n'avons pas vérifié que deux machines différentes (autre version de Node ou de npm) donnent le même résultat : ne concluez pas à une altération sur une seule différence entre deux constructions, comparez toujours au fichier fabriqué pour le déploiement.
 
-### Déployer sans interruption
+### Déployer par dossier de version
 
 Copiez chaque version dans son dossier et faites pointer un lien symbolique dessus :
 
@@ -87,7 +87,9 @@ rsync -a dist/ serveur:/srv/lessive/releases/v0.2.0/
 ssh serveur 'ln -sfn /srv/lessive/releases/v0.2.0 /srv/lessive/current'
 ```
 
-Les exemples ci-dessous servent `/srv/lessive/current`. **Gardez la version précédente quelques jours** : un onglet resté ouvert sur l'ancienne version réclame encore ses fichiers (leurs noms changent à chaque version) ; s'ils ont disparu, il faut recharger la page. Le retour arrière tient en un `ln -sfn` vers l'ancien dossier.
+Les exemples ci-dessous servent `/srv/lessive/current`. Le dossier de la **version précédente sert au retour arrière** : il tient en un `ln -sfn` vers l'ancien dossier. Il ne sert pas, en revanche, à ses anciens fichiers : une fois le lien basculé, plus rien de l'ancienne version n'est joignable sous son adresse publique.
+
+Conséquence : un onglet resté ouvert sur l'ancienne version, qui réclame encore un fichier dont le nom (avec empreinte) a changé, reçoit une 404 ; il faut alors recharger la page, ce qui **vide la session** en cours (le texte n'est jamais conservé). Planifiez donc les bascules hors des heures d'usage, ou, pour **promettre la continuité des onglets ouverts**, il faut en plus : (1) garder les anciennes ressources adressables, par exemple en copiant `assets/` de la nouvelle version par-dessus un dossier qui conserve les fichiers des précédentes pendant quelques jours ; (2) faire la bascule de façon atomique : `ln -sfn` seul n'est pas atomique (il supprime puis recrée le lien) ; créez un lien temporaire puis remplacez-le d'un seul coup, `ln -sfn … current.tmp && mv -T current.tmp current` (GNU `mv`). Ce schéma de continuité n'a pas été essayé ici.
 
 ## 4. Configuration du serveur
 
@@ -96,7 +98,7 @@ Les exemples ci-dessous servent `/srv/lessive/current`. **Gardez la version pré
 1. **Servir `dist/` tel quel**, avec le type MIME `application/wasm` pour `.wasm` et un type JavaScript (`text/javascript`) pour `.mjs` : ONNX Runtime est chargé comme module depuis `ort/` et le navigateur refuse un module d'un autre type. `.onnx` et `.json` ont leurs types habituels.
 2. **Répondre 404 aux fichiers absents, jamais `index.html`** : l'application lit `models/bundled/bundle.json` pour savoir si un modèle est fourni, et attend un 404 quand il ne l'est pas. Pas de réécriture « application monopage ».
 3. **Répéter en en-tête HTTP la politique de sécurité (CSP) de la balise `<meta>` de `src/web/index.html`**, mot pour mot, avec `frame-ancestors 'none'` en plus : la balise ne couvre pas `frame-ancestors`, qui empêche d'afficher Lessive dans le cadre d'une autre page ([SECURITY.md](../SECURITY.md)). Un en-tête s'ajoute à la balise, il ne la remplace pas : les deux s'appliquent. Ne l'élargissez jamais.
-4. **Cache.** `assets/` : les noms contiennent une empreinte du contenu, cache d'un an. `index.html`, `sw.js`, `ort/` et `models/` : mêmes noms d'une version à l'autre, le navigateur doit **revalider** à chaque fois (`no-cache`, qui n'interdit pas le cache : il oblige à demander « a-t-il changé ? » et à recevoir un 304 sans corps).
+4. **Cache.** `assets/` : les noms contiennent une empreinte du contenu, cache d'un an **pour une réponse valide seulement** (200, 206, 304) ; une erreur (404, 403…) est revalidée, sinon une 404 gardée un an dans un cache continuerait à masquer le fichier une fois publié. `index.html`, `sw.js`, `ort/` et `models/` : mêmes noms d'une version à l'autre, le navigateur doit **revalider** à chaque fois (`no-cache`, qui n'interdit pas le cache : il oblige à demander « a-t-il changé ? » et à recevoir un 304 sans corps).
 5. **Compresser** les fichiers texte et le `.wasm` (27 Mo, environ 7 Mo une fois compressé). Le modèle `.onnx` n'est pas compressé dans ces exemples : le gain n'a pas été mesuré.
 6. **Ne jamais journaliser autre chose que les fichiers demandés.** Le texte traité ne passe pas par le serveur, mais autant que les journaux ne gardent ni paramètres d'adresse, ni référent.
 
@@ -110,6 +112,15 @@ Deux fichiers : la configuration du site et un fichier d'en-têtes inclus dans c
 
 ```nginx
 # /etc/nginx/conf.d/lessive.conf : inclus dans le bloc http de nginx.conf
+
+# Cache des fichiers de assets/ : un an pour une réponse valide, revalidation pour une erreur
+# (une 404 mise en cache un an resterait en place après la publication du fichier).
+map $status $lessive_assets_cache {
+    200     "public, max-age=31536000, immutable";
+    206     "public, max-age=31536000, immutable";
+    304     "public, max-age=31536000, immutable";
+    default "no-cache";
+}
 
 # Types MIME que mime.types ne couvre pas toujours : le .mjs d'ONNX Runtime doit être servi comme du
 # JavaScript (le navigateur refuse un module d'un autre type), le .wasm comme application/wasm.
@@ -165,7 +176,7 @@ server {
     location /assets/ {
         try_files $uri =404;
         include /etc/nginx/snippets/lessive-headers.conf;
-        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        add_header Cache-Control $lessive_assets_cache always;
     }
 
     # Mêmes noms d'une version à l'autre (ort/, models/bundled/, sw.js, index.html) : le navigateur
@@ -266,9 +277,10 @@ LogFormat "%h %t %m %U %>s %B" lessive
     # Cache. Par défaut le navigateur revalide à chaque fois (réponse 304 sans corps si rien n'a
     # changé) : index.html, sw.js, ort/ et models/bundled/ gardent le même nom d'une version à l'autre.
     Header always set Cache-Control "no-cache"
-    # Fichiers dont le nom contient une empreinte du contenu : jamais modifiés, cache d'un an.
+    # Fichiers dont le nom contient une empreinte du contenu : jamais modifiés, cache d'un an, mais
+    # seulement pour une réponse valide : une erreur (404, 403…) garde le « no-cache » ci-dessus.
     <Location "/assets/">
-        Header always set Cache-Control "public, max-age=31536000, immutable"
+        Header always set Cache-Control "public, max-age=31536000, immutable" "expr=%{REQUEST_STATUS} == 200 || %{REQUEST_STATUS} == 206 || %{REQUEST_STATUS} == 304"
     </Location>
 </VirtualHost>
 ```
@@ -298,17 +310,19 @@ Les deux configurations ci-dessus ont été essayées sur un `dist/` construit �
 | Types MIME de chaque fichier de `dist/` (`.wasm`, `.mjs`, `.js`, `.css`, `.svg`, `.png`…) et d'un faux `.onnx` | testé | testé |
 | En-tête CSP égal, caractère pour caractère, à la balise `<meta>` de `index.html` plus `frame-ancestors 'none'`, sur **chaque** fichier de `dist/` | testé | testé |
 | Autres en-têtes (`X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`) | testé | testé |
-| `Cache-Control` : `immutable` pour `assets/`, `no-cache` ailleurs | testé | testé |
-| 404 pour un fichier absent (pas de repli sur `index.html`) | testé | testé |
+| `Cache-Control` : `immutable` pour `assets/` (200, 206 et 304), `no-cache` ailleurs et sur toute erreur (404 sur `/assets/absent.js`, 403 par restriction d'adresse) | testé | testé |
+| 404 pour un fichier absent (pas de repli sur `index.html`) ; pas de liste de fichiers pour un dossier (404 ici ; Apache répond souvent 403) | testé | testé |
 | Compression du `.wasm` (27 Mo vers 6,8 Mo) et réponse 304 sur un fichier compressé | testé | testé (avec `DeflateAlterETag NoChange`, Apache 2.4.58 ou plus) |
 | Journal sans paramètres d'adresse (`?q=…` absent) | testé | testé |
 | Restriction par adresse (section 5) : 403 hors liste, 200 dans la liste | testé | testé |
 | Chrome ouvre le site servi en HTTPS et affiche l'application | testé | testé |
-| Analyse complète d'un texte, installation du service worker et mode hors ligne derrière ce serveur | **non testé** (le certificat auto-signé empêche le service worker ; les e2e du dépôt les vérifient sur un serveur local) | **non testé** |
-| Envoi du modèle fourni (114 Mo), son cache et sa compression | **non testé** (`.onnx` essayé avec un faux fichier de 4 Ko) | **non testé** |
+| Analyse complète d'un texte, installation du service worker et mode hors ligne derrière ce serveur | testé **par un relecteur** (voir ci-dessous) ; non testé dans l'essai de l'auteur (le certificat auto-signé empêche le service worker) | testé **par un relecteur** |
+| Envoi du modèle fourni (114 Mo) et son installation | testé **par un relecteur** avec le vrai modèle ; la compression du `.onnx` n'est pas mesurée | testé **par un relecteur** |
 | Configuration avec le certificat, les chemins et les ports de production | **non testé** | **non testé** |
 | Autres versions de nginx et d'Apache, autres systèmes (IIS, Caddy, répartiteurs) | **non testé** | **non testé** |
 | `SSLProtocol` TLS 1.3 sur Apache (le `httpd` de macOS n'est pas compilé avec) | — | **non testé** : la ligne `SSLProtocol all -SSLv3 -TLSv1 -TLSv1.1` du guide est valide partout, TLS 1.3 s'active avec une version récente d'OpenSSL |
+
+Un relecteur a ensuite rejoué les deux configurations avec le vrai modèle fourni et le mode hors ligne : tout fonctionne. Cet essai n'avait **aucun proxy d'authentification** ni certificat client (section 5).
 
 Dans tous les cas, **faites votre propre vérification** avec la section 7.
 
@@ -328,9 +342,11 @@ deny  all;
 Require ip 10.0.0.0/8 192.168.0.0/16
 ```
 
-**Authentification facultative.** Lessive n'a ni compte ni mot de passe, et n'en a pas besoin : le texte ne passe pas par le serveur. Si l'entreprise veut malgré tout réserver le site à ses agents, placez l'authentification **devant** : un reverse proxy d'entreprise (SSO, OIDC, Kerberos), ou un certificat client (TLS mutuel).
+**Authentification facultative.** Lessive n'a ni compte ni mot de passe, et n'en a pas besoin : le texte ne passe pas par le serveur. Si l'entreprise veut malgré tout réserver le site à ses agents, placez le contrôle **devant** : un reverse proxy d'entreprise (SSO, OIDC, Kerberos) ou un certificat client (TLS mutuel).
 
-> **Attention, mode hors ligne.** Le service worker télécharge ses fichiers **sans cookie ni en-tête `Authorization`** (`credentials: "omit"` dans `src/web/public/sw.js`), et ne retient que des réponses 200 non redirigées. Une authentification par cookie, par page de connexion ou par `Authorization` (Basic, jeton) fait donc échouer son installation : l'application fonctionne en ligne, mais pas hors ligne, et l'indicateur affichera « Mode hors ligne incomplet ». Ce comportement vient de la lecture du code ; il n'a pas été essayé derrière un proxy d'authentification. Les parades : une restriction réseau ou un certificat client (TLS mutuel, qui s'applique avant la requête HTTP) plutôt qu'une authentification HTTP, ou une authentification qui laisse passer les fichiers statiques.
+> **Limite à tester : l'authentification et le mode hors ligne.** À l'installation, le service worker télécharge lui-même les fichiers de l'application et les range dans son cache (`fetch` avec `credentials: "omit"` dans `src/web/public/sw.js`), et il ne retient que des réponses 200 non redirigées. Si un contrôle exige un cookie, une redirection vers une page de connexion ou une authentification HTTP (Basic, jeton) sur ces fichiers, la mise en cache peut échouer : l'application fonctionne alors en ligne, mais l'indicateur peut rester sur « Préparation… » ou ne pas apparaître, et le mode hors ligne n'est pas disponible. Ce comportement est déduit de la lecture du code ; **il n'a été essayé derrière aucun proxy d'authentification**.
+>
+> Le **TLS mutuel** est une configuration à **valider avec les navigateurs de l'entreprise**, pas une parade garantie : la [norme Fetch](https://fetch.spec.whatwg.org/#credentials) compte les certificats client parmi les identifiants, donc `credentials: "omit"` ne permet pas de conclure qu'ils seront envoyés (ou non) pour les requêtes du service worker. Quelle que soit la méthode, vérifiez avec la procédure « Mode avion » de la section 7, sur les navigateurs et les postes réellement utilisés. Si la mise en cache échoue, laissez les fichiers statiques sans contrôle d'authentification et protégez l'accès au niveau du réseau.
 
 **Journaux.** Un serveur web journalise l'adresse IP du poste, la date, la méthode, l'adresse demandée, le code de réponse et la taille. Pour Lessive, cela se limite à des lignes comme :
 
@@ -365,8 +381,9 @@ Faites ces vérifications après la première installation, puis après chaque m
 ```bash
 curl -sI https://lessive.example.com/ | grep -iE 'content-security-policy|x-content-type|cache-control'
 curl -sI https://lessive.example.com/ort/ort-wasm-simd-threaded.asyncify.wasm | grep -iE 'content-type|content-encoding'
-curl -sI https://lessive.example.com/assets/ | head -1        # 404 attendu, pas d'index de dossier
-curl -sI https://lessive.example.com/inexistant.txt | head -1 # 404 attendu, pas index.html
+curl -sI https://lessive.example.com/assets/ | head -1          # 403 ou 404 selon le serveur : jamais une liste de fichiers
+curl -sI https://lessive.example.com/inexistant.txt | head -1   # 404 attendu, pas index.html
+curl -sI https://lessive.example.com/assets/absent.js | grep -iE '^HTTP|cache-control'   # 404 et no-cache, pas immutable
 ```
 
 La CSP doit être celle de `index.html` suivie de `; frame-ancestors 'none'`. Comparez à l'œil, ou avec :
@@ -379,7 +396,7 @@ curl -sI https://lessive.example.com/ | tr -d '\r' | grep -i '^content-security-
 
 **2. Onglet Réseau.** Ouvrez Lessive, ouvrez les outils de développement du navigateur (F12), onglet « Réseau », cochez « Conserver le journal », puis collez un texte d'essai **inventé**, validez, copiez et réidentifiez une réponse. Toutes les requêtes doivent aller vers `lessive.example.com` (fichiers de l'application, éventuellement le modèle) et aucune vers un autre domaine. Aucune requête ne doit contenir le texte. C'est la vérification que décrit aussi [deploiement.md](deploiement.md), section 2, et dont les [tests de bout en bout](confidentialite.md) font l'équivalent automatique.
 
-**3. Mode avion.** Attendez que l'indicateur affiche « Prêt hors ligne » (quelques secondes, le temps de mettre en cache environ 27 Mo). Coupez ensuite le réseau du poste (mode avion) ou choisissez « Hors connexion » dans l'onglet Réseau des outils de développement, rechargez la page, collez un texte d'essai et lancez l'analyse : elle doit fonctionner, ainsi que la réidentification. Si l'indicateur reste sur « Préparation… » ou « incomplet », cherchez : un certificat non reconnu, une authentification qui bloque le service worker (section 5), un fichier de `ort/` ou de `assets/` qui répond autre chose que 200 (par exemple une redirection, qui est refusée).
+**3. Mode avion.** Attendez que l'indicateur affiche « Prêt hors ligne » (quelques secondes, le temps de mettre en cache environ 27 Mo). Coupez ensuite le réseau du poste (mode avion) ou choisissez « Hors connexion » dans l'onglet Réseau des outils de développement, rechargez la page, collez un texte d'essai et lancez l'analyse : elle doit fonctionner, ainsi que la réidentification. Si l'indicateur reste sur « Préparation… » ou « incomplet », cherchez : un certificat non reconnu, une authentification qui pourrait empêcher le service worker de mettre ses fichiers en cache (section 5), un fichier de `ort/` ou de `assets/` qui répond autre chose que 200 (par exemple une redirection, qui est refusée).
 
 **4. Console.** Aucune erreur de politique de sécurité (« Refused to… ») ne doit apparaître : un `connect-src`, un `script-src` ou un type MIME refusé se voit là.
 
