@@ -78,7 +78,7 @@ Le plan et les critères de recette sont dans [docs/implementation-cli.md](docs/
 
 Lessive finds personal data in a text (names, e-mail addresses, phone numbers, IBANs, Swiss AVS and French NIR numbers, postal addresses…) and replaces it with neutral tokens such as `PERSONNE_001`, **entirely in your browser**. You paste the result into ChatGPT, Claude, Gemini or any other assistant; when the assistant answers, Lessive puts the original values back, still on your computer.
 
-- **Local processing.** The text never leaves the browser. A Content Security Policy forbids any connection other than the app's own origin; no analytics, no remote API, no LLM.
+- **Local processing.** The text never leaves the browser. A Content Security Policy forbids any connection other than the app's own origin; no analytics, no remote API, no LLM. You can check this yourself (airplane-mode test, browser Network tab, the CSP in the page source): see [how to verify it yourself](docs/confidentialite.md#comment-vérifier-vous-même) (in French).
 - **Rules plus a local NER model.** Validated identifiers (checksums for IBAN, AVS, NIR, SIRET…), Swiss and French formats, first-name and surname lists, capitalised multi-word names containing a listed name when no model is loaded, and an optional named-entity recognition model (CamemBERT-NER, ~114 MB, run with ONNX Runtime Web).
 - **Choose what to replace.** Select categories such as identity, dates or postal addresses; unchecked categories remain readable. The choice applies to both modes and can be changed in the result preview.
 - **Review before sending.** Every detection is highlighted; you can add what was missed or remove false positives.
@@ -154,7 +154,7 @@ Il ne lit ni PDF, ni document Word, ni tableur, et ne comprend pas le sens du te
 
 ### Confidentialité
 
-Le traitement a lieu dans votre navigateur : l'application ne se connecte qu'à son propre site pour charger ses fichiers, et la politique de sécurité du navigateur (CSP) interdit toute autre connexion. Le texte et la table des correspondances ne sont écrits ni dans le stockage du navigateur, ni dans des journaux. Des tests automatiques le vérifient dans Chrome à chaque changement. GitHub, qui héberge la version en ligne, voit l'adresse IP des visiteurs et les fichiers demandés, jamais le texte. Détails : [docs/confidentialite.md](docs/confidentialite.md) ; signaler une vulnérabilité : [SECURITY.md](SECURITY.md).
+Le traitement a lieu dans votre navigateur : l'application ne se connecte qu'à son propre site pour charger ses fichiers, et la politique de sécurité du navigateur (CSP) interdit toute autre connexion. Le texte et la table des correspondances ne sont écrits ni dans le stockage du navigateur, ni dans des journaux. Des tests automatiques le vérifient dans Chrome à chaque changement, et vous pouvez le constater vous-même (mode avion, onglet Réseau, politique de sécurité) : [comment vérifier vous-même](docs/confidentialite.md#comment-vérifier-vous-même). GitHub, qui héberge la version en ligne, voit l'adresse IP des visiteurs et les fichiers demandés, jamais le texte. Détails : [docs/confidentialite.md](docs/confidentialite.md) ; signaler une vulnérabilité : [SECURITY.md](SECURITY.md).
 
 ### Installer en local
 
