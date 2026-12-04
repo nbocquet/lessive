@@ -70,8 +70,32 @@ export function createAnalysisHandler(
   const controllers = new Map<number, AbortController>();
   let analyzerCache: { key: string; analyzer: Analyzer } | undefined;
   let nerEngine: NerEngine | undefined;
+  let nerLoading: Promise<NerEngine | undefined> | undefined;
+  let modelRevision = 0;
   /** Source du modèle choisie par la page ; sans message, le worker lit Cache Storage. */
   let modelSpec: ModelSourceSpec | undefined;
+
+  /** Un chargement partagé par révision ; sa résolution ne peut écraser une source plus récente. */
+  function engineFor(onProgress: (progress: number) => void): Promise<NerEngine | undefined> {
+    if (nerEngine) return Promise.resolve(nerEngine);
+    if (nerLoading) return nerLoading;
+    const revision = modelRevision;
+    const pending = loadNer(onProgress, modelSpec)
+      .then(async (engine) => {
+        if (revision !== modelRevision) {
+          await engine?.dispose().catch(() => undefined);
+          throw new AbortError();
+        }
+        nerEngine = engine;
+        return engine;
+      })
+      .finally(() => {
+        // Un ancien chargement ne doit pas effacer celui de la nouvelle source.
+        if (nerLoading === pending) nerLoading = undefined;
+      });
+    nerLoading = pending;
+    return pending;
+  }
 
   function analyzerFor(ruleIds: readonly string[], customRules: unknown): Analyzer {
     let custom: ActiveRule[];
@@ -95,6 +119,7 @@ export function createAnalysisHandler(
   }
 
   async function run(req: AnalyzeRequest, signal: AbortSignal): Promise<void> {
+    const revision = modelRevision;
     post({ type: "progress", id: req.id, stage: "rules", progress: 0 });
     const analyzer = analyzerFor(req.activeRuleIds, req.customRules);
     const extraWarnings: string[] = [];
@@ -105,11 +130,11 @@ export function createAnalysisHandler(
       try {
         // Chargement paresseux au premier besoin ; un échec n'est pas mis en cache (le modèle
         // peut être chargé ensuite) et ne fait jamais échouer l'analyse : simple avertissement.
-        nerEngine ??= await loadNer(
-          (progress) => post({ type: "progress", id: req.id, stage: "ner", progress }),
-          modelSpec,
-        );
-        ner = nerEngine;
+        ner = await engineFor((progress) => {
+          if (!signal.aborted && revision === modelRevision)
+            post({ type: "progress", id: req.id, stage: "ner", progress });
+        });
+        if (revision !== modelRevision) throw new AbortError();
         if (!ner) {
           nerStatus = "error";
           extraWarnings.push(
@@ -117,7 +142,8 @@ export function createAnalysisHandler(
           );
         }
       } catch (err) {
-        if (signal.aborted) throw new AbortError();
+        if (signal.aborted || revision !== modelRevision || err instanceof AbortError)
+          throw new AbortError();
         if (err instanceof LocalModelMissingError) {
           nerStatus = "missing";
           extraWarnings.push(
@@ -146,7 +172,7 @@ export function createAnalysisHandler(
       ...(req.language ? { language: req.language } : {}),
       ...(ner ? { ner } : {}),
     });
-    if (signal.aborted) throw new AbortError();
+    if (signal.aborted || (req.ner && revision !== modelRevision)) throw new AbortError();
     post({
       type: "result",
       id: req.id,
@@ -170,10 +196,12 @@ export function createAnalysisHandler(
         return;
       }
       if (request.type === "set-model") {
+        modelRevision++;
         modelSpec = request.model;
         // Le moteur en mémoire lit l'ancien modèle : on l'abandonne, le suivant sera rechargé.
         const old = nerEngine;
         nerEngine = undefined;
+        nerLoading = undefined;
         void old?.dispose().catch(() => undefined);
         return;
       }

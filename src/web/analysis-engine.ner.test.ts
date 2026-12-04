@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { NerEngine } from "../core/index.ts";
 import { LocalModelMissingError } from "../ner/local-files.ts";
 import { loadBundledRegistry } from "./packs.ts";
 import { createAnalysisHandler } from "./analysis-engine.ts";
@@ -48,6 +49,73 @@ describe("worker d'analyse : modèle chargé par l'utilisateur", () => {
     activeRuleIds: [],
     ner: true,
   });
+
+  it.each(["ancien d'abord", "courant d'abord"])(
+    "libère le chargement obsolète et conserve le moteur courant (%s)",
+    async (order) => {
+      const out: WorkerResponse[] = [];
+      const engine = () => ({
+        load: vi.fn(async () => {}),
+        recognize: vi.fn(async () => []),
+        dispose: vi.fn(async () => {}),
+      });
+      const old = engine();
+      const current = engine();
+      let resolveOld!: (engine: NerEngine) => void;
+      let resolveCurrent!: (engine: NerEngine) => void;
+      const oldLoading = new Promise<NerEngine>((resolve) => {
+        resolveOld = resolve;
+      });
+      const currentLoading = new Promise<NerEngine>((resolve) => {
+        resolveCurrent = resolve;
+      });
+      const load = vi.fn().mockReturnValueOnce(oldLoading).mockReturnValueOnce(currentLoading);
+      const handler = createAnalysisHandler(loadBundledRegistry, (r) => out.push(r), load);
+      const done = (id: number, type: "result" | "cancelled") =>
+        expect.poll(() => out.find((r) => r.id === id && r.type === type)).toBeDefined();
+
+      handler.handle({ type: "set-model", model: { kind: "dev" } });
+      handler.handle(request(1));
+      handler.handle({ type: "set-model", model: { kind: "cache" } });
+      handler.handle(request(2));
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(load.mock.calls.map((call) => call[1])).toEqual([{ kind: "dev" }, { kind: "cache" }]);
+
+      if (order === "ancien d'abord") {
+        resolveOld(old);
+        await done(1, "cancelled");
+        // La fin du chargement obsolète ne doit pas effacer le chargement courant en attente.
+        handler.handle(request(3));
+        expect(load).toHaveBeenCalledTimes(2);
+        resolveCurrent(current);
+        await done(2, "result");
+        await done(3, "result");
+      } else {
+        resolveCurrent(current);
+        await done(2, "result");
+        resolveOld(old);
+        await done(1, "cancelled");
+        // Le cache courant est déjà rempli lorsque l'ancien moteur arrive.
+        handler.handle(request(3));
+        await done(3, "result");
+      }
+      handler.handle(request(4));
+      await done(4, "result");
+      expect(old.dispose).toHaveBeenCalledOnce();
+      expect(old.recognize).not.toHaveBeenCalled();
+      expect(current.dispose).not.toHaveBeenCalled();
+      expect(current.recognize).toHaveBeenCalledTimes(3);
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(out.filter((r) => r.id === 1 && r.type !== "progress")).toEqual([
+        { type: "cancelled", id: 1 },
+      ]);
+      expect(out.filter((r) => r.type === "result").map((r) => r.nerStatus)).toEqual([
+        "ready",
+        "ready",
+        "ready",
+      ]);
+    },
+  );
 
   it("explique le modèle manquant sans avertissement en double et signale l'état `missing`", async () => {
     const out: WorkerResponse[] = [];
