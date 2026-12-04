@@ -8,27 +8,31 @@ Vous n'avez pas à nous croire sur parole. Cette section explique, sans connaiss
 
 ### 1. Le test du mode avion
 
-C'est le test le plus simple, et le plus parlant.
+C'est le test le plus simple, et le plus parlant. Il faut distinguer trois choses : les **fichiers de l'application**, le **modèle de reconnaissance des noms** (facultatif, téléchargé seulement si vous cliquez) et **votre texte**. Seules les deux premières ont besoin du réseau, et seulement au début.
 
-1. Ouvrez l'application dans votre navigateur. Attendez que l'indicateur **« Prêt hors ligne »** apparaisse : il signifie que l'application a gardé tous ses fichiers sur votre appareil (c'est ce que fait son service worker, un petit programme du navigateur qui conserve les fichiers du site pour qu'il fonctionne sans connexion). Cela demande une première visite en ligne.
-2. Si vous voulez la reconnaissance des noms, cliquez sur **« Installer le modèle fourni »** (environ 114 Mo) et attendez la fin de l'installation. Ce téléchargement a lieu avant que vous ne colliez le moindre texte, et le modèle reste ensuite sur votre appareil.
+1. Ouvrez l'application dans votre navigateur, connecté. Attendez que l'indicateur **« Prêt hors ligne »** apparaisse. Il signifie que l'application et ses fichiers de calcul sont gardés sur votre appareil (c'est le rôle de son service worker, un petit programme du navigateur qui conserve les fichiers du site). Il **ne dit rien du modèle** : le modèle est facultatif et n'est pas concerné par cet indicateur. Le mode hors ligne demande un site servi en HTTPS ou depuis `localhost`.
+2. Si vous voulez essayer avec la reconnaissance des noms, cliquez sur **« Installer le modèle fourni »** (environ 114 Mo) et attendez la fin de l'installation. Pour ce test, faites-le avant de couper la connexion : c'est une consigne de test, pas une obligation de l'application, qui permet d'installer le modèle plus tard. Si le navigateur ne peut pas stocker le modèle (navigation privée, par exemple), l'application le garde en mémoire le temps de la session : il faut alors le réinstaller à la prochaine visite.
 3. Coupez la connexion : mode avion, Wi-Fi désactivé, câble réseau débranché.
-4. Collez un texte d'essai (inventé, de préférence), analysez-le, vérifiez, copiez le résultat, puis collez une réponse et réidentifiez-la.
+4. Collez un texte d'essai (inventé), analysez-le, vérifiez, copiez le résultat, puis collez une réponse et réidentifiez-la.
 
-Tout fonctionne sans réseau. Un programme qui aurait besoin d'envoyer votre texte quelque part ne pourrait pas le faire.
+Tout fonctionne sans réseau. Votre texte n'a donc besoin d'aucune connexion pour être traité.
 
-Ce que le dépôt garantit : le test `offline.test.ts` coupe le réseau après un premier chargement, recharge la page, puis réussit une analyse et une réidentification. Précision : le premier chargement doit avoir lieu en ligne, et certains navigateurs n'installent pas le service worker en navigation privée ou si le stockage est bloqué ; dans ce cas, l'indicateur n'apparaît pas et le test ne vaut pas.
+Ce que le dépôt vérifie : le test `tests/e2e/offline.test.ts` coupe le réseau après un premier chargement, recharge la page, puis réussit une analyse **par règles seules** et une réidentification. Le fonctionnement hors ligne **avec le modèle** n'est pas couvert par ce test : c'est une raison de plus de le constater vous-même. Si l'indicateur « Prêt hors ligne » n'apparaît pas (navigateur ou stockage bloqué), le test ne vaut pas.
 
 ### 2. L'onglet « Réseau » des outils de développement
 
 Tous les navigateurs courants ont un outil qui liste chaque communication d'une page.
 
-1. Ouvrez Lessive, puis appuyez sur **F12** (ou clic droit, « Inspecter »). Sur Mac : Cmd + Option + I.
-2. Choisissez l'onglet **Réseau** (« Network »). Cliquez sur l'icône de corbeille pour vider la liste.
-3. Collez votre texte d'essai et déroulez tout le parcours : analyse, vérification, résultat, réidentification.
-4. Regardez la liste : **elle doit rester vide pendant le traitement**. Au chargement de la page, vous verrez des fichiers de l'application (page, scripts, feuille de style, fichiers de calcul du modèle) ; tous viennent du même site que la page, visible dans la colonne « Domaine ». Aucune ligne ne doit pointer vers un autre domaine, et aucune requête ne doit partir quand vous cliquez sur « Analyser ».
+1. Ouvrez Lessive, connecté. Attendez **« Prêt hors ligne »** et, si vous installez le modèle, la fin de l'installation : au premier démarrage, l'application peut encore charger en arrière-plan ou à la première utilisation des fichiers venant de son propre site, ce qui fausserait la lecture.
+2. Appuyez sur **F12** (ou clic droit, « Inspecter » ; sur Mac : Cmd + Option + I) et choisissez l'onglet **Réseau** (« Network »).
+3. Dans Chrome, affichez la colonne **« Domaine »** : clic droit sur l'en-tête du tableau, puis cochez « Domain » ([explication](https://developer.chrome.com/docs/devtools/network/reference#add-or-remove-columns)). Elle indique d'où vient chaque fichier.
+4. Cliquez sur l'icône « Effacer » pour vider la liste.
+5. Cas simple : collez un texte inventé (par exemple « Écrivez à Hélène Sträuli, helene@exemple.org »), puis déroulez le parcours : analyse, vérification, résultat, réidentification.
+6. Regardez la liste. Elle devrait rester vide ou presque ; si des lignes apparaissent, la colonne « Domaine » doit montrer le site de l'application elle-même, jamais un autre domaine.
 
-Si le service worker est actif, certains fichiers sont servis depuis la mémoire du navigateur plutôt que depuis le réseau : c'est normal, ils viennent de l'application elle-même.
+Si le service worker est actif, certains fichiers sont servis depuis la mémoire du navigateur plutôt que depuis le réseau : c'est normal, ils viennent de l'application.
+
+Ce que le dépôt vérifie : le test automatique contrôle qu'**aucune requête ne part hors de l'origine** de l'application (page, worker d'analyse et service worker) ; il ne vérifie pas que la liste reste vide en permanence.
 
 ### 3. La politique de sécurité du contenu (CSP)
 
@@ -36,9 +40,9 @@ Une page web peut déclarer au navigateur à quels sites elle a le droit de se c
 
 1. Dans le navigateur, ouvrez la page de Lessive, puis faites **Ctrl + U** (sur Mac avec Chrome : Cmd + Option + U) pour afficher le code source.
 2. Cherchez `Content-Security-Policy` (Ctrl + F). Vous trouvez une ligne qui contient `default-src 'self'; connect-src 'self'; …`.
-3. `'self'` veut dire « uniquement le site de l'application elle-même ». `connect-src 'self'` interdit donc toute connexion vers un autre site (envoi de données, requêtes, balises de suivi) ; `img-src 'self' data:` interdit même de charger une image extérieure, ce qui est une manière classique d'exfiltrer une information ; `form-action 'none'` interdit l'envoi de formulaire.
+3. `'self'` veut dire « uniquement le site de l'application elle-même ». `connect-src 'self'` limite à leur propre site les connexions lancées par le code de la page : il ne peut pas en ouvrir vers un autre site (envoi de données, balises de suivi). Elle autorise en revanche les requêtes vers le site qui héberge l'application, et ne prouve pas à elle seule ce qu'elles contiennent : c'est le rôle des autres vérifications, dont la lecture du code ; `img-src 'self' data:` interdit même de charger une image extérieure, ce qui est une manière classique d'exfiltrer une information ; `form-action 'none'` interdit l'envoi de formulaire.
 
-Ce que le dépôt garantit : un test de conventions (`src/web/conventions.test.ts`) échoue si `connect-src 'self'` disparaît de `src/web/index.html`, et les tests de bout en bout (`tests/e2e/privacy.test.ts`) vérifient dans Chrome, à chaque modification, que cette règle est bien appliquée : une requête vers un site extérieur est refusée par le navigateur et rien ne part. La liste complète de ces vérifications est ci-dessus.
+Ce que le dépôt garantit : un test de conventions (`src/web/conventions.test.ts`) échoue si `connect-src 'self'` disparaît de `src/web/index.html`, et les tests de bout en bout (`tests/e2e/privacy.test.ts`) vérifient dans Chrome, à chaque modification, que cette règle est bien appliquée : une requête vers un site extérieur est refusée par le navigateur et rien ne part. La liste complète de ces vérifications est dans le tableau de la section « Ce qui est vérifié automatiquement », plus bas.
 
 ### 4. Le code est public
 
@@ -46,7 +50,7 @@ Lessive est un logiciel libre (licence Apache 2.0) : tout le code est sur [githu
 
 - **relire le code**, et chercher n'importe quel appel réseau ;
 - **reconstruire l'application depuis les sources** (`npm ci` puis `npm run build`) et comparer avec ce que sert le site en ligne ;
-- **l'héberger vous-même** : `dist/` est un site statique, que n'importe quel serveur de fichiers peut servir, y compris sur votre réseau interne, ou sur votre propre poste (`npm run preview`). Le guide est [deploiement.md](deploiement.md). C'est la manière de ne dépendre de personne d'autre.
+- **l'héberger vous-même** : `dist/` est un site statique, que n'importe quel serveur de fichiers peut servir, y compris sur votre réseau interne, ou sur votre propre poste (`npm run preview`). Le guide est [deploiement.md](deploiement.md). L'auto-hébergement réduit la confiance à accorder à GitHub Pages, puisque c'est vous qui servez les fichiers. Pour le mode hors ligne, le site doit être servi en HTTPS ou depuis `localhost`.
 
 Une précision honnête : le dépôt ne publie pas d'empreintes (sommes de contrôle) des fichiers de `dist/` à comparer avec ceux du site en ligne. Il vérifie seulement par une somme SHA-256 le modèle de noms téléchargé au moment de la publication. Le build n'est pas non plus déclaré reproductible à l'octet près : reconstruire vous permet de relire et de tester ce que vous avez construit, pas de prouver que le site en ligne est identique.
 
@@ -54,16 +58,16 @@ Une précision honnête : le dépôt ne publie pas d'empreintes (sommes de contr
 
 Avec un assistant IA en ligne, envoyer votre texte à un serveur est le principe même du service : sans cela, il ne peut pas répondre. Vous ne pouvez pas le vérifier du dehors, et vous devez faire confiance à la politique du fournisseur.
 
-Avec Lessive, le texte **n'a pas besoin de sortir** : la détection et le remplacement se font par du code qui tourne dans votre navigateur, et la réponse est réidentifiée au même endroit. Et surtout, **on peut le constater** par les trois tests ci-dessus : l'application fonctionne sans réseau, aucune requête ne part, et le navigateur interdit toute connexion extérieure. Lessive ne contient aucun modèle d'IA générative et n'appelle aucune API distante.
+Avec Lessive, le texte **n'a pas besoin de sortir** : la détection et le remplacement se font par du code qui tourne dans votre navigateur, et la réponse est réidentifiée au même endroit. Et surtout, **on peut le constater** par les trois vérifications ci-dessus : une fois l'application (et le modèle, si vous le voulez) chargés, le traitement fonctionne sans réseau, la liste des requêtes ne montre que le site de l'application, et le navigateur interdit toute connexion vers un autre site. Lessive ne contient aucun modèle d'IA générative et n'appelle aucune API distante.
 
-Ce que Lessive produit, en revanche, est le texte transformé que *vous* copiez ensuite dans l'assistant : ce texte-là sort volontairement. Lessive ne détecte pas tout : relisez toujours à l'étape « Vérification » (voir [limites.md](limites.md)).
+Ce que Lessive produit, en revanche, est le texte transformé que *vous* copiez ensuite dans l'assistant : ce texte-là sort volontairement. Lessive ne détecte pas tout : relisez toujours à l'étape « Vérification » (voir [limites.md](limites.md)). Et un texte pseudonymisé peut quand même identifier quelqu'un indirectement (une fonction rare, un lieu, une date) : Lessive ne promet pas l'anonymat, comme le dit [SECURITY.md](../SECURITY.md).
 
 ### 6. Les limites, dites franchement
 
 Ces tests ont des limites, détaillées dans la section « Limites » plus bas et dans [SECURITY.md](../SECURITY.md). Les principales :
 
 - **Extensions du navigateur et poste compromis.** Une extension, un logiciel espion ou un enregistreur de frappe peut lire ce que vous tapez et collez, sans que la CSP puisse l'en empêcher, et sans qu'il apparaisse dans l'onglet Réseau de la page. Utilisez une fenêtre de navigation privée sans extension, ou un profil dédié.
-- **L'hébergeur.** La version en ligne est hébergée par GitHub (GitHub Pages). GitHub voit, comme pour tout site, votre adresse IP, votre navigateur et les fichiers demandés ; il ne voit jamais votre texte, qui ne quitte pas le navigateur. Mais un hébergeur qui modifierait le code servi pourrait en théorie le changer, et le service worker déjà installé fait confiance au site à chaque mise à jour de la page d'accueil. Pour une garantie totale, hébergez vous-même Lessive (voir plus haut) et vérifiez-le avec les tests 1 à 3.
+- **L'hébergeur.** La version en ligne est hébergée par GitHub (GitHub Pages). GitHub voit, comme pour tout site, votre adresse IP, votre navigateur et les fichiers demandés ; il ne voit jamais votre texte, qui ne quitte pas le navigateur. Mais un hébergeur qui modifierait le code servi pourrait en théorie le changer, et le service worker déjà installé fait confiance au site à chaque mise à jour de la page d'accueil. Pour réduire la confiance à accorder à GitHub Pages, hébergez vous-même Lessive (voir plus haut) et refaites les vérifications 1 à 3 sur votre installation.
 - **Aucun audit de sécurité indépendant.** À ce jour, aucune relecture de sécurité indépendante n'a été faite. Les vérifications ci-dessus sont celles des auteurs et de leurs tests automatiques, d'où l'intérêt de pouvoir les refaire soi-même. Pour des données réellement sensibles, suivez les règles de votre organisation.
 - **Navigateurs.** Les tests automatiques ne portent que sur Chrome ; Firefox et Safari appliquent la même CSP, mais n'ont pas été testés.
 
