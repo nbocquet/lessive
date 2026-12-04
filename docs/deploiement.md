@@ -2,9 +2,11 @@
 
 Lessive est un site statique : une fois construit, `dist/` se sert avec n'importe quel serveur de fichiers, sans serveur de traitement. Ce guide couvre l'auto-hébergement, le modèle de reconnaissance des noms et la publication sur GitHub Pages.
 
+> **Équipe informatique d'une entreprise ?** Le mode d'emploi pas à pas pour proposer Lessive en interne (configurations nginx et Apache testées, en-têtes de sécurité, accès interne, mises à jour, vérification) est dans [heberger-en-entreprise.md](heberger-en-entreprise.md). Le présent document en donne les bases.
+
 ## 1. Construire le site
 
-Prérequis : [Node.js](https://nodejs.org/) 22 ou plus récent.
+Prérequis : [Node.js](https://nodejs.org/) 26 ou plus récent (champ `engines` de `package.json`).
 
 ```bash
 ONNXRUNTIME_NODE_INSTALL=skip npm ci
