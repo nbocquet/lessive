@@ -394,13 +394,11 @@ curl -sI https://lessive.example.com/ | tr -d '\r' | grep -i '^content-security-
   | grep -Fx "$META; frame-ancestors 'none'" && echo "CSP conforme"
 ```
 
-**2. Onglet Réseau.** Ouvrez Lessive, ouvrez les outils de développement du navigateur (F12), onglet « Réseau », cochez « Conserver le journal », puis collez un texte d'essai **inventé**, validez, copiez et réidentifiez une réponse. Toutes les requêtes doivent aller vers `lessive.example.com` (fichiers de l'application, éventuellement le modèle) et aucune vers un autre domaine. Aucune requête ne doit contenir le texte. C'est la vérification que décrit aussi [deploiement.md](deploiement.md), section 2, et dont les [tests de bout en bout](confidentialite.md) font l'équivalent automatique.
+**2. Onglet Réseau et mode avion.** Suivez la section [« Comment vérifier vous-même »](confidentialite.md#comment-vérifier-vous-même) de `confidentialite.md` : le test du mode avion (§ 1) et l'onglet « Réseau » des outils de développement (§ 2), écrits pour des non-spécialistes. Sur votre installation, toutes les requêtes doivent aller vers `lessive.example.com` (fichiers de l'application, éventuellement le modèle), aucune vers un autre domaine. Si l'indicateur « Prêt hors ligne » reste sur « Préparation… » ou « incomplet », cherchez : un certificat non reconnu, une authentification qui pourrait empêcher le service worker de mettre ses fichiers en cache (section 5), un fichier de `ort/` ou de `assets/` qui répond autre chose que 200 (par exemple une redirection, qui est refusée). Les [tests de bout en bout](confidentialite.md) du dépôt font l'équivalent automatique sur un serveur local, pas sur le vôtre.
 
-**3. Mode avion.** Attendez que l'indicateur affiche « Prêt hors ligne » (quelques secondes, le temps de mettre en cache environ 27 Mo). Coupez ensuite le réseau du poste (mode avion) ou choisissez « Hors connexion » dans l'onglet Réseau des outils de développement, rechargez la page, collez un texte d'essai et lancez l'analyse : elle doit fonctionner, ainsi que la réidentification. Si l'indicateur reste sur « Préparation… » ou « incomplet », cherchez : un certificat non reconnu, une authentification qui pourrait empêcher le service worker de mettre ses fichiers en cache (section 5), un fichier de `ort/` ou de `assets/` qui répond autre chose que 200 (par exemple une redirection, qui est refusée).
+**3. Console.** Aucune erreur de politique de sécurité (« Refused to… ») ne doit apparaître : un `connect-src`, un `script-src` ou un type MIME refusé se voit là.
 
-**4. Console.** Aucune erreur de politique de sécurité (« Refused to… ») ne doit apparaître : un `connect-src`, un `script-src` ou un type MIME refusé se voit là.
-
-**5. Empreintes** (section 3) : `sha256sum --check dist.sha256` depuis le dossier de la version servie.
+**4. Empreintes** (section 3) : `sha256sum --check dist.sha256` depuis le dossier de la version servie.
 
 ## 8. Ce que l'hébergement interne ne règle pas
 
