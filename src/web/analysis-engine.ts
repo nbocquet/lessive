@@ -22,6 +22,7 @@ import type {
   WorkerResponse,
 } from "./analysis-protocol.ts";
 import type { NerProvider } from "./ner-provider.ts";
+import { customActiveRules } from "./custom-rules.ts";
 
 export interface AnalysisHandler {
   handle(request: WorkerRequest): void;
@@ -72,8 +73,14 @@ export function createAnalysisHandler(
   /** Source du modèle choisie par la page ; sans message, le worker lit Cache Storage. */
   let modelSpec: ModelSourceSpec | undefined;
 
-  function analyzerFor(ruleIds: readonly string[]): Analyzer {
-    const key = ruleIds.join("\n");
+  function analyzerFor(ruleIds: readonly string[], customRules: unknown): Analyzer {
+    let custom: ActiveRule[];
+    try {
+      custom = customActiveRules({ rules: customRules ?? [] });
+    } catch {
+      throw new RequestError("invalid_request", "Règles personnalisées invalides.");
+    }
+    const key = JSON.stringify([ruleIds, custom]);
     if (analyzerCache?.key === key) return analyzerCache.analyzer;
     const rules = allRules(getRegistry());
     const known = new Map(rules.map((r) => [r.globalId, r]));
@@ -82,14 +89,14 @@ export function createAnalysisHandler(
       throw new RequestError("invalid_request", `Règle(s) inconnue(s) : ${unknown.join(", ")}.`);
     }
     const wanted = new Set(ruleIds);
-    const analyzer = createAnalyzer(rules.filter((r) => wanted.has(r.globalId)));
+    const analyzer = createAnalyzer([...rules.filter((r) => wanted.has(r.globalId)), ...custom]);
     analyzerCache = { key, analyzer };
     return analyzer;
   }
 
   async function run(req: AnalyzeRequest, signal: AbortSignal): Promise<void> {
     post({ type: "progress", id: req.id, stage: "rules", progress: 0 });
-    const analyzer = analyzerFor(req.activeRuleIds);
+    const analyzer = analyzerFor(req.activeRuleIds, req.customRules);
     const extraWarnings: string[] = [];
     let ner: NerEngine | undefined;
     let nerStatus: NerStatus | undefined;

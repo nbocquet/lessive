@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import LanguageSelect from "../components/LanguageSelect.svelte";
+  import CustomRules from "../components/CustomRules.svelte";
   import SettingsNer from "../components/SettingsNer.svelte";
   import SettingsPacks from "../components/SettingsPacks.svelte";
   import SettingsThreshold from "../components/SettingsThreshold.svelte";
@@ -26,6 +27,7 @@
   <SettingsThreshold />
   <SettingsNer />
   <SettingsPacks />
+  <CustomRules />
   <div class="actions">
     <button type="button" onclick={resetAll}>Rétablir les réglages par défaut</button>
   </div>

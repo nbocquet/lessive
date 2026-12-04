@@ -51,6 +51,8 @@ import {
   type AnalysisService,
 } from "./analysis-client.ts";
 import type { AnalysisStage } from "./analysis-protocol.ts";
+import { validateCustomRules } from "./custom-rules.ts";
+import type { PatternRule } from "../core/index.ts";
 import {
   forgetStoredModel,
   prepareModel,
@@ -201,6 +203,7 @@ export class AppState {
   disabledPackIds = $state.raw<readonly string[]>([]);
   /** Surcharges d'activation par identifiant global de règle (`<pack>/<règle>`). */
   ruleOverrides = $state.raw<Readonly<Record<string, boolean>>>({});
+  customRules = $state.raw<readonly PatternRule[]>([]);
 
   // ---- Transformation, validation, session ----
   /** Texte transformé ; `null` tant que `refreshTransform()` n'a pas réussi, ou après toute modification. */
@@ -530,7 +533,30 @@ export class AppState {
   resetRules(): void {
     this.disabledPackIds = [];
     this.ruleOverrides = {};
+    this.customRules = [];
     this.#analysisInputsChanged();
+  }
+
+  /** Remplacement atomique : une erreur conserve les règles et le résultat précédents. */
+  setCustomRules(input: unknown): void {
+    const rules = validateCustomRules(input);
+    this.customRules = rules;
+    this.#analysisInputsChanged();
+  }
+
+  /** Aperçu indépendant avec le même worker, les mêmes packs et réglages de détection. */
+  previewCustomRules(text: string, input: unknown): AnalysisJob {
+    const customRules = validateCustomRules(input);
+    return this.#getService().start({
+      text,
+      customRules,
+      activeRuleIds: [...this.activeRuleIds],
+      minScore: this.minScore,
+      manual: [],
+      ner: this.ner,
+      ...(this.language !== "auto" ? { language: this.language } : {}),
+      knownPersons: this.#knownPersons(),
+    });
   }
 
   // ======================================================================
@@ -605,6 +631,7 @@ export class AppState {
         minScore: this.minScore,
         manual: this.#manualDetections(),
         activeRuleIds: [...this.activeRuleIds],
+        customRules: [...this.customRules],
         ner: this.ner,
         ...(knownPersons.length > 0 ? { knownPersons } : {}),
         ...(this.language !== "auto" ? { language: this.language } : {}),

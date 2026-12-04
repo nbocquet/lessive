@@ -11,7 +11,7 @@ Un pack est un dossier de **données JSON** : un manifeste et des fichiers de r�
 - Il déclare des **règles motif** (expression régulière) et des **règles dictionnaire** (liste de termes), plus rarement une **règle de noms par les majuscules** (section 6 bis).
 - Il référence les **validateurs** par leur nom, dans une liste fermée de sept (voir section 7).
 - Il ne peut utiliser que les **seize types d'entités** du moteur (`src/core/types/entities.ts`) : personne, organisation, lieu, courriel, téléphone, URL, adresse IP, IBAN, carte bancaire, secret technique, date, AVS, IDE, NIR, SIREN, SIRET. Ajouter un type, un validateur ou un opérateur modifie les contrats de `src/core` : c'est une tâche à part (R11), pas un pack.
-- Il est livré avec le dépôt, au format JSON. L'import d'un pack par l'utilisateur n'est pas proposé ; s'il l'est un jour, un pack tiers sera traité comme non fiable, et le schéma est déjà strict en ce sens (voir [SECURITY.md](../SECURITY.md)).
+- Il est livré avec le dépôt, au format JSON. L'import d'un pack complet n'est pas proposé ; l'interface peut importer les seuls fichiers de [règles personnalisées guidées](regles-personnalisees.md), traités comme non fiables, bornés et validés avant compilation.
 
 L'exemple a donc un cas à part : un numéro d'entreprise n'a pas de type dédié. Il est rattaché à `ORGANIZATION`, ce qui donne le pseudonyme `ORGANISATION_001`. Dans un vrai pack, choisissez le type le plus proche et dites-le dans le README du pack.
 

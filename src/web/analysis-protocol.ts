@@ -7,7 +7,7 @@
  * - `id` relie chaque réponse à sa requête ; les réponses d'un `id` annulé
  *   peuvent encore arriver, le client les ignore.
  */
-import type { AnalysisResult, Detection, Language } from "../core/index.ts";
+import type { AnalysisResult, Detection, Language, PatternRule } from "../core/index.ts";
 
 /** Demande d'analyse. */
 export interface AnalyzeRequest {
@@ -23,6 +23,8 @@ export interface AnalyzeRequest {
   manual: Detection[];
   /** Identifiants globaux `<pack>/<règle>` des règles actives. */
   activeRuleIds: string[];
+  /** Règles guidées en mémoire, revalidées dans le worker avant compilation. */
+  customRules?: PatternRule[];
   /** Active la reconnaissance de noms (NER). Voir `ner-provider.ts`. */
   ner: boolean;
   /**
