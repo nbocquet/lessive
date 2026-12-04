@@ -42,6 +42,19 @@ describe("cache de fichiers locaux", () => {
     await cache.put("x", new Response("y"));
     expect(asked).toEqual(["config.json", "absent.json"]);
   });
+
+  it("isole deux identités techniques, même pour des noms de fichiers identiques", async () => {
+    const source = (owner: string) => () => new Response(owner);
+    const a = createLocalModelCache(source("ancien"), `${LOCAL_MODEL_ID}-1`);
+    const b = createLocalModelCache(source("courant"), `${LOCAL_MODEL_ID}-2`);
+    const keyA = `/models/${LOCAL_MODEL_ID}-1/config.json`;
+    const keyB = `/models/${LOCAL_MODEL_ID}-2/config.json`;
+    expect(await (await a.match(keyA))?.text()).toBe("ancien");
+    expect(await (await b.match(keyB))?.text()).toBe("courant");
+    expect(await a.match(keyB)).toBeUndefined();
+    expect(await b.match(keyA)).toBeUndefined();
+    expect(await b.match(`/models/${LOCAL_MODEL_ID}/config.json`)).toBeUndefined();
+  });
 });
 
 const makeCtx = (): AnalysisContext => {

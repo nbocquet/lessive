@@ -62,11 +62,7 @@ export const loadNerEngine: NerProvider = async (onProgress, model = { kind: "ca
   const root = appRoot();
   // Avant d'importer Transformers.js (lourd) : un modèle absent échoue tout de suite.
   const { source, dtype, name } = await resolveSource(model, root);
-  const { env } = await import("@huggingface/transformers");
-  env.useWasmCache = false;
-  const wasm = env.backends.onnx.wasm;
-  if (wasm) wasm.numThreads = 1;
-
+  // La configuration globale de Transformers.js est confinée à l'initialisation sérialisée du moteur.
   const { TransformersNerEngine } = await import("../ner/transformers-engine.ts");
   const file = (ext: string) => new URL(`ort/ort-wasm-simd-threaded.asyncify.${ext}`, root).href;
   const engine = new TransformersNerEngine({

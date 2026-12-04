@@ -6,6 +6,7 @@
  * (`postprocess.ts`), puis les positions sont reconstruites sur le texte original (R7).
  */
 import type { AnalysisContext, Detection, NerEngine } from "../core/types/index.ts";
+import { AbortError } from "../core/recognizers/errors.ts";
 import {
   DEFAULT_LOCAL_MODEL_PATH,
   DEFAULT_MIN_SCORE,
@@ -27,6 +28,15 @@ export { DEFAULT_NER_MODEL } from "./options.ts";
 
 /** Marque l'enveloppe de `env.fetch` posée une seule fois (voir `blockLocalModelRequests`). */
 let fetchGuarded = false;
+let modelSequence = 0;
+let initializationQueue: Promise<void> = Promise.resolve();
+
+/** `env` appartient au module Transformers.js, pas à une instance de moteur. */
+function initializeExclusively(task: () => Promise<void>): Promise<void> {
+  const pending = initializationQueue.then(task);
+  initializationQueue = pending.catch(() => undefined);
+  return pending;
+}
 
 /**
  * Avec des fichiers fournis par l'utilisateur, un fichier facultatif absent (par exemple
@@ -41,7 +51,7 @@ function blockLocalModelRequests(env: {
   fetchGuarded = true;
   const original = env.fetch;
   env.fetch = ((input: unknown, init?: unknown) =>
-    typeof input === "string" && input.includes(`/${LOCAL_MODEL_ID}/`)
+    typeof input === "string" && /(?:^|\/)lessive\/local-model(?:-\d+)?\//.test(input)
       ? Promise.resolve(new Response(null, { status: 404 }))
       : original(input as never, init as never)) as typeof env.fetch;
 }
@@ -66,10 +76,16 @@ export class TransformersNerEngine implements NerEngine {
   private readonly options: TransformersNerEngineOptions;
   private pipe: TokenClassificationPipeline | null = null;
   private loading: Promise<void> | null = null;
+  private revision = 0;
+  /** Clé interne unique : les lectures tardives d'un pipeline échoué ne peuvent viser une autre source. */
+  private readonly resourceModelId: string;
 
   constructor(options: TransformersNerEngineOptions = {}) {
     this.options = options;
     this.modelId = options.modelFiles ? LOCAL_MODEL_ID : (options.modelId ?? DEFAULT_NER_MODEL);
+    this.resourceModelId = options.modelFiles
+      ? `${LOCAL_MODEL_ID}-${++modelSequence}`
+      : this.modelId;
   }
 
   load(onProgress?: (progress: number) => void): Promise<void> {
@@ -77,52 +93,82 @@ export class TransformersNerEngine implements NerEngine {
       onProgress?.(1);
       return Promise.resolve();
     }
-    this.loading ??= this.doLoad(onProgress).catch((error: unknown) => {
-      this.loading = null;
-      throw error;
-    });
+    if (!this.loading) {
+      const revision = this.revision;
+      const pending = initializeExclusively(async () => {
+        if (revision !== this.revision) throw new AbortError();
+        await this.doLoad(revision, onProgress);
+      }).catch((error: unknown) => {
+        if (this.loading === pending) this.loading = null;
+        throw error;
+      });
+      this.loading = pending;
+    }
     return this.loading;
   }
 
-  private async doLoad(onProgress?: (progress: number) => void): Promise<void> {
+  private async doLoad(revision: number, onProgress?: (progress: number) => void): Promise<void> {
     const { pipeline, env } = await import("@huggingface/transformers");
-    // R4 : jamais de téléchargement de modèle.
-    env.allowRemoteModels = false;
-    env.allowLocalModels = true;
-    env.localModelPath = this.options.localModelPath ?? DEFAULT_LOCAL_MODEL_PATH;
-    if (this.options.modelFiles) {
-      // Fichiers choisis par l'utilisateur : lus par le cache personnalisé, jamais par le réseau (ADR 0003).
-      env.useCustomCache = true;
-      env.customCache = createLocalModelCache(this.options.modelFiles);
-      env.useBrowserCache = false;
-      blockLocalModelRequests(env as never);
-    } else {
-      env.useCustomCache = false;
-      env.customCache = null;
-    }
-    // R1 : les fichiers WASM d'ONNX Runtime viennent de l'origine locale, pas du CDN par défaut.
-    const wasmPaths = this.options.wasmPaths ?? defaultWasmPaths();
+    const previous = {
+      localModelPath: env.localModelPath,
+      useCustomCache: env.useCustomCache,
+      customCache: env.customCache,
+      useBrowserCache: env.useBrowserCache,
+      useWasmCache: env.useWasmCache,
+    };
     const wasm = env.backends.onnx.wasm;
-    if (wasmPaths !== undefined && wasm) wasm.wasmPaths = wasmPaths;
+    const previousWasm = wasm
+      ? { wasmPaths: wasm.wasmPaths, numThreads: wasm.numThreads }
+      : undefined;
+    try {
+      // R4 : jamais de téléchargement de modèle.
+      env.allowRemoteModels = false;
+      env.allowLocalModels = true;
+      env.localModelPath = this.options.localModelPath ?? DEFAULT_LOCAL_MODEL_PATH;
+      if (this.options.modelFiles) {
+        // Fichiers choisis par l'utilisateur : lus par le cache personnalisé, jamais par le réseau (ADR 0003).
+        env.useCustomCache = true;
+        env.customCache = createLocalModelCache(this.options.modelFiles, this.resourceModelId);
+        env.useBrowserCache = false;
+        blockLocalModelRequests(env as never);
+      } else {
+        env.useCustomCache = false;
+        env.customCache = null;
+      }
+      // R1 : les fichiers WASM d'ONNX Runtime viennent de l'origine locale, pas du CDN par défaut.
+      const wasmPaths = this.options.wasmPaths ?? defaultWasmPaths();
+      if (wasmPaths !== undefined && wasm) wasm.wasmPaths = wasmPaths;
+      if ((this.options.device ?? "wasm") !== "cpu") {
+        env.useWasmCache = false;
+        if (wasm) wasm.numThreads = 1;
+      }
 
-    const track = createProgressTracker();
-    onProgress?.(0);
-    const device = this.options.device ?? "wasm";
-    const threads = this.options.intraOpNumThreads;
-    const pipe = (await pipeline("token-classification", this.modelId, {
-      dtype: this.options.dtype ?? "q8",
-      device,
-      // Fils d'ONNX Runtime : uniquement sous Node (`cpu`) ; le chemin navigateur reste inchangé.
-      ...(device === "cpu" && threads !== undefined
-        ? { session_options: { intraOpNumThreads: threads } }
-        : {}),
-      progress_callback: (event: LoadProgressEvent) => {
-        const p = track(event);
-        if (p !== null) onProgress?.(p);
-      },
-    })) as unknown as TokenClassificationPipeline;
-    this.pipe = pipe;
-    onProgress?.(1);
+      const track = createProgressTracker();
+      onProgress?.(0);
+      const device = this.options.device ?? "wasm";
+      const threads = this.options.intraOpNumThreads;
+      const pipe = (await pipeline("token-classification", this.resourceModelId, {
+        dtype: this.options.dtype ?? "q8",
+        device,
+        // Fils d'ONNX Runtime : uniquement sous Node (`cpu`) ; le chemin navigateur reste inchangé.
+        ...(device === "cpu" && threads !== undefined
+          ? { session_options: { intraOpNumThreads: threads } }
+          : {}),
+        progress_callback: (event: LoadProgressEvent) => {
+          const p = track(event);
+          if (p !== null) onProgress?.(p);
+        },
+      })) as unknown as TokenClassificationPipeline;
+      if (revision !== this.revision) {
+        await pipe.dispose?.();
+        throw new AbortError();
+      }
+      this.pipe = pipe;
+      onProgress?.(1);
+    } finally {
+      Object.assign(env, previous);
+      if (wasm && previousWasm) Object.assign(wasm, previousWasm);
+    }
   }
 
   async recognize(text: string, ctx: AnalysisContext): Promise<Detection[]> {
@@ -140,9 +186,13 @@ export class TransformersNerEngine implements NerEngine {
   }
 
   async dispose(): Promise<void> {
+    this.revision++;
+    const loading = this.loading;
     const pipe = this.pipe;
     this.pipe = null;
     this.loading = null;
+    // Une annulation ne libère pas le verrou pendant que la bibliothèque lit encore ses fichiers.
+    await loading?.catch(() => undefined);
     await pipe?.dispose?.();
   }
 }
