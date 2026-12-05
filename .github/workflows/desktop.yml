@@ -2,12 +2,19 @@ name: Desktop
 
 # Paquets desktop (Tauri 2) NON signés : Windows (nsis, msi), macOS ARM (dmg), Linux (AppImage, deb).
 # - étiquette vX.Y.Z : les installeurs sont joints à la page de version portant cette étiquette ;
+# - pull_request : construction de contrôle, artefacts seulement ;
 # - workflow_dispatch : sans étiquette saisie, les installeurs ne sont que des artefacts du job
 #   (utile pour essayer) ; avec une étiquette existante, ils sont joints à sa page de version.
 # Une étiquette créée par release.yml avec le jeton GITHUB_TOKEN ne déclenche pas ce workflow
 # (règle de GitHub) : lancer alors « Run workflow » avec l'étiquette (docs/desktop.md).
 
 on:
+  # Une demande de fusion qui touche la coquille la construit (artefacts seulement, rien n'est publié).
+  pull_request:
+    paths:
+      - src-tauri/**
+      - .github/workflows/desktop.yml
+      - package.json
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
