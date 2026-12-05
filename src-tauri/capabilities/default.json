@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Aucune permission : la page n'appelle aucune commande native.",
+  "windows": ["main"],
+  "permissions": []
+}

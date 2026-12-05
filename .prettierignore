@@ -7,3 +7,5 @@ package-lock.json
 *.md
 
 dist-cli/
+src-tauri/target/
+src-tauri/gen/

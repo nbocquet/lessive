@@ -1,0 +1,26 @@
+[package]
+name = "lessive"
+version = "0.2.0"
+description = "Lessive : détection et pseudonymisation locale des données personnelles"
+license = "Apache-2.0"
+edition = "2021"
+rust-version = "1.77.2"
+publish = false
+
+[lib]
+name = "lessive_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
+
+# Aucun plugin, aucune fonctionnalité réseau : coquille autour de l'application web.
+[dependencies]
+tauri = { version = "2.13.0", features = [] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
