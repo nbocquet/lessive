@@ -45,6 +45,8 @@ Les métadonnées de recherche, de partage et les données structurées sont dan
 
 Les règles (courriels, IBAN, AVS, téléphones, dates, adresses, prénoms courants…) fonctionnent sans modèle. Le modèle améliore nettement la détection des noms de personnes, de lieux et d'organisations (voir [evaluation-ner.md](evaluation-ner.md)). Il s'exécute localement, en WebAssembly, et n'est jamais versionné dans le dépôt.
 
+Le moteur NER et ses ressources techniques se chargent au premier usage depuis l'origine de l'application. Avant de vérifier le fonctionnement hors ligne avec un modèle, attendez « Prêt hors ligne » et effectuez une première analyse avec NER activé, même si les fichiers du modèle ont déjà été installés ou choisis sur le disque. Ces chargements n'envoient ni texte ni règles ; voir [le test du mode avion](confidentialite.md#1-le-test-du-mode-avion).
+
 | Modèle | Langues | Taille | Licence |
 |---|---|---|---|
 | `Xenova/camembert-ner` | français (anglais plus faible) | environ 114 Mo | MIT : **fourni par la version en ligne** |

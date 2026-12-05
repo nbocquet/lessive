@@ -61,6 +61,9 @@ const OFFLINE = { offline: true, latency: 0, downloadThroughput: -1, uploadThrou
 interface NetRecord {
   url: string;
   target: string;
+  method?: string;
+  postData?: string;
+  headers?: Record<string, string>;
 }
 
 function isNetworkUrl(url: string): boolean {
@@ -165,12 +168,19 @@ export class Session {
         this.sessions.delete(p["sessionId"] as string);
         break;
       case "Fetch.requestPaused": {
-        const url = (p["request"] as { url: string }).url;
+        const request = p["request"] as {
+          url: string;
+          method: string;
+          postData?: string;
+          headers: Record<string, string>;
+        };
+        const url = request.url;
         const target = this.targetOf(e.sessionId);
-        this.net.push({ url, target });
+        const record = { ...request, target };
+        this.net.push(record);
         const requestId = p["requestId"] as string;
         if (isNetworkUrl(url) && new URL(url).origin !== this.origin) {
-          this.fetchForeign.push({ url, target });
+          this.fetchForeign.push(record);
           void this.browser
             .send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, e.sessionId)
             .catch(() => undefined);

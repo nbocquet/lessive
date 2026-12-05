@@ -37,11 +37,19 @@ export interface LocalModelCache {
   delete(request: string): Promise<boolean>;
 }
 
-const KEY = new RegExp(`(?:^|/)${LOCAL_MODEL_ID}/(?:resolve/[^/]+/)?([^?#]+)(?:[?#].*)?$`);
+function fileKey(modelId: string): RegExp {
+  const escaped = modelId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|/)${escaped}/(?:resolve/[^/]+/)?([^?#]+)(?:[?#].*)?$`);
+}
+const KEY = fileKey(LOCAL_MODEL_ID);
 
 /** Nom de fichier relatif au modèle dans une clé de cache de Transformers.js, ou `undefined`. */
 export function localModelFileName(key: string): string | undefined {
-  const m = KEY.exec(key);
+  return fileName(key, KEY);
+}
+
+function fileName(key: string, pattern: RegExp): string | undefined {
+  const m = pattern.exec(key);
   if (!m?.[1]) return undefined;
   try {
     return decodeURIComponent(m[1]);
@@ -51,10 +59,14 @@ export function localModelFileName(key: string): string | undefined {
 }
 
 /** Cache à affecter à `env.customCache` (avec `env.useCustomCache = true`). */
-export function createLocalModelCache(source: LocalModelFileSource): LocalModelCache {
+export function createLocalModelCache(
+  source: LocalModelFileSource,
+  modelId = LOCAL_MODEL_ID,
+): LocalModelCache {
+  const pattern = fileKey(modelId);
   return {
     async match(request) {
-      const name = localModelFileName(request);
+      const name = fileName(request, pattern);
       return name === undefined ? undefined : await source(name);
     },
     // Rien à écrire : les fichiers viennent de l'utilisateur et sont déjà conservés ailleurs.

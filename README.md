@@ -83,7 +83,7 @@ Lessive finds personal data in a text (names, e-mail addresses, phone numbers, I
 - **Choose what to replace.** Select categories such as identity, dates or postal addresses; unchecked categories remain readable. The choice applies to both modes and can be changed in the result preview.
 - **Review before sending.** Every detection is highlighted; you can add what was missed or remove false positives.
 - **Round trip.** Tokens are stable, so the assistant's answer can be re-identified; the mapping table lives only in memory, with an optional passphrase-encrypted export.
-- **Works offline** after the first visit.
+- **Works offline** once application resources are cached. Run an initial analysis with NER enabled before disconnecting if you use a model ([preparation guide, in French](docs/confidentialite.md#1-le-test-du-mode-avion)).
 - **Try it with sample texts.** Eleven synthetic examples are in [docs/exemples/](docs/exemples/): seven short ones (HR e-mail, meeting notes, refund request, French administrative file, English support ticket, nginx access log, and a text that shows the limits) and four longer ones (a 22-message e-mail thread between ten people, an insurance claim file for a cross-border household, a technical incident ticket with logs and credentials, and meeting minutes).
 
 The animated demo at the top of this page shows the four steps on a fictitious e-mail thread ([example 08](docs/exemples/08-fil-courriels-incident.txt)); you can [try it online](https://nbocquet.github.io/lessive/).
@@ -104,7 +104,7 @@ La démonstration animée en haut de cette page montre les quatre étapes sur un
 
 ### Utiliser Lessive
 
-**En ligne : https://nbocquet.github.io/lessive/**. Rien à installer ; la page fonctionne ensuite hors ligne. Pour mieux repérer les noms de personnes, de lieux et d'organisations, cliquez sur « Installer le modèle fourni » (environ 114 Mo, téléchargé une seule fois depuis le site, puis conservé dans le navigateur).
+**En ligne : https://nbocquet.github.io/lessive/**. Rien à installer ; attendez « Prêt hors ligne » pour utiliser ensuite la page sans connexion. Pour mieux repérer les noms de personnes, de lieux et d'organisations, cliquez sur « Installer le modèle fourni » (environ 114 Mo, téléchargé une seule fois depuis le site, puis conservé dans le navigateur). Avant un premier usage hors ligne avec ce modèle, effectuez aussi une analyse avec NER activé pour charger son moteur et ses ressources techniques ; voir [le test du mode avion](docs/confidentialite.md#1-le-test-du-mode-avion).
 
 Le parcours :
 
@@ -174,6 +174,7 @@ npm run preview                        # le site tel qu'il sera servi
 | Pour… | Lire |
 |---|---|
 | Essayer avec des textes d'exemple | [docs/exemples/](docs/exemples/) |
+| Créer, tester et partager des règles pour ses références internes | [docs/regles-personnalisees.md](docs/regles-personnalisees.md) |
 | Savoir ce que Lessive peut manquer | [docs/limites.md](docs/limites.md) |
 | Comprendre les garanties de confidentialité et leurs tests | [docs/confidentialite.md](docs/confidentialite.md) |
 | Héberger Lessive, gérer le modèle NER | [docs/deploiement.md](docs/deploiement.md) |
