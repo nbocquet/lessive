@@ -3,6 +3,7 @@
 -->
 <script lang="ts">
   import { ENGINE_VERSION } from "../core/index.ts";
+  import { app } from "./state.svelte.ts";
   import LimitsBanner from "./components/LimitsBanner.svelte";
   import OfflineBadge from "./components/OfflineBadge.svelte";
   import SettingsScreen from "./screens/SettingsScreen.svelte";
@@ -40,7 +41,11 @@
   </main>
 
   <details class="settings" bind:this={settings}>
-    <summary>Réglages <span class="hint">Détection, langues et modèle</span></summary>
+    <summary
+      >Réglages <span class="hint">Détection, langues et modèle</span>
+      <span class="hint custom-count">{app.customRules.length} règles personnalisées actives</span
+      ></summary
+    >
     <SettingsScreen />
   </details>
 
@@ -159,8 +164,12 @@
   }
 
   @media (max-width: 40rem) {
-    summary .hint {
+    summary .hint:not(.custom-count) {
       display: none;
+    }
+    summary .custom-count {
+      display: block;
+      margin-left: 1rem;
     }
   }
 </style>
