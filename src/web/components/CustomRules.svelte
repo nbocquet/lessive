@@ -21,6 +21,7 @@
   let entityType = $state<(typeof ENTITY_TYPES)[number]>("USERNAME");
   let prefix = $state("CLT-");
   let digits = $state(6);
+  let format = $state<"digits" | "external">("digits");
   let contexts = $state("");
   let editing = $state<string | null>(null);
   let example = $state("réf. client CLT-004271, puis CLT-004271.");
@@ -34,6 +35,7 @@
   } | null>(null);
   let job: AnalysisJob | undefined;
   let revision = 0;
+  const pending = $derived(JSON.stringify(drafts) !== JSON.stringify(app.customRules));
 
   function invalidate(): void {
     revision++;
@@ -69,12 +71,20 @@
         id = `reference-${n}`;
       }
       const rule = makeCustomRule(
-        { name, entityType, prefix, digits, contexts: contexts.trim() ? contexts.split("\n") : [] },
+        {
+          name,
+          entityType,
+          prefix,
+          ...(format === "external" ? { format } : { digits }),
+          contexts: contexts.trim() ? contexts.split("\n") : [],
+        },
         id,
       );
       const next = editing ? drafts.map((r) => (r.id === editing ? rule : r)) : [...drafts, rule];
       drafts = validateCustomRules({ rules: next });
       editing = null;
+      notice =
+        "Règle enregistrée dans la liste à préparer. Activez la liste pour l’appliquer au Texte à protéger.";
     } catch (e) {
       error = e instanceof Error ? e.message : "Règle invalide.";
     }
@@ -85,7 +95,8 @@
     name = rule.description!;
     entityType = rule.entityType;
     prefix = form.prefix;
-    digits = form.digits;
+    format = form.format === "external" ? "external" : "digits";
+    digits = form.format === "external" ? 6 : form.digits;
     contexts = form.contexts.join("\n");
     editing = rule.id;
   }
@@ -130,7 +141,8 @@
     error = "";
     try {
       app.setCustomRules({ rules: drafts });
-      notice = "Liste activée pour cette page. La nouvelle analyse suit le parcours habituel.";
+      notice =
+        "Liste activée pour cette page : elle s’applique au Texte à protéger. Vérifiez le résultat dans Vérifier et Résultat.";
     } catch (e) {
       error = e instanceof Error ? e.message : "Activation impossible.";
     }
@@ -190,13 +202,39 @@
 
 <details class="custom-rules">
   <summary
-    >Règles personnalisées <span class="hint">{app.customRules.length} actives pour cette page</span
+    >Règles personnalisées <span class="hint"
+      >{app.customRules.length} actives pour cette page{pending
+        ? " · modifications non activées"
+        : ""}</span
     ></summary
   >
   <p>
-    Créez des références composées d’un préfixe et de chiffres. Rien n’est enregistré : téléchargez
-    vos règles puis réimportez-les à la prochaine visite.
+    Créez une règle, enregistrez-la dans la liste, puis activez la liste pour le champ principal «
+    Texte à protéger ». Tout reste local et en mémoire pour cette page ; téléchargez le JSON pour
+    réutiliser vos règles à la prochaine visite.
   </p>
+  <div class="activation" aria-live="polite">
+    <p id="custom-state">
+      <strong>{app.customRules.length} règles actives sur « Texte à protéger ».</strong>
+      {#if pending}Liste à préparer : {drafts.length} règles, modifications non activées.
+      {:else}La liste correspond aux règles actives.{/if}
+    </p>
+    <button
+      class="primary"
+      id="custom-activate"
+      type="button"
+      onclick={activate}
+      disabled={!pending}
+      >{drafts.length === 0 && app.customRules.length > 0
+        ? "Désactiver les règles personnalisées"
+        : "Activer la liste sur Texte à protéger"}</button
+    >
+    <p class="hint">
+      Après activation, contrôlez les passages dans Vérifier et le texte dans Résultat. Modifier,
+      retirer ou importer une règle demande une nouvelle activation.
+    </p>
+  </div>
+  <h3>1. Créer ou modifier une règle</h3>
   <form onsubmit={saveRule}>
     <label
       >Nom de la règle <input id="custom-name" bind:value={name} maxlength="80" required /></label
@@ -208,6 +246,13 @@
       </select></label
     >
     <label
+      >Forme de l’identifiant
+      <select id="custom-format" bind:value={format}>
+        <option value="digits">Préfixe + nombre fixe de chiffres</option>
+        <option value="external">Login externe à deux segments</option>
+      </select>
+    </label>
+    <label
       >Préfixe littéral <input
         id="custom-prefix"
         bind:value={prefix}
@@ -215,35 +260,54 @@
         required
       /></label
     >
+    {#if format === "digits"}<label
+        >Nombre de chiffres <input
+          id="custom-digits"
+          type="number"
+          min="1"
+          max="18"
+          step="1"
+          bind:value={digits}
+          required
+        /></label
+      >{:else}<p class="hint">
+        Exemples fictifs : CLI-Externe.demo (préfixe CLI-) et INV-EXEMPLE.TEST (préfixe INV-). Après
+        le préfixe : deux segments de 1 à 40 lettres A–Z, a–z ou chiffres 0–9, séparés par un seul
+        point. Casse du préfixe respectée ; accents, espaces et autres signes exclus des segments.
+      </p>{/if}
     <label
-      >Nombre de chiffres <input
-        id="custom-digits"
-        type="number"
-        min="1"
-        max="18"
-        step="1"
-        bind:value={digits}
-        required
-      /></label
-    >
-    <label
-      >Libellés de contexte facultatifs (un par ligne, cinq maximum)
+      >Texte juste avant l’identifiant (facultatif)
       <textarea id="custom-contexts" bind:value={contexts} maxlength="204" rows="3"></textarea>
     </label>
     <p class="hint">
-      Chaque libellé (40 caractères maximum) doit précéder directement la référence, séparé par un à
-      trois espaces, tabulations, espaces insécables ou signes : = -. La casse et les accents
-      doivent correspondre. Seule la référence est remplacée.
+      Exemple : « compte » reconnaît compte : {format === "external"
+        ? "CLI-Externe.demo"
+        : "CLT-004271"}, mais pas le même identifiant isolé. Laissez vide pour reconnaître
+      l’identifiant sans ce texte.
     </p>
+    <details>
+      <summary>Détails du texte juste avant</summary>
+      <p class="hint">
+        Un libellé par ligne, cinq maximum. Chaque libellé (40 caractères maximum) doit précéder
+        directement la référence, séparé par un à trois espaces, tabulations, espaces insécables ou
+        signes : = -. La casse et les accents doivent correspondre. Seule la référence est
+        remplacée.
+      </p>
+    </details>
     <button id="custom-save" type="submit" disabled={!editing && drafts.length >= MAX_CUSTOM_RULES}
-      >{editing ? "Enregistrer la modification" : "Ajouter à la liste"}</button
+      >{editing
+        ? "Enregistrer la modification dans la liste"
+        : "Enregistrer la règle dans la liste"}</button
     >
     {#if editing}<button type="button" onclick={() => (editing = null)}
         >Annuler la modification</button
       >{/if}
   </form>
+  {#if error}<p role="alert">{error} Les règles actives restent utilisables.</p>{/if}
+  {#if notice}<p role="status">{notice}</p>{/if}
+  <h3>2. Préparer la liste</h3>
   <p>
-    Liste à tester : {drafts.length} / {MAX_CUSTOM_RULES} règles. L’import remplace cette liste après
+    Liste à préparer : {drafts.length} / {MAX_CUSTOM_RULES} règles. L’import remplace cette liste après
     validation ; il ne change pas les règles actives.
   </p>
   <ul>
@@ -267,10 +331,12 @@
   </label>
   <div class="actions">
     <button id="custom-export" type="button" onclick={download}>Télécharger le JSON</button>
-    <button id="custom-activate" type="button" onclick={activate}
-      >Activer cette liste pour la page</button
-    >
   </div>
+  <h3>3. Tester la liste (facultatif), puis l’activer ci-dessus</h3>
+  <p class="hint">
+    Cet aperçu teste la liste préparée. Il ne modifie pas « Texte à protéger » et n’active aucune
+    règle.
+  </p>
   <label
     >Texte d’exemple (reste en mémoire)
     <textarea id="custom-example" bind:value={example} maxlength="10000" rows="4"></textarea>
@@ -284,8 +350,6 @@
     pseudonymisation. Les repères utilisent une session d’exemple indépendante ; les corrections
     manuelles du texte traité ne s’appliquent pas à cet exemple.
   </p>
-  {#if error}<p role="alert">{error} Les règles actives restent utilisables.</p>{/if}
-  {#if notice}<p role="status">{notice}</p>{/if}
   {#if preview}
     <div id="custom-preview" aria-live="polite">
       <p>
@@ -329,6 +393,12 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
+    margin: 0.75rem 0;
+  }
+  .activation {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.75rem;
     margin: 0.75rem 0;
   }
   pre {

@@ -15,10 +15,10 @@ export const MAX_CUSTOM_RULES = 25;
 export const MAX_RULE_NAME = 80;
 export const CUSTOM_PACK_ID = "custom-session";
 
-export interface GuidedRule extends GuidedPattern {
+export type GuidedRule = GuidedPattern & {
   name: string;
   entityType: EntityType;
-}
+};
 
 function invalid(index: number, message: string): never {
   // Ne jamais recopier une valeur reçue dans les erreurs (R5).
@@ -30,7 +30,10 @@ export function makeCustomRule(input: GuidedRule, id: string): PatternRule {
     invalid(0, "nom requis, 80 caractères maximum.");
   if (!validLiteral(input.prefix))
     invalid(0, "préfixe requis, 40 caractères maximum, sans caractère de contrôle.");
-  if (!Number.isInteger(input.digits) || input.digits < 1 || input.digits > MAX_DIGITS)
+  if (
+    input.format !== "external" &&
+    (!Number.isInteger(input.digits) || input.digits < 1 || input.digits > MAX_DIGITS)
+  )
     invalid(0, "nombre de chiffres entre 1 et 18.");
   if (input.contexts.length > MAX_CONTEXTS || input.contexts.some((c) => !validLiteral(c)))
     invalid(0, "au plus cinq libellés de contexte, 40 caractères chacun.");
@@ -81,7 +84,10 @@ export function validateCustomRules(input: unknown): PatternRule[] {
       r.flags !== "u" ||
       !readGuidedPattern(r.pattern)
     )
-      invalid(index, "motif non pris en charge par cet éditeur guidé (préfixe + chiffres).");
+      invalid(
+        index,
+        "motif non pris en charge par cet éditeur guidé (référence numérique ou login externe).",
+      );
     // Ces options changeraient le sens du formulaire après réimport.
     if (
       r.validator !== undefined ||

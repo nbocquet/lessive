@@ -39,6 +39,147 @@ function assertStaticRequests(s: Session): void {
 }
 
 describe(
+  "activation visible et logins externes sur Texte à protéger (#77)",
+  { skip: chromeOrNull() ? false : SKIP_MESSAGE },
+  () => {
+    let s: Session;
+    let exported: string;
+    const text =
+      "compte : CLI-Externe.demo ; compte INV-EXEMPLE.TEST ; compte CLT-004271. CLI-Externe.demo INV-EXEMPLE.TEST CLT-004271 " +
+      SOURCE_SENTINEL;
+    const suffix = " CLI-Externe.demo INV-EXEMPLE.TEST CLT-004271 " + SOURCE_SENTINEL;
+    const masked =
+      "compte : **************** ; compte **************** ; compte **********." + suffix;
+    const pseudo = "compte : LOGIN_001 ; compte LOGIN_002 ; compte LOGIN_003." + suffix;
+    const click = (id: string) =>
+      s.evaluate(`document.querySelector(${JSON.stringify(id)}).click()`);
+    const open = () =>
+      s.evaluate(
+        `document.querySelector('details.settings').open = true; document.querySelector('details.custom-rules').open = true`,
+      );
+    const verifyModes = async () => {
+      for (const [mode, expected] of [
+        ["masking", masked],
+        ["pseudonymization", pseudo],
+      ] as const) {
+        await s.setMode(mode);
+        await s.waitFor(
+          `document.querySelector('${RESULT_PREVIEW}')?.textContent === ${JSON.stringify(expected)}`,
+          `résultat principal en ${mode}`,
+        );
+      }
+    };
+    before(async () => {
+      s = await Session.start();
+      await s.navigate("/");
+      await open();
+    });
+    after(async () => {
+      await s?.close();
+    });
+
+    it("enregistre une liste inactive, distingue l’aperçu puis active les trois formes sur le champ principal", async () => {
+      for (const [prefix, format] of [
+        ["CLI-", "external"],
+        ["INV-", "external"],
+        ["CLT-", "digits"],
+      ]) {
+        await s.type("#custom-name", "Règle fictive " + prefix);
+        await s.type("#custom-prefix", prefix!);
+        await s.type("#custom-contexts", "compte");
+        await s.evaluate(
+          `(() => { const el = document.querySelector('#custom-format'); el.value = ${JSON.stringify(format)}; el.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+        );
+        await click("#custom-save");
+      }
+      assert.ok((await s.text("#custom-state")).includes("0 règles actives"));
+      assert.ok((await s.text(".custom-rules summary")).includes("modifications non activées"));
+      await s.type("#source-text", text);
+      await s.waitForResult();
+      assert.equal(await s.text(RESULT_PREVIEW), text);
+      await s.type("#custom-example", text);
+      await click("#custom-test");
+      await s.waitFor(
+        `document.querySelector('#custom-preview pre')?.textContent === ${JSON.stringify(pseudo)}`,
+        "aperçu indépendant",
+      );
+      assert.equal(await s.text(RESULT_PREVIEW), text);
+      await click("#custom-activate");
+      await verifyModes();
+      assert.ok((await s.text("#verifier")).includes("CLI-Externe.demo"));
+      assert.ok((await s.text("#custom-state")).includes("3 règles actives"));
+      assert.equal(await s.evaluate(`document.querySelector('#custom-activate').disabled`), true);
+      await s.evaluate(`(() => {
+        const create = URL.createObjectURL;
+        URL.createObjectURL = (blob) => { globalThis.exportedRuleBlob = blob; return create.call(URL, blob); };
+        document.addEventListener('click', (e) => { if (e.target instanceof HTMLAnchorElement && e.target.download === 'lessive-regles.json') e.preventDefault(); });
+      })()`);
+      await click("#custom-export");
+      exported = await s.evaluate<string>(`globalThis.exportedRuleBlob.text()`);
+      assert.equal(JSON.parse(exported).rules.length, 3);
+      assert.ok(!exported.includes("Externe.demo"));
+      await s.clickButton("Modifier Règle fictive CLI-");
+      assert.equal(await s.evaluate(`document.querySelector('#custom-format').value`), "external");
+      assert.equal(await s.evaluate(`document.querySelector('#custom-contexts').value`), "compte");
+      assert.equal(await s.evaluate(`document.querySelector('#custom-digits')`), null);
+      await s.clickButton("Annuler la modification");
+      await s.send("Emulation.setDeviceMetricsOverride", {
+        width: 390,
+        height: 844,
+        deviceScaleFactor: 1,
+        mobile: true,
+      });
+      assert.equal(await s.evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
+      assert.equal(
+        await s.evaluate(
+          `getComputedStyle(document.querySelector('.custom-count')).display !== 'none'`,
+        ),
+        true,
+      );
+      await s.waitFor(`document.querySelector('.offline.ready')`, "préparation hors ligne");
+      assertStaticRequests(s);
+    });
+
+    it("réimporte hors ligne après rechargement et reproduit les deux modes après activation explicite", async () => {
+      await s.setOffline(true);
+      await s.reload();
+      await open();
+      await s.evaluate(`(() => {
+        const data = new DataTransfer(); data.items.add(new File([${JSON.stringify(exported)}], 'exemple.json', {type:'application/json'}));
+        const input = document.querySelector('#custom-import'); input.files = data.files;
+        input.dispatchEvent(new Event('change', {bubbles:true}));
+      })()`);
+      await s.waitFor(
+        `document.querySelector('#custom-state')?.textContent.includes('modifications non activées')`,
+        "import en attente d’activation",
+      );
+      await s.type("#source-text", text);
+      await s.waitForResult();
+      assert.equal(await s.text(RESULT_PREVIEW), text);
+      const baseline = s.net.length;
+      await click("#custom-activate");
+      await verifyModes();
+      assert.deepEqual(s.net.slice(baseline), []);
+      assert.deepEqual(s.foreign, []);
+      const storage = await s.inspectStorage([text, SOURCE_SENTINEL, "Règle fictive"]);
+      assert.deepEqual(storage.hits, []);
+      assert.equal(storage.localStorage, 0);
+      assert.equal(storage.sessionStorage, 0);
+      assert.deepEqual(storage.indexedDbs, []);
+      for (const prefix of ["CLI-", "INV-", "CLT-"])
+        await s.clickButton("Retirer Règle fictive " + prefix);
+      assert.ok((await s.text("#custom-state")).includes("3 règles actives"));
+      await click("#custom-activate");
+      await s.waitFor(
+        `document.querySelector('${RESULT_PREVIEW}')?.textContent === ${JSON.stringify(text)}`,
+        "désactivation explicite de la liste vide",
+      );
+      assert.ok((await s.text("#custom-state")).includes("0 règles actives"));
+    });
+  },
+);
+
+describe(
   "règles personnalisées hors ligne (#77)",
   { skip: chromeOrNull() ? false : SKIP_MESSAGE },
   () => {

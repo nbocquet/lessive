@@ -27,9 +27,109 @@ const form = {
   contexts: [] as string[],
 };
 const rule = makeCustomRule(form, "reference-1");
+const external = makeCustomRule({ ...form, format: "external", prefix: "CLI-" }, "external");
 const analyzer = (rules = [rule]) => createAnalyzer(customActiveRules({ rules }));
 
 describe("règles guidées #77", () => {
+  it("reconnaît les logins externes complets entre ponctuations, avec positions UTF-16", async () => {
+    const invited = makeCustomRule({ ...form, format: "external", prefix: "INV-" }, "invited");
+    const text =
+      "😀 (CLI-Externe.demo), INV-EXEMPLE.TEST. CLI-a1.B2 ; CLI-" +
+      "a".repeat(40) +
+      "." +
+      "9".repeat(40) +
+      "!";
+    const result = await analyzer([external, invited]).analyze(text);
+    expect(result.detections.map((d) => text.slice(d.start, d.end))).toEqual([
+      "CLI-Externe.demo",
+      "INV-EXEMPLE.TEST",
+      "CLI-a1.B2",
+      "CLI-" + "a".repeat(40) + "." + "9".repeat(40),
+    ]);
+    expect(result.detections[0]!.start).toBe(4);
+    expect(readGuidedPattern(external.pattern)).toEqual({
+      prefix: "CLI-",
+      contexts: [],
+      format: "external",
+    });
+  });
+
+  it("ne prend aucune sous-chaîne des logins trop longs, segments invalides ou extensions", async () => {
+    const invalid = [
+      "XCLI-a.b",
+      "éCLI-a.b",
+      "_CLI-a.b",
+      ".CLI-a.b",
+      "-CLI-a.b",
+      "CLI-.demo",
+      "CLI-demo.",
+      "CLI-a..b",
+      "CLI-a.b.c",
+      "CLI-a.b_",
+      "CLI-a.b-c",
+      "CLI-é.b",
+      "CLI-a.é",
+      "CLI-a.bé",
+      "CLI-a.b\u0301",
+      "CLI-a_b.c",
+      "CLI-a-b.c",
+      "CLI-" + "a".repeat(41) + ".b",
+      "CLI-a." + "b".repeat(41),
+    ];
+    for (const text of invalid)
+      expect((await analyzer([external]).analyze(text)).detections, text).toEqual([]);
+  });
+
+  it("conserve le contexte et les deux transformations des trois formes après réimport", async () => {
+    const rules = [
+      makeCustomRule({ ...form, contexts: ["compte"] }, "number"),
+      makeCustomRule(
+        { ...form, format: "external", prefix: "CLI-", contexts: ["compte"] },
+        "external",
+      ),
+      makeCustomRule(
+        { ...form, format: "external", prefix: "INV-", contexts: ["compte"] },
+        "invited",
+      ),
+    ];
+    const text =
+      "compte : CLI-Externe.demo ; compte INV-EXEMPLE.TEST ; compte CLT-004271. CLI-Externe.demo INV-EXEMPLE.TEST CLT-004271";
+    for (const list of [rules, importCustomRules(exportCustomRules(rules))]) {
+      const result = await analyzer(list).analyze(text);
+      expect(result.detections).toHaveLength(3);
+      const pseudo = transform(
+        text,
+        result.detections,
+        { mode: "pseudonymization", defaultOperator: "pseudonymize" },
+        createSession(),
+      );
+      expect(pseudo.text).toBe(
+        "compte : LOGIN_001 ; compte LOGIN_002 ; compte LOGIN_003. CLI-Externe.demo INV-EXEMPLE.TEST CLT-004271",
+      );
+      const masked = transform(text, result.detections, {
+        mode: "masking",
+        defaultOperator: "mask",
+      });
+      expect(masked.text).toBe(
+        "compte : **************** ; compte **************** ; compte **********. CLI-Externe.demo INV-EXEMPLE.TEST CLT-004271",
+      );
+    }
+  });
+
+  it("accepte tous les séparateurs de contexte configurés sans consommer le contexte", async () => {
+    const r = makeCustomRule(
+      { ...form, format: "external", prefix: "CLI-", contexts: ["compte"] },
+      "external",
+    );
+    for (const separator of [" ", "\t", "\u00a0", ":", "=", "-", " : "]) {
+      const text = "compte" + separator + "CLI-Externe.demo";
+      const result = await analyzer([r]).analyze(text);
+      expect(result.detections.map((d) => text.slice(d.start, d.end))).toEqual([
+        "CLI-Externe.demo",
+      ]);
+    }
+    expect(importCustomRules(exportCustomRules([r]))).toEqual([r]);
+  });
   it("respecte les limites Unicode et les chiffres exacts, devant une ponctuation", async () => {
     const text =
       "😀 CLT-004271, CLT-00427 CLT-0042719 XCLT-004271 éCLT-004271 _CLT-004271 CLT-004271.";
@@ -126,7 +226,16 @@ describe("règles guidées #77", () => {
   it("refuse les motifs non guidés avant compilation", () => {
     const spy = vi.spyOn(globalThis, "RegExp");
     try {
-      for (const pattern of ["(a+)+$", "[", "a{999999999}", "CLT-[0-9]{6}", rule.pattern + "|.*"]) {
+      for (const pattern of [
+        "(a+)+$",
+        "[",
+        "a{999999999}",
+        "CLT-[0-9]{6}",
+        rule.pattern + "|.*",
+        external.pattern + "|.*",
+        external.pattern.replaceAll("{1,40}", "{1,41}"),
+        external.pattern.replace("[A-Za-z0-9]", "[A-Za-z0-9]*"),
+      ]) {
         expect(() => validateCustomRules({ rules: [{ ...rule, pattern }] })).toThrow(
           "motif non pris en charge",
         );
@@ -186,7 +295,16 @@ describe("règles guidées #77", () => {
       },
       "extreme",
     );
-    for (const r of [rule, extreme]) {
+    const extremeLogin = makeCustomRule(
+      {
+        ...form,
+        format: "external",
+        prefix: "a".repeat(40),
+        contexts: Array.from({ length: 5 }, (_, i) => "a".repeat(39) + i),
+      },
+      "extreme-login",
+    );
+    for (const r of [rule, extreme, external, extremeLogin]) {
       const check = spawnSync(
         process.execPath,
         [
@@ -205,7 +323,7 @@ describe("règles guidées #77", () => {
       expect(check.status, check.stderr).toBe(0);
       expect(check.stdout).toBe("true");
       const re = new RegExp(r.pattern, "ug");
-      for (const seed of ["a", "0", " ", "CLT-", "réf. client "]) {
+      for (const seed of ["a", "0", " ", "CLT-", "CLI-a.", "compte CLI-", "réf. client "]) {
         const start = performance.now();
         const text = seed.repeat(Math.ceil(20000 / seed.length)) + "!";
         while (re.exec(text) !== null) {
