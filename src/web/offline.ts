@@ -62,12 +62,20 @@ export function parseOfflineMessage(data: unknown): OfflineState | undefined {
   return { phase: phase as OfflinePhase, cached, total };
 }
 
+/**
+ * Vrai dans la coquille desktop Tauri : les fichiers sont embarqués dans l'application, le service
+ * worker n'y apporterait rien. Détection sans dépendance (R9) : Tauri injecte `__TAURI_INTERNALS__`.
+ */
+export function isDesktopShell(scope: object = globalThis): boolean {
+  return "__TAURI_INTERNALS__" in scope;
+}
+
 /** Délai avant de lancer la mise en cache des gros fichiers : l'interface passe en premier. */
 const BACKGROUND_DELAY_MS = 1500;
 
 /** Enregistre le service worker (production uniquement). Ne bloque jamais l'interface. */
 export function initOffline(): void {
-  if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+  if (!import.meta.env.PROD || isDesktopShell() || !("serviceWorker" in navigator)) return;
   const container = navigator.serviceWorker;
   setState({ phase: "installing", cached: 0, total: 0 });
   container.addEventListener("message", (event) => {

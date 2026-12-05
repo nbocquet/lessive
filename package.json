@@ -18,7 +18,10 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "build:cli": "node scripts/build-cli.ts"
+    "build:cli": "node scripts/build-cli.ts",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "tauri": "tauri"
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.2",
@@ -28,6 +31,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "@tauri-apps/cli": "2.13.0",
     "@types/node": "26.6.6",
     "eslint": "10.15.0",
     "eslint-plugin-svelte": "3.24.1",
