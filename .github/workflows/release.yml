@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   release:
@@ -51,3 +52,10 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Lessive ${{ steps.meta.outputs.tag }}" \
             --notes-file notes.md
+      # Une étiquette créée avec GITHUB_TOKEN ne déclenche pas desktop.yml (règle de GitHub) :
+      # on le lance explicitement, avec l'étiquette, pour joindre les installeurs à la version.
+      - name: Paquets desktop
+        if: steps.meta.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run desktop.yml --ref main -f tag="${{ steps.meta.outputs.tag }}"

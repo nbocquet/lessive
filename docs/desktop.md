@@ -27,6 +27,6 @@ Les icônes de `src-tauri/icons/` viennent de `src/web/public/lessive-mark.svg` 
 
 `.github/workflows/desktop.yml` construit, sans signature, les paquets Windows (nsis, msi), macOS ARM (dmg) et Linux (AppImage, deb), et les joint à la page de version.
 
-- Il se déclenche sur une étiquette `vX.Y.Z` poussée à la main. L'étiquette créée par `release.yml` avec `GITHUB_TOKEN` ne déclenche pas d'autre workflow (règle de GitHub) : après la publication d'une version, lancer `Desktop` depuis l'onglet Actions (« Run workflow ») en saisissant l'étiquette.
+- `release.yml`, qui crée l'étiquette et la page de version, lance ensuite `Desktop` avec cette étiquette (`gh workflow run`, permission `actions: write`) : une étiquette créée avec `GITHUB_TOKEN` ne déclenche pas d'autre workflow. Une étiquette `vX.Y.Z` poussée à la main le déclenche aussi, et on peut le relancer depuis l'onglet Actions (« Run workflow ») en saisissant l'étiquette.
 - Lancé sans étiquette, il ne produit que des artefacts du job, pour essayer.
 - La version affichée vient de `package.json` (`tauri.conf.json` y renvoie) ; `src-tauri/Cargo.toml` porte aussi un numéro, à garder aligné lors d'une publication.

@@ -5,8 +5,8 @@ name: Desktop
 # - pull_request : construction de contrôle, artefacts seulement ;
 # - workflow_dispatch : sans étiquette saisie, les installeurs ne sont que des artefacts du job
 #   (utile pour essayer) ; avec une étiquette existante, ils sont joints à sa page de version.
-# Une étiquette créée par release.yml avec le jeton GITHUB_TOKEN ne déclenche pas ce workflow
-# (règle de GitHub) : lancer alors « Run workflow » avec l'étiquette (docs/desktop.md).
+# release.yml lance ce workflow avec l'étiquette qu'il crée (une étiquette créée avec GITHUB_TOKEN
+# ne déclenche pas le déclencheur « push tags » ; celui-ci sert aux étiquettes poussées à la main).
 
 on:
   # Une demande de fusion qui touche la coquille la construit (artefacts seulement, rien n'est publié).
