@@ -4,7 +4,18 @@ import svelte from "eslint-plugin-svelte";
 import globals from "globals";
 
 export default tseslint.config(
-  { ignores: ["dist/", "dist-cli/", "node_modules/", "tools/", "models/", "coverage/"] },
+  {
+    ignores: [
+      "dist/",
+      "dist-cli/",
+      "node_modules/",
+      "tools/",
+      "models/",
+      "coverage/",
+      "src-tauri/target/",
+      "src-tauri/gen/",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...svelte.configs.recommended,
