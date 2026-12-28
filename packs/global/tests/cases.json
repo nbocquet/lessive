@@ -1499,7 +1499,7 @@
     {
       "id": "secret-pwd-chemin-negatif",
       "language": "fr",
-      "text": "PWD=/var/www/app\nOLDPWD=/var/www\nPWD=~/travail\nPWD: /srv/app/cache",
+      "text": "PWD=/var/www/app\nOLDPWD=/var/www\nPWD=~/travail",
       "expect": []
     },
     {
@@ -1677,6 +1677,205 @@
         {
           "type": "SECRET",
           "value": "/9xKw+Lm2Qa=="
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-diese-et-point-exclamation",
+      "language": "fr",
+      "text": "postgres://u:Q7#z9!@db.example.org/db",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "u:Q7#z9!"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-diese-avec-parametre",
+      "language": "fr",
+      "text": "postgres://u:Q7#z9!@db.example.org/db?sslmode=require",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "u:Q7#z9!"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-diese-au-milieu",
+      "language": "fr",
+      "text": "postgres://svc:pa#Ss9x@db.example.ch/app",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "svc:pa#Ss9x"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-chiffres-puis-barre",
+      "language": "fr",
+      "text": "postgres://svc:12345/ab@db.example.ch/app",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "svc:12345/ab"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-http-parentheses",
+      "language": "en",
+      "text": "https://u:Ab7(foo)Z@db.example.org/db",
+      "expect": [
+        {
+          "type": "URL",
+          "value": "https://u:Ab7(foo)Z@db.example.org/db"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-http-puis-postgres-separes-par-virgule",
+      "language": "en",
+      "text": "https://u:Ab7(foo)Z@db.example.org/db,postgres://svc:Zk9mQ2xLp@db2.example.org/x",
+      "expect": [
+        {
+          "type": "URL",
+          "value": "https://u:Ab7(foo)Z@db.example.org/db"
+        },
+        {
+          "type": "SECRET",
+          "value": "svc:Zk9mQ2xLp"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-deux-urls-separees-par-virgule",
+      "language": "fr",
+      "text": "postgres://a:Zk9mQ2xLp@h1.example.org/x,postgres://b:Lm4nP8qRs@h2.example.org/y",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "a:Zk9mQ2xLp"
+        },
+        {
+          "type": "SECRET",
+          "value": "b:Lm4nP8qRs"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-pourcentages",
+      "language": "fr",
+      "text": "postgres://u:p%23w%3F%20x@db.example.org/db",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "u:p%23w%3F%20x"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-hote-ipv6",
+      "language": "fr",
+      "text": "redis://u:Zk9mQ2xLp@[::1]:6379/0",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "u:Zk9mQ2xLp"
+        },
+        {
+          "type": "IP_ADDRESS",
+          "value": "::1"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-negatif-sans-mot-de-passe-courriel-plus-loin",
+      "language": "fr",
+      "text": "postgres://db.example.org/db contactez ops@example.org",
+      "expect": [
+        {
+          "type": "EMAIL",
+          "value": "ops@example.org"
+        }
+      ]
+    },
+    {
+      "id": "email-negatif-sans-schema-valide-reste-un-courriel",
+      "language": "fr",
+      "text": "Journal : ://contact:alice@example.org",
+      "expect": [
+        {
+          "type": "EMAIL",
+          "value": "alice@example.org"
+        }
+      ]
+    },
+    {
+      "id": "secret-pwd-deux-points-chemin-ressemblant",
+      "language": "fr",
+      "text": "pwd: /Alpha9/Beta7",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "/Alpha9/Beta7"
+        }
+      ]
+    },
+    {
+      "id": "secret-pwd-entre-guillemets-chemin-ressemblant",
+      "language": "fr",
+      "text": "pwd: \"/Alpha9/Beta7\"",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "/Alpha9/Beta7"
+        }
+      ]
+    },
+    {
+      "id": "secret-pwd-variable-repertoire-negatif",
+      "language": "fr",
+      "text": "PWD=/Alpha9/Beta7\nOLDPWD=/Alpha9/Beta7",
+      "expect": []
+    },
+    {
+      "id": "login-chemin-comptes-unicode",
+      "language": "fr",
+      "text": "/Users/Élodie/Documents et C:\\Users\\Zoë\\bureau",
+      "expect": [
+        {
+          "type": "USERNAME",
+          "value": "Élodie"
+        },
+        {
+          "type": "USERNAME",
+          "value": "Zoë"
+        }
+      ]
+    },
+    {
+      "id": "login-chemin-profils-partages-seulement-la-ou-ils-existent",
+      "language": "fr",
+      "text": "/home/public/x et /home/Shared/x et /Users/Public/x et C:\\Users\\Shared\\x",
+      "expect": [
+        {
+          "type": "USERNAME",
+          "value": "public"
+        },
+        {
+          "type": "USERNAME",
+          "value": "Shared"
+        },
+        {
+          "type": "USERNAME",
+          "value": "Public"
+        },
+        {
+          "type": "USERNAME",
+          "value": "Shared"
         }
       ]
     }
