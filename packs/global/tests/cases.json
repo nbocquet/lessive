@@ -1635,6 +1635,50 @@
           "value": "rootsvc"
         }
       ]
+    },
+    {
+      "id": "url-credentials-http-reste-une-url-entiere",
+      "language": "fr",
+      "text": "Dépôt https://deploy:Tk4nR8vWq@git.example.org/repo.git?token=abc123def",
+      "expect": [
+        {
+          "type": "URL",
+          "value": "https://deploy:Tk4nR8vWq@git.example.org/repo.git?token=abc123def"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-http-chemin-avec-courriel",
+      "language": "en",
+      "text": "https://u:pw9@host.example.org/users/bob@example.com",
+      "expect": [
+        {
+          "type": "URL",
+          "value": "https://u:pw9@host.example.org/users/bob@example.com"
+        }
+      ]
+    },
+    {
+      "id": "secret-pwd-tilde-collee-reste-un-mot-de-passe",
+      "language": "fr",
+      "text": "pwd: ~Kx9!vL2pQ",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "~Kx9!vL2pQ"
+        }
+      ]
+    },
+    {
+      "id": "secret-db-pwd-valeur-a-barre",
+      "language": "fr",
+      "text": "DB_PWD=/9xKw+Lm2Qa==",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "/9xKw+Lm2Qa=="
+        }
+      ]
     }
   ]
 }

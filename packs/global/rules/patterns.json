@@ -216,9 +216,9 @@
       "id": "url-credentials",
       "entityType": "SECRET",
       "score": 0.95,
-      "pattern": "(?<=[a-z][a-z0-9+.-]{1,19}://)[^\\s:/?#@]{0,64}:(?!\\d{1,5}(?:/|$))[^\\s?#]{1,128}(?=@[A-Za-z0-9._\\[\\]:-]{1,255}(?![A-Za-z0-9@]))",
+      "pattern": "(?<=[a-z][a-z0-9+.-]{1,19}://)(?<!\\bhttps?://)[^\\s:/?#@]{0,64}:(?!\\d{1,5}(?:/|$))[^\\s?#]{1,128}(?=@[A-Za-z0-9._\\[\\]:-]{1,255}(?![A-Za-z0-9@]))",
       "flags": "im",
-      "description": "Segment « utilisateur:mot de passe » d'une URL de connexion (postgres://, mysql://, redis://, amqp://, https://…) : le mot de passe peut contenir @, :, %40 et / ; la valeur s'arrête au dernier @ qui précède l'hôte."
+      "description": "Segment « utilisateur:mot de passe » d'une URL de connexion (postgres://, mysql://, redis://, amqp://, https://…) : le mot de passe peut contenir @, :, %40 et / ; la valeur s'arrête au dernier @ qui précède l'hôte. Les URL http(s) restent entièrement prises par la règle url (hôte, chemin et paramètres compris)."
     },
     {
       "kind": "pattern",
@@ -242,7 +242,7 @@
       "id": "password-assignment",
       "entityType": "SECRET",
       "score": 0.4,
-      "pattern": "(?<=(?:(?:password|passwd|mot[ \\u00a0\\u202f]de[ \\u00a0\\u202f]passe|mdp)[ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\"']?|(?<![A-Za-z])pwd[ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\"']?(?![/~])))(?=[^\\s\"',;]{0,63}[\\d!@#$%^&*_+=/-])[^\\s\"',;]{6,64}",
+      "pattern": "(?<=(?:(?:password|passwd|mot[ \\u00a0\\u202f]de[ \\u00a0\\u202f]passe|mdp)[ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\"']?|(?<=_)pwd[ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\"']?|(?<![A-Za-z_])pwd[ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\"']?(?!(?:~|/[\\w.-]+)(?:/[\\w.-]*)+(?=[\\s\"',;]|$))))(?=[^\\s\"',;]{0,63}[\\d!@#$%^&*_+=/-])[^\\s\"',;]{6,64}",
       "flags": "i",
       "context": {
         "words": {
@@ -251,7 +251,7 @@
         },
         "required": true
       },
-      "description": "Valeur affectée à password=, pwd:, mot de passe :, mdp : (6 à 64 caractères dont un chiffre ou un symbole). Score bas, contexte obligatoire. « pwd » ne compte que comme mot entier et suivi d'autre chose qu'un chemin : PWD=/home/x et OLDPWD=… (répertoire courant) ne sont pas des mots de passe."
+      "description": "Valeur affectée à password=, pwd:, mot de passe :, mdp : (6 à 64 caractères dont un chiffre ou un symbole). Score bas, contexte obligatoire. « pwd » ne compte que comme mot entier (OLDPWD exclu) ; seule la variable PWD suivie d'un vrai chemin (/home/x/app, ~/travail) est écartée : DB_PWD=/9xKw+Lm2Qa== et pwd: ~Kx9!vL2pQ restent des mots de passe."
     },
     {
       "kind": "pattern",
