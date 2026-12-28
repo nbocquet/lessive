@@ -32,6 +32,7 @@ import { getValidator } from "../validators/index.ts";
 import { mergeAddressParts } from "./merge-addresses.ts";
 import { corroborateCapitalized } from "./corroborate-capitalized.ts";
 import { mergeAdjacentPersons } from "./merge-persons.ts";
+import { joinPersonParts } from "./join-persons.ts";
 import { collectAmbiguousNames, createPersonNamePropagator } from "./propagate-names.ts";
 import { urlQueryView } from "./url-query-view.ts";
 
@@ -285,13 +286,27 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
           ...view.originalRange(view.viewRange(d)),
         });
         const safe = resolveConflicts(kept.map(snap), { minScore });
+        const joined = joinPersonParts(
+          original,
+          safe.kept,
+          [...discarded.map(snap), ...safe.discarded],
+          (d) => capitalizedIds.has(d.recognizerId),
+          ctx,
+        );
         return {
-          detections: safe.kept,
-          discarded: [...dropped.map(toOriginal), ...discarded.map(snap), ...safe.discarded],
+          detections: joined.kept,
+          discarded: [...dropped.map(toOriginal), ...joined.discarded],
           warnings,
         };
       }
-      return { detections: kept, discarded: [...dropped, ...discarded], warnings };
+      const joined = joinPersonParts(
+        original,
+        kept,
+        discarded,
+        (d) => capitalizedIds.has(d.recognizerId),
+        ctx,
+      );
+      return { detections: joined.kept, discarded: [...dropped, ...joined.discarded], warnings };
     },
   };
 }
