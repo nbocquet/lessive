@@ -49,4 +49,10 @@ describe("separatorView (constat 6 de l'audit)", () => {
     const view = separatorView("079 123 45 67 – 756.1234.5678.97")!;
     expect(view.crossesChange({ start: 0, end: 13 })).toBe(false);
   });
+
+  it("garde les sauts de ligne sans joinLines, et renvoie null s'il n'y a rien d'autre", () => {
+    expect(separatorView("079 123\n45 67", undefined, { joinLines: false })).toBeNull();
+    const view = separatorView("079\u2011123\n45 67", undefined, { joinLines: false })!;
+    expect(view.text).toBe("079 123\n45 67");
+  });
 });

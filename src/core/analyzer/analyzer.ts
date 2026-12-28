@@ -108,6 +108,11 @@ function appliesTo(r: Recognizer, language: Language | undefined): boolean {
   return language === undefined || r.languages === "any" || r.languages.includes(language);
 }
 
+/** Vrai si `a` chevauche `b` sans le contenir entièrement. */
+function partiallyOverlaps(a: { start: number; end: number }, b: { start: number; end: number }) {
+  return a.start < b.end && b.start < a.end && !(a.start <= b.start && a.end >= b.end);
+}
+
 /** Test d'inclusion en O(log n), sans comparer chaque détection à chaque URL du document. */
 function coveredBy(urls: readonly Detection[], overlap = false): (d: Detection) => boolean {
   const sorted = [...urls].sort((a, b) => a.start - b.start);
@@ -170,31 +175,41 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
 
   /**
    * Identifiants écrits avec des séparateurs Unicode, des caractères invisibles ou coupés par un
-   * saut de ligne : lus sur une copie normalisée, rendus sur le texte analysé. Seules les
-   * détections qui traversent un caractère normalisé s'ajoutent : les autres sont déjà trouvées.
+   * saut de ligne : lus sur deux copies normalisées (sauts de ligne gardés, puis joints), rendus
+   * sur le texte analysé. Seules les détections qui traversent un caractère normalisé s'ajoutent :
+   * les autres sont déjà trouvées. Une détection d'une copie qui chevauche en partie une détection
+   * déjà retenue (texte d'origine ou première copie) est écartée : validée, elle l'évincerait et
+   * laisserait des chiffres en clair.
    */
   async function separatorPass(
     text: string,
     ctx: DictionaryAnalysisContext,
     language: Language | undefined,
     signal: AbortSignal | undefined,
+    found: readonly Detection[],
   ): Promise<Detection[]> {
     if (separatorRecognizers.length === 0) return [];
-    const view = separatorView(text, signal);
-    if (!view) return [];
-    const prefilters = new Map<string, boolean>();
+    const kept = found.filter(
+      (d) => SEPARATOR_ENTITY_TYPES.has(d.entityType) && (d.validated === true || d.score >= 0.5),
+    );
     const out: Detection[] = [];
-    for (const r of separatorRecognizers) {
-      if (signal?.aborted) throw new AbortError();
-      if (!appliesTo(r, language)) continue;
-      for (const d of await r.analyze(view.text, ctx, prefilters)) {
-        if (!view.crossesChange(d)) continue;
-        out.push({
-          ...d,
-          ...view.originalRange(d),
-          explanation: [...d.explanation, SEPARATOR_EXPLANATION],
-        });
+    for (const joinLines of [false, true]) {
+      const view = separatorView(text, signal, { joinLines });
+      if (!view) continue;
+      const prefilters = new Map<string, boolean>();
+      const added: Detection[] = [];
+      for (const r of separatorRecognizers) {
+        if (signal?.aborted) throw new AbortError();
+        if (!appliesTo(r, language)) continue;
+        for (const d of await r.analyze(view.text, ctx, prefilters)) {
+          if (!view.crossesChange(d)) continue;
+          const range = view.originalRange(d);
+          if (kept.some((k) => partiallyOverlaps(range, k))) continue;
+          added.push({ ...d, ...range, explanation: [...d.explanation, SEPARATOR_EXPLANATION] });
+        }
       }
+      out.push(...added);
+      kept.push(...added.filter((d) => d.validated === true || d.score >= 0.5));
     }
     return out;
   }
@@ -240,7 +255,7 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
         );
       }
 
-      raw.push(...(await separatorPass(text, ctx, language, signal)));
+      raw.push(...(await separatorPass(text, ctx, language, signal, raw)));
 
       let nerAnswered = false;
       if (ner) {

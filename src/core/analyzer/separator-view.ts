@@ -23,7 +23,9 @@ export interface SeparatorView {
 
 const DASH_OR_SPACE = /[\u2010-\u2015\u2212\ufe58\ufe63\uff0d\u2000-\u200a\u205f\u3000]/;
 const INVISIBLE = /[\u00ad\u200b-\u200d\u2060\ufeff]/;
-const ANY = /[\u2010-\u2015\u2212\ufe58\ufe63\uff0d\u2000-\u200a\u205f\u3000\u00ad\u200b-\u200d\u2060\ufeff]|[0-9.-][ \t\u00a0\u202f]*(?:\r\n|\n|\r)[ \t\u00a0\u202f]*[0-9]/;
+const UNUSUAL =
+  /[\u2010-\u2015\u2212\ufe58\ufe63\uff0d\u2000-\u200a\u205f\u3000\u00ad\u200b-\u200d\u2060\ufeff]/;
+const SPLIT = /[0-9.-][ \t\u00a0\u202f]*(?:\r\n|\n|\r)[ \t\u00a0\u202f]*[0-9]/;
 const HSPACE = /[ \t\u00a0\u202f]/;
 const isDigit = (c: string | undefined): boolean => c !== undefined && c >= "0" && c <= "9";
 
@@ -38,10 +40,18 @@ function lineBreakEnd(text: string, i: number): number {
   return isDigit(text[j]) ? j : -1;
 }
 
-/** Vue normalisée, ou `null` si le texte ne contient rien à normaliser. */
-export function separatorView(original: string, signal?: AbortSignal): SeparatorView | null {
+/**
+ * Vue normalisée, ou `null` si le texte ne contient rien à normaliser. Sans `joinLines`, les sauts
+ * de ligne restent en place : deux identifiants sur deux lignes voisines ne se gênent pas.
+ */
+export function separatorView(
+  original: string,
+  signal?: AbortSignal,
+  { joinLines = true }: { joinLines?: boolean } = {},
+): SeparatorView | null {
   if (signal?.aborted) throw new AbortError();
-  if (!ANY.test(original)) return null;
+  const split = joinLines && SPLIT.test(original);
+  if (!split && !UNUSUAL.test(original)) return null;
 
   const parts: string[] = [];
   const starts: number[] = [];
@@ -75,7 +85,7 @@ export function separatorView(original: string, signal?: AbortSignal): Separator
     }
     // Saut de ligne unique entre deux groupes de chiffres (après un chiffre, un point ou un tiret).
     const previous = parts[parts.length - 1];
-    if ((HSPACE.test(char) || char === "\n" || char === "\r") && previous !== undefined) {
+    if (split && (HSPACE.test(char) || char === "\n" || char === "\r") && previous !== undefined) {
       const end = /[0-9.-]/.test(previous) ? lineBreakEnd(original, i) : -1;
       if (end > 0) {
         if (isDigit(previous)) push(" ", i, end, true);

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { bundledPackDirs, loadPackDir } from "../../../packs/_tools/load.ts";
 import { createSession } from "../mapping/index.ts";
-import { PackRegistry } from "../registry/index.ts";
+import { PackRegistry, type ActiveRule } from "../registry/index.ts";
 import { reidentify } from "../reidentify/index.ts";
 import { transform } from "../transform/index.ts";
 import { createAnalyzer, type Analyzer } from "./analyzer.ts";
@@ -76,5 +76,35 @@ describe("identifiants aux séparateurs inhabituels avec les packs livrés (cons
     const result = await analyzer.analyze(text);
     const out = transform(text, result.detections, pseudo, createSession());
     expect(out.text).toBe("AVS AVS_001, rappel : AVS_001.");
+  });
+
+  it.each([
+    [
+      "Tél. 079\u2011123\u201145\u201167\n022\u2011345\u201167\u201189.",
+      "Tél. [TELEPHONE]\n[TELEPHONE].",
+    ],
+    ["AVS 756\u20111234\u20115678\u201197\n756\u20119217\u20110769\u201185.", "AVS [AVS]\n[AVS]."],
+    // IBAN belge : dernier groupe de 4, suivi d'une ligne de 4 chiffres.
+    ["IBAN BE68\u20095390\u20090754\u20097034\n1234 dossiers.", "IBAN [IBAN]\n1234 dossiers."],
+  ])("garde chaque identifiant de deux lignes voisines %j", async (text, expected) => {
+    expect(await clean(text)).toBe(expected);
+  });
+
+  it("n'évince pas une détection d'origine par une lecture à cheval sur deux lignes", async () => {
+    const rule: ActiveRule = {
+      globalId: "essai/groupes",
+      packId: "essai",
+      rule: {
+        kind: "pattern",
+        id: "groupes",
+        entityType: "PHONE",
+        score: 0.9,
+        pattern: "(?<![0-9])[0-9]{3} [0-9]{3}(?![0-9])",
+      },
+    };
+    const text = "Lot 111\n222 333.";
+    const result = await createAnalyzer([rule]).analyze(text);
+    expect(result.detections.map((d) => text.slice(d.start, d.end))).toEqual(["222 333"]);
+    expect(result.discarded).toEqual([]);
   });
 });
