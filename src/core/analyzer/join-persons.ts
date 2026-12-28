@@ -62,6 +62,7 @@ export function joinPersonParts(
       eligible(d) &&
       (eligible(last) || last.recognizerId === JOINED_RECOGNIZER_ID) &&
       last.end <= d.start &&
+      !(/\s/u.test(text.slice(last.start, last.end)) && /\s/u.test(text.slice(d.start, d.end))) &&
       GAP.test(text.slice(last.end, d.start))
     ) {
       const joined: Detection =

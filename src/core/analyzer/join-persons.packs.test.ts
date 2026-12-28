@@ -133,3 +133,11 @@ describe("faux positifs des majuscules (constat 12, #32)", () => {
     );
   });
 });
+
+it.each([
+  ["Je quitte la salle Naïma Valcourt arrive.", "Naïma Valcourt"],
+  ["Appelez ce numéro Elina Valcourt répondra.", "Elina Valcourt"],
+])("préserve le nom après un mot de libellé : %s", async (text, name) => {
+  const result = await analyzer.analyze(text, { language: "fr" });
+  expect(result.detections.some((d) => text.slice(d.start, d.end) === name)).toBe(true);
+});

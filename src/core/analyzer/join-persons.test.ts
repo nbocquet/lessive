@@ -104,3 +104,15 @@ describe("joinPersonParts", () => {
     }
   });
 });
+
+it("garde deux noms complets reliés par un tiret", () => {
+  const text = "Participants : Nour Belkacem-Chinwe Adeyemi";
+  const result = joinPersonParts(
+    text,
+    [det(text, "Nour Belkacem"), det(text, "Chinwe Adeyemi")],
+    [],
+    isCapitalized,
+    ctx,
+  );
+  expect(spans(text, result.kept)).toEqual(["Nour Belkacem", "Chinwe Adeyemi"]);
+});
