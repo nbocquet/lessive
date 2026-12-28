@@ -102,14 +102,16 @@ export function transform(
   // aucune entité créée dans la session.
   const operators = sorted.map((d) => chooseOperator(d, plan));
 
-  // Les noms complets (« Sophie Bernard ») sont résolus avant les formes partielles : sinon un
-  // « Bonjour Sophie » placé avant le nom complet recevrait son propre pseudonyme, la session ne
-  // rattachant une forme partielle qu'à une entité déjà connue. La résolution est idempotente :
-  // l'opérateur retrouvera ensuite la même entité.
+  // Repères déjà écrits dans le texte : réservés avant toute résolution, aucune entité ne
+  // reçoit leur numéro.
   if (session && canReservePseudonyms(session)) {
     session.reservePseudonyms(findPseudonymsInOriginal(text, sorted).map((c) => c.canonical));
   }
 
+  // Les noms complets (« Sophie Bernard ») sont résolus avant les formes partielles : sinon un
+  // « Bonjour Sophie » placé avant le nom complet recevrait son propre pseudonyme, la session ne
+  // rattachant une forme partielle qu'à une entité déjà connue. La résolution est idempotente :
+  // l'opérateur retrouvera ensuite la même entité.
   if (session) {
     sorted.forEach((d, i) => {
       if (operators[i] !== "pseudonymize" || d.entityType !== "PERSON") return;
