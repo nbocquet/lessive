@@ -138,7 +138,6 @@ function unorderedPersonKey(form: string): string | undefined {
   return tokens.sort().join(" ");
 }
 
-const IDENTIFIER_GAPS = /[\s\u00ad\u200b-\u200d\u2060\ufeff]+/gu;
 const IDENTIFIER_SEPARATORS =
   /[\s.\-\u2010-\u2015\u2212\ufe58\ufe63\uff0d\u00ad\u200b-\u200d\u2060\ufeff]+/gu;
 

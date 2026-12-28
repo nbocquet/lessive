@@ -87,7 +87,9 @@ export function separatorView(
       continue;
     }
     // Saut de ligne unique entre deux groupes de chiffres (après un chiffre, un point ou un tiret).
-    const previous = parts.findLast((part) => !HSPACE.test(part));
+    let previousIndex = parts.length - 1;
+    while (previousIndex >= 0 && HSPACE.test(parts[previousIndex]!)) previousIndex--;
+    const previous = parts[previousIndex];
     if (split && (HSPACE.test(char) || char === "\n" || char === "\r") && previous !== undefined) {
       const end = /[0-9.-]/.test(previous) ? lineBreakEnd(original, i) : -1;
       if (end > 0) {
