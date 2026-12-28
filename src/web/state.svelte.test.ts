@@ -114,8 +114,10 @@ describe("AppState : homonymes par occurrence (#12)", () => {
     const herve = people.find((e) => e.surfaceForms.includes("Hervé Bernard"))!;
     const christine = people.find((e) => e.surfaceForms.includes("Christine Bernard"))!;
     expect(herve.id).not.toBe(christine.id);
-    // « M. Bernard » et « Mme Bernard » : deux entités à vérifier, civilités incompatibles (#75).
+    // Dans ce groupe contradictoire, les noms complets neutres restent aussi à vérifier (#75).
     expect(people.filter((e) => e.needsReview).map((e) => e.surfaceForms)).toEqual([
+      ["Hervé Bernard"],
+      ["Christine Bernard"],
       ["M. Bernard"],
       ["Mme Bernard"],
     ]);

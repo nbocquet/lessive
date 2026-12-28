@@ -27,6 +27,7 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ### Corrigé
 
+- Civilités : dans un groupe aux titres contradictoires, une mention neutre garde toujours son propre repère à vérifier, quelle que soit sa position. Une candidate sans civilité ne devient plus le choix automatique après exclusion d’une autre candidate ; sans autre homonyme, le rattachement simple reste admis (#75, #91).
 - Civilités : « Mme Marchiset » et « M. Marchiset » ne reçoivent plus le même repère (titre lu en toute casse, collé ou sur la ligne précédente), et le résultat ne dépend pas de l'ordre des mentions. « Claire Marchiset » puis « Mme Marchiset » restent rattachées. Au retour, Lessive n'écrit jamais une civilité contraire à celle de la personne (« M. Claire Marchiset »), même à travers le Markdown, ni un nom de famille incertain (« Mme López ») : le repère est laissé tel quel et signalé (#75).
 
 ## [0.2.0] — 2026-12-02
@@ -54,6 +55,7 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ### Corrigé
 
+- Civilités : dans un groupe aux titres contradictoires, une mention neutre garde toujours son propre repère à vérifier, quelle que soit sa position. Une candidate sans civilité ne devient plus le choix automatique après exclusion d’une autre candidate ; sans autre homonyme, le rattachement simple reste admis (#75, #91).
 - Le banc CLI compte les dates et les clés normalisées par type dans une passe séparée, expose les métriques brutes et les répétitions réelles, et préserve le contenu du dossier parent.
 - Le CLI `clean` retient moins de mémoire pour les fichiers contenant de nombreuses dates distinctes, sans modifier les repères ni les normalisations ; les gains mesurés et leurs limites sont documentés dans `docs/performances-cli.md`.
 - Le moteur accélère l’analyse des règles et des dictionnaires en écartant les motifs dont un fragment nécessaire est absent et en partageant le texte normalisé entre dictionnaires compatibles.

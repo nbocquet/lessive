@@ -9,6 +9,7 @@ import {
 } from "./resolution.ts";
 import { run } from "./test-helpers.ts";
 import { reidentify } from "../reidentify/reidentify.ts";
+import { restoreSession, serializeSession } from "./snapshot.ts";
 
 function ids(forms: string[], type: "PERSON" | "ORGANIZATION" | "LOCATION" = "PERSON") {
   const s = createSession();
@@ -329,6 +330,64 @@ describe("civilités (#75)", () => {
     );
     return { s, out };
   };
+
+  const orders = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+  ];
+  const cases = [
+    [
+      "mention neutre du même nom complet",
+      [
+        ["Mme Claire Marchiset a écrit.", "Claire Marchiset"],
+        ["Claire Marchiset a appelé.", "Claire Marchiset"],
+        ["M. Claire Marchiset a répondu.", "Claire Marchiset"],
+      ],
+    ],
+    [
+      "candidate restante sans civilité",
+      [
+        ["Mme Anne Marchiset a écrit.", "Anne Marchiset"],
+        ["Claire Marchiset a appelé.", "Claire Marchiset"],
+        ["M. Marchiset a répondu.", "Marchiset"],
+      ],
+    ],
+  ] as const;
+  for (const [label, sentences] of cases) {
+    it.each(orders)(
+      `${label} : trois entités et aucun titre inventé, ordre %j %j %j`,
+      (...order) => {
+        const parts = order.map((i) => sentences[i]!);
+        const text = parts.map(([t]) => t).join(" ");
+        const { s, out } = people(
+          text,
+          parts.map(([, v]) => v),
+        );
+        expect(s.entities(), text).toHaveLength(3);
+        expect(
+          s.entities().every((e) => e.needsReview),
+          text,
+        ).toBe(true);
+        expect(reidentify(out, s).text, text).toBe(text);
+        expect(reidentify(out, restoreSession(serializeSession(s))).text, text).toBe(text);
+      },
+    );
+  }
+
+  it("le filtre ne choisit pas la seule candidate sans civilité après en avoir écarté une autre", () => {
+    const s = createSession();
+    const anne = s.resolve("Mme Anne Marchiset", "PERSON");
+    const claire = s.resolve("Claire Marchiset", "PERSON");
+    const partial = s.resolve("M. Marchiset", "PERSON");
+    expect(partial.id).not.toBe(anne.id);
+    expect(partial.id).not.toBe(claire.id);
+    expect(partial.needsReview).toBe(true);
+    expect(s.resolve("M. Marchiset", "PERSON").id).toBe(partial.id);
+  });
 
   it("« Mme Marchiset » puis « M. Marchiset » (titres hors de l'intervalle) : deux repères à vérifier", () => {
     const { s, out } = people("Mme Marchiset a appelé. M. Marchiset a répondu.", [

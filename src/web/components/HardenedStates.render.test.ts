@@ -120,7 +120,9 @@ it("distingue chaque occurrence homonyme dans le contexte avec un choix de perso
   const html = render(EntityReviewList).body;
   expect(html).toContain('id="occurrence-person-d1"');
   expect(html).toContain('id="occurrence-person-d2"');
-  expect(html).not.toContain('id="occurrence-person-d3"');
+  // Les mentions sans titre du groupe contradictoire sont elles aussi à vérifier.
+  expect(html).toContain('id="occurrence-person-d3"');
+  expect(html).toContain('id="occurrence-person-d4"');
   expect(html.match(/<strong>Bernard<\/strong>/g)).toHaveLength(2);
   expect(html).toContain("Hervé Bernard");
   expect(html).toContain("Christine Bernard");

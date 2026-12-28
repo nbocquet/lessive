@@ -37,8 +37,10 @@
  * Sans civilité, une forme identique à celles de plusieurs entités (« Martin »
  * après « Mme Martin » et « M. Martin ») crée une entité needsReview.
  * Si le document porte un nom avec les deux civilités (`ResolutionContext`),
- * une forme titrée ne rejoint qu'une entité de même civilité et toute nouvelle
- * entité de ce nom est needsReview : le résultat ne dépend pas de l'ordre.
+ * une forme titrée ne rejoint qu'une entité de même civilité, une forme sans
+ * titre ne rejoint qu'une entité sans civilité, et toute nouvelle entité de ce
+ * nom est needsReview : le résultat ne dépend pas de l'ordre. Hors de ce contexte,
+ * une candidate sans civilité ne suffit pas si le filtre a écarté une autre candidate.
  *
  * Limites connues
  *  - Un prénom composé (« Jean-Pierre ») est un seul mot : « Jean » ne s'y
@@ -341,18 +343,30 @@ export function matchSurfaceForm(
   const opposite: Civility | undefined =
     civility === undefined ? undefined : civility === "f" ? "m" : "f";
   const conflicting = (e: Entity) => {
-    if (opposite === undefined) return false;
     const known = entityCivilities(e);
+    if (contested && civility === undefined) return known.size > 0;
+    if (opposite === undefined) return false;
     return known.has(opposite) || (contested && known.size === 0);
   };
   const match = matchPerson(
     form,
     candidates.filter((e) => !conflicting(e)),
   );
+  const other = matchPerson(form, candidates.filter(conflicting));
+  const rejectedCandidate = other.outcome !== "new" || other.needsReview;
+  // Écarter une civilité opposée ne prouve pas celle de la candidate restante.
+  // Sans autre candidate, le cas « Claire Marchiset », puis « Mme Marchiset » reste admis.
+  if (
+    match.outcome !== "new" &&
+    civility !== undefined &&
+    entityCivilities(match.entity).size === 0 &&
+    rejectedCandidate
+  ) {
+    return { outcome: "new", needsReview: true };
+  }
   if (match.outcome === "new" && !match.needsReview) {
     if (contested) return { outcome: "new", needsReview: true };
-    const other = matchPerson(form, candidates.filter(conflicting));
-    if (other.outcome !== "new" || other.needsReview) return { outcome: "new", needsReview: true };
+    if (rejectedCandidate) return { outcome: "new", needsReview: true };
   }
   return match;
 }

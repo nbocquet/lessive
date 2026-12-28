@@ -8,9 +8,7 @@ import type {
 } from "../types/index.ts";
 import {
   civilityOf,
-  normalizeForm,
   personCore,
-  withoutTitles,
   titleBefore,
   type Civility,
   type ResolutionContext,
@@ -119,19 +117,11 @@ export function transform(
 
   // Noms portés avec les deux civilités dans ce document (« M. » et « Mme Marchiset ») : lus
   // avant toute résolution, pour que le rattachement ne dépende pas de l'ordre des mentions.
-  // Avec deux noms complets ou plus pour ce nom, les formes partielles ne se rattachent déjà à
-  // aucun (plusieurs candidats) : rien à contester.
   const civilitiesByCore = new Map<string, Set<Civility>>();
-  const fullNamesByCore = new Map<string, Set<string>>();
   sorted.forEach((d, i) => {
     if (operators[i] !== "pseudonymize" || d.entityType !== "PERSON") return;
     const value = resolvedValue(d, i);
     const core = personCore(value);
-    if (withoutTitles(value).split(" ").length > 1) {
-      let names = fullNamesByCore.get(core);
-      if (!names) fullNamesByCore.set(core, (names = new Set()));
-      names.add(normalizeForm(value, "PERSON"));
-    }
     const civility = civilityOf(value);
     if (civility === undefined) return;
     let set = civilitiesByCore.get(core);
@@ -140,9 +130,7 @@ export function transform(
   });
   const context: ResolutionContext = {
     contestedCores: new Set(
-      [...civilitiesByCore]
-        .filter(([core, set]) => set.size > 1 && (fullNamesByCore.get(core)?.size ?? 0) < 2)
-        .map(([core]) => core),
+      [...civilitiesByCore].filter(([, set]) => set.size > 1).map(([core]) => core),
     ),
   };
   const contextual = session as (Session & DocumentContextual) | undefined;
