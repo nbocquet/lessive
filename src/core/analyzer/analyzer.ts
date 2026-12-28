@@ -18,6 +18,7 @@ import {
   MAX_INPUT_LENGTH,
   type AnalysisResult,
   type Detection,
+  type EntityType,
   type Language,
   type NerEngine,
   type Recognizer,
@@ -34,6 +35,21 @@ import { corroborateCapitalized } from "./corroborate-capitalized.ts";
 import { mergeAdjacentPersons } from "./merge-persons.ts";
 import { collectAmbiguousNames, createPersonNamePropagator } from "./propagate-names.ts";
 import { urlQueryView } from "./url-query-view.ts";
+import { separatorView } from "./separator-view.ts";
+
+/** Identifiants lus aussi sur la vue aux séparateurs normalisés (constat 6 de l'audit). */
+const SEPARATOR_ENTITY_TYPES: ReadonlySet<EntityType> = new Set<EntityType>([
+  "IBAN",
+  "CREDIT_CARD",
+  "PHONE",
+  "CH_AVS",
+  "CH_UID",
+  "FR_NIR",
+  "FR_SIREN",
+  "FR_SIRET",
+]);
+const SEPARATOR_EXPLANATION =
+  "lu en ignorant les séparateurs Unicode, les caractères invisibles et un saut de ligne entre chiffres";
 
 /** Seuil par défaut de l'analyse (aligné sur la résolution des conflits). */
 const DEFAULT_MIN_SCORE = 0.5;
@@ -146,6 +162,43 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
     recognizers.filter((r) => r instanceof CapitalizedRecognizer).map((r) => r.id),
   );
 
+  const separatorRecognizers = recognizers.filter(
+    (r): r is PatternRecognizer =>
+      r instanceof PatternRecognizer &&
+      r.supportedEntities.some((type) => SEPARATOR_ENTITY_TYPES.has(type)),
+  );
+
+  /**
+   * Identifiants écrits avec des séparateurs Unicode, des caractères invisibles ou coupés par un
+   * saut de ligne : lus sur une copie normalisée, rendus sur le texte analysé. Seules les
+   * détections qui traversent un caractère normalisé s'ajoutent : les autres sont déjà trouvées.
+   */
+  async function separatorPass(
+    text: string,
+    ctx: DictionaryAnalysisContext,
+    language: Language | undefined,
+    signal: AbortSignal | undefined,
+  ): Promise<Detection[]> {
+    if (separatorRecognizers.length === 0) return [];
+    const view = separatorView(text, signal);
+    if (!view) return [];
+    const prefilters = new Map<string, boolean>();
+    const out: Detection[] = [];
+    for (const r of separatorRecognizers) {
+      if (signal?.aborted) throw new AbortError();
+      if (!appliesTo(r, language)) continue;
+      for (const d of await r.analyze(view.text, ctx, prefilters)) {
+        if (!view.crossesChange(d)) continue;
+        out.push({
+          ...d,
+          ...view.originalRange(d),
+          explanation: [...d.explanation, SEPARATOR_EXPLANATION],
+        });
+      }
+    }
+    return out;
+  }
+
   return {
     recognizers,
     async analyze(text, options = {}) {
@@ -186,6 +239,8 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
             : r.analyze(input, ctx))),
         );
       }
+
+      raw.push(...(await separatorPass(text, ctx, language, signal)));
 
       let nerAnswered = false;
       if (ner) {
