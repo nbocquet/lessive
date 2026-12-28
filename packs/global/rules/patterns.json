@@ -266,7 +266,7 @@
       "kind": "pattern",
       "id": "password-assignment-pwd",
       "entityType": "SECRET",
-      "score": 0.5,
+      "score": 0.85,
       "pattern": "(?<=(?:(?!(?<![A-Za-z0-9_])PWD=[^\\s\"']|(?<=(?<![A-Za-z0-9_])OLD)PWD=[^\\s\"'])[Pp][Ww][Dd][ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\"']?|(?<![A-Za-z0-9_])PWD=(?!(?:~|/[\\w.-]+)(?:/[\\w.-]*)+(?=[\\s\"',;]|$))|(?<=(?<![A-Za-z0-9_])OLD)PWD=(?!(?:~|/[\\w.-]+)(?:/[\\w.-]*)+(?=[\\s\"',;]|$))))(?=[^\\s\"',;]{0,63}[\\d!@#$%^&*_+=/-])[^\\s\"',;]{6,64}",
       "description": "Valeur affectée à une clé pwd (6 à 64 caractères dont un chiffre ou un symbole), insensible à la casse (pwd, Pwd, pWd, PWD…), avec ou sans préfixe (DB_PWD, userpwd, MYSQLPWD). La clé suffit : pas de contexte requis, score au seuil. Seules les variables de répertoire courant PWD= et OLDPWD= en capitales, « = » collé, sans guillemets, suivies d'un chemin (/chemin/… ou ~/…), sont écartées ; « pwd: /Alpha9/Beta7 », « DB_PWD=/Alpha9/Beta7 », « PWD=\"/x/y\" », « PWD= Faux9!abc » et « OLDPWD=Faux9!abc » restent des mots de passe."
     },

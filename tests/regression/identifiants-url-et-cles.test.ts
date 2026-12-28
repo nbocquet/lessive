@@ -172,6 +172,13 @@ describe("clés de mot de passe pwd : casse et exception de chemin", () => {
       expect(wash).not.toContain("Faux9");
     },
   );
+  it.each(["pwd=Faux9!192.0.2.10", "DB_PWD=Zorp9!079-555-12-34"])(
+    "%s : un IP, un téléphone ou une carte dans la valeur ne laisse rien en clair",
+    async (text) => {
+      const { wash, clean } = await outputs(text);
+      for (const out of [wash, clean]) expect(out).not.toMatch(/Faux9|Zorp9|192\.0\.2|079/u);
+    },
+  );
   it("OLDPWD=valeur non chemin reste un mot de passe", async () => {
     const { wash } = await outputs("OLDPWD=Faux9!abc");
     expect(wash).not.toContain("Faux9");
