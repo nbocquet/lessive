@@ -3,7 +3,7 @@
   "exceptions": [
     {
       "rule": "global/email",
-      "reason": "Mêmes bornes que la version ASCII (partie locale {0,63}, étiquettes {0,61}) ; seules les classes passent à \\p{L}\\p{M}\\p{N} pour les adresses accentuées. Le détecteur abandonne sur la répétition d'étiquettes avec ces classes Unicode volumineuses, sans prouver de risque. Le point sépare les étiquettes (aucune ambiguïté de découpage). La condition arrière (?<!schéma://utilisateur:mot-de-passe) est bornée ({1,19}, {0,64}, {0,128}) et sans imbrication de répétitions non bornées : au plus quelques centaines de pas par position, comme celle de url-credentials. Le test de durée sur entrées adverses reste actif."
+      "reason": "Mêmes bornes que la version ASCII (partie locale {0,63}, étiquettes {0,61}) ; seules les classes passent à \\p{L}\\p{M}\\p{N} pour les adresses accentuées. Le détecteur abandonne sur la répétition d'étiquettes avec ces classes Unicode volumineuses, sans prouver de risque. Le point sépare les étiquettes (aucune ambiguïté de découpage). La condition arrière (?<!schéma://utilisateur:mot-de-passe) est bornée ({1,19}, {0,64}, {0,1024}), à classe unique pour le mot de passe et sans répétition imbriquée non bornée : elle s'arrête à la première espace. Le test de durée sur entrées adverses reste actif."
     },
     {
       "rule": "global/ipv4",
@@ -15,11 +15,11 @@
     },
     {
       "rule": "global/url-credentials",
-      "reason": "Toutes les répétitions sont bornées ({1,19}, {0,64}, {1,128}, {1,255}). Le mot de passe est une classe unique [^\\s] sous une garde de schéma de longueur bornée ; le dernier @ est trouvé par retour arrière limité à 128 caractères. Le détecteur abandonne sans prouver de risque. Le test de durée sur entrées adverses reste actif."
+      "reason": "Toutes les répétitions sont bornées ({1,19}, {0,64}, {1,4096}, {1,255}). Le mot de passe est une classe unique (ou une virgule non suivie d'un schéma) ; le dernier @ est trouvé par retour arrière limité à 4096 caractères et la recherche s'arrête à la première espace. Le détecteur abandonne sans prouver de risque. Le test de durée sur entrées adverses (tests/regression/identifiants-url-et-cles.test.ts, et le banc des packs) reste actif."
     },
     {
       "rule": "global/url-credentials-http",
-      "reason": "Mêmes bornes que global/url-credentials, la suite ({0,2048}) de l'URL est une répétition de [^\\s<>\"'`] sous la même garde de schéma, sans recouvrement avec les parties précédentes (séparées par @ puis /, ? ou #). Le détecteur abandonne sans prouver de risque. Le test de durée sur entrées adverses reste actif."
+      "reason": "Mêmes bornes que global/url-credentials ; la suite de l'URL ({0,8192}) est une classe unique sans recouvrement avec ce qui précède (séparée par @ puis /, ? ou #). Le détecteur abandonne sans prouver de risque. Le test de durée sur entrées adverses reste actif."
     }
   ]
 }

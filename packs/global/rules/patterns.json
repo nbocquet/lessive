@@ -5,9 +5,9 @@
       "id": "email",
       "entityType": "EMAIL",
       "score": 0.9,
-      "pattern": "(?<![\\p{L}\\p{M}\\p{N}_.%+-])(?<!\\b[a-z][a-z0-9+.-]{1,19}://(?:(?:[^\\s:/?#@]{0,64}\\.[^\\s:/?#@]{0,64}|localhost):(?!\\d{1,5}(?:/|$))|(?!localhost:)[^\\s:/?#@.]{0,64}:)(?:(?![a-z][a-z0-9+.-]{1,19}://)[^\\s]){0,128})[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]{0,63}@[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?(?:\\.[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?)*\\.[\\p{L}\\p{M}]{2,24}(?![\\p{L}\\p{M}\\p{N}_-])",
+      "pattern": "(?<![\\p{L}\\p{M}\\p{N}_.%+-])(?<!\\b[a-z][a-z0-9+.-]{1,19}://[^\\s:/?#@\"'<>,;]{0,64}:(?:[^\\s\"'<>,;]|[,;](?![a-z][a-z0-9+.-]{1,19}://)){0,1024})[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]{0,63}@[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?(?:\\.[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?)*\\.[\\p{L}\\p{M}]{2,24}(?![\\p{L}\\p{M}\\p{N}_-])",
       "flags": "u",
-      "description": "Adresse électronique (forme usuelle de la RFC 5322, sans les formes exotiques), lettres accentuées et domaines internationalisés admis. Ne s'applique pas à ce qui suit « schéma://utilisateur: » (mot de passe d'une URL de connexion, voir url-credentials), avec les mêmes conditions que cette règle ; sans schéma valide devant, un courriel reste un courriel."
+      "description": "Adresse électronique (forme usuelle de la RFC 5322, sans les formes exotiques), lettres accentuées et domaines internationalisés admis. Ne s'applique pas à ce qui suit « schéma://utilisateur: » (mot de passe d'une URL de connexion) : même condition que url-credentials et url-credentials-http, qui couvrent cette valeur ; sans schéma valide devant, un courriel reste un courriel."
     },
     {
       "kind": "pattern",
@@ -216,9 +216,9 @@
       "id": "url-credentials",
       "entityType": "SECRET",
       "score": 0.95,
-      "pattern": "(?<=\\b[a-z][a-z0-9+.-]{1,19}://)(?<!\\bhttps?://)(?:(?:[^\\s:/?#@]{0,64}\\.[^\\s:/?#@]{0,64}|localhost):(?!\\d{1,5}(?:/|$))|(?!localhost:)[^\\s:/?#@.]{0,64}:)(?:(?![a-z][a-z0-9+.-]{1,19}://)[^\\s]){1,128}(?=@[A-Za-z0-9._\\[\\]:-]{1,255}(?![A-Za-z0-9@]))",
+      "pattern": "(?<=\\b[a-z][a-z0-9+.-]{1,19}://)(?<!\\bhttps?://)[^\\s:/?#@\"'<>,;]{0,64}:(?:[^\\s\"'<>,;]|[,;](?![a-z][a-z0-9+.-]{1,19}://)){1,4096}(?=@[^\\s/?#@\"'<>,;]{1,255})",
       "flags": "i",
-      "description": "Segment « utilisateur:mot de passe » d'une URL de connexion hors http(s) (postgres://, mysql://, redis://, amqp://…) : le mot de passe peut contenir @, :, %40, /, ? et # ; la valeur s'arrête au dernier @ qui précède l'hôte, sans franchir le schéma d'une seconde URL collée après une virgule. L'hôte reste lisible. Un hôte avec port suivi d'un chemin (host.example:3306/a@b) n'est pas un identifiant. Les URL http(s) sont couvertes par url-credentials-http."
+      "description": "Segment « utilisateur:mot de passe » d'une URL de connexion hors http(s) (postgres://, mysql://, redis://, amqp://…). Dès qu'un « : » est suivi d'un « @ » dans la même URL, tout est remplacé jusqu'au dernier « @ » (hôte:port/chemin compris : l'ambiguïté se règle vers le masquage). Bornes : espace, guillemet, chevron, ou une virgule ou un point-virgule suivi d'un nouveau schéma. L'hôte reste lisible. Les URL http(s) sont couvertes par url-credentials-http."
     },
     {
       "kind": "pattern",
@@ -233,18 +233,18 @@
       "id": "url-credentials-http",
       "entityType": "URL",
       "score": 0.95,
-      "pattern": "(?<![\\w@/.-])https?://(?:(?:[^\\s:/?#@]{0,64}\\.[^\\s:/?#@]{0,64}|localhost):(?!\\d{1,5}(?:/|$))|(?!localhost:)[^\\s:/?#@.]{0,64}:)(?:(?![a-z][a-z0-9+.-]{1,19}://)[^\\s]){1,128}@[A-Za-z0-9._\\[\\]:-]{1,255}(?:[/?#](?:(?![a-z][a-z0-9+.-]{1,19}://)[^\\s<>\"'`]){0,2048})?(?<![.,;:!?)\\]}])",
+      "pattern": "\\bhttps?://[^\\s:/?#@\"'<>,;]{0,64}:(?:[^\\s\"'<>,;]|[,;](?![a-z][a-z0-9+.-]{1,19}://)){1,4096}@[^\\s/?#@\"'<>,;]{1,255}(?:[/?#](?:[^\\s<>\"'`,;]|[,;](?![a-z][a-z0-9+.-]{1,19}://)){0,8192})?(?<![.,;:!?)\\]}])",
       "flags": "i",
-      "description": "URL http(s) avec identifiants (https://u:mot-de-passe@hôte/…) prise en entier, même quand le mot de passe contient des parenthèses, # ou ? que la règle url n'accepte pas ; s'arrête avant une seconde URL collée après une virgule."
+      "description": "URL http(s) avec identifiants (https://u:mot-de-passe@hôte/…) prise en entier jusqu'au dernier « @ » du jeton, même si le mot de passe contient des parenthèses, # ou ? que la règle url n'accepte pas ou une URL imbriquée ; mêmes bornes que url-credentials. Complémentaire de url-credentials (hors http(s))."
     },
     {
       "kind": "pattern",
       "id": "username-home-path",
       "entityType": "USERNAME",
       "score": 0.8,
-      "pattern": "(?<=(?:^|[^\\w.~-])(?:/home/|/[Uu]sers/(?!(?:[Ss]hared|[Gg]uest)(?![\\p{L}\\p{M}\\p{N}_.-]))|[A-Za-z]:[\\\\/][Uu]sers[\\\\/](?!(?:[Pp]ublic|[Dd]efault|[Aa]ll)(?![\\p{L}\\p{M}\\p{N}_.-]))))[\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}._-]{0,63}(?<!\\.)(?=$|[\\s\"'/\\\\,;:)\\]}>.])",
+      "pattern": "(?<=(?:^|[^\\w.~-])(?:/[Hh][Oo][Mm][Ee]/|/[Uu][Ss][Ee][Rr][Ss]/(?!(?:[Ss][Hh][Aa][Rr][Ee][Dd]|[Gg][Uu][Ee][Ss][Tt])(?![\\p{L}\\p{M}\\p{N}_.-]))|[A-Za-z]:[\\\\/][Uu][Ss][Ee][Rr][Ss][\\\\/](?!(?:[Pp][Uu][Bb][Ll][Ii][Cc]|[Dd][Ee][Ff][Aa][Uu][Ll][Tt]|[Aa][Ll][Ll])(?![\\p{L}\\p{M}\\p{N}_.-]))))[\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}._-]{0,63}(?<!\\.)(?=$|[\\s\"'/\\\\,;:)\\]}>.])",
       "flags": "mu",
-      "description": "Nom de compte dans un chemin de profil : /home/<x>, /Users/<x>, C:\\\\Users\\\\<x>, lettres accentuées admises. Seuls les profils qui existent à cet endroit sont ignorés : Shared et Guest sous /Users (macOS), Public, Default et All sous C:\\\\Users ; sous /home, aucun."
+      "description": "Nom de compte dans un chemin de profil : /home/<x>, /Users/<x>, C:\\\\Users\\\\<x>, casse indifférente, lettres accentuées admises. Seuls les profils qui existent à cet endroit sont ignorés : Shared et Guest sous /Users (macOS), Public, Default et All sous C:\\\\Users ; sous /home, aucun."
     },
     {
       "kind": "pattern",
@@ -267,15 +267,15 @@
       "id": "password-assignment-pwd",
       "entityType": "SECRET",
       "score": 0.4,
-      "pattern": "(?<=(?:(?<![A-Za-z])(?:pwd|Pwd)[ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\"']?|(?<=_)PWD[ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\"']?|(?<![A-Za-z_])PWD(?:[ \\u00a0\\u202f\\t]{0,3}:[ \\u00a0\\u202f\\t]{0,3}[\"']?|[ \\u00a0\\u202f\\t]{1,3}=[ \\u00a0\\u202f\\t]{0,3}[\"']?|=[\"'])|(?<![A-Za-z_])PWD=(?!(?:~|/[\\w.-]+)(?:/[\\w.-]*)+(?=[\\s\"',;]|$))))(?=[^\\s\"',;]{0,63}[\\d!@#$%^&*_+=/-])[^\\s\"',;]{6,64}",
+      "pattern": "(?<=(?:(?!PWD=)[Pp][Ww][Dd][ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\"']?|PWD=[\"']?(?!(?:~|/[\\w.-]+)(?:/[\\w.-]*)+(?=[\\s\"',;]|$))))(?=[^\\s\"',;]{0,63}[\\d!@#$%^&*_+=/-])[^\\s\"',;]{6,64}",
       "context": {
         "words": {
-          "fr": ["mot de passe", "mdp", "password", "passwd", "pwd"],
-          "en": ["password", "passwd", "pwd"]
+          "fr": ["mot de passe", "mdp", "password", "passwd", "pwd", "oldpwd"],
+          "en": ["password", "passwd", "pwd", "oldpwd"]
         },
         "required": true
       },
-      "description": "Valeur affectée à pwd=, pwd: ou PWD: (6 à 64 caractères dont un chiffre ou un symbole), casse exacte pwd, Pwd ou PWD, mot entier. Seule la variable de répertoire courant PWD=/chemin/… ou PWD=~/… (forme collée, sans guillemets, valeur en chemin) est écartée ; « pwd: /Alpha9/Beta7 », « pwd=/x/y entre guillemets » et DB_PWD=… restent des mots de passe. OLDPWD n'est jamais une clé."
+      "description": "Valeur affectée à pwd (6 à 64 caractères dont un chiffre ou un symbole), clé insensible à la casse (pwd, Pwd, pWd, PWD…), avec ou sans préfixe (DB_PWD, userpwd). Seules les variables de répertoire courant en capitales, PWD=/chemin/… et OLDPWD=/chemin/… ou ~/… (« = » collé, valeur en forme de chemin), sont écartées ; « pwd: /Alpha9/Beta7 », « PWD: … » et « oldpwd=… » restent des mots de passe."
     },
     {
       "kind": "pattern",

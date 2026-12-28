@@ -1383,13 +1383,13 @@
       "expect": []
     },
     {
-      "id": "url-credentials-negatif-port-et-chemin-avec-arobase-reste-courriel",
+      "id": "url-credentials-hote-port-chemin-avec-arobase-masque-par-prudence",
       "language": "fr",
       "text": "Voir mysql://host.example.internal:3306/users/bob@exemple.org",
       "expect": [
         {
-          "type": "EMAIL",
-          "value": "bob@exemple.org"
+          "type": "SECRET",
+          "value": "host.example.internal:3306/users/bob"
         }
       ]
     },
@@ -1876,6 +1876,61 @@
         {
           "type": "USERNAME",
           "value": "Shared"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-login-pointe-chiffres-puis-barre",
+      "language": "fr",
+      "text": "postgres://app.user:12345/fauxSecret@db.example.org/db",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "app.user:12345/fauxSecret"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-login-pointe-chiffres-puis-barre-bis",
+      "language": "fr",
+      "text": "postgres://jean.dupont:12345/ab@db.example.ch/app",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "jean.dupont:12345/ab"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-https-dans-le-mot-de-passe",
+      "language": "fr",
+      "text": "postgres://u:demohttps://v9@db.example.org/db",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "u:demohttps://v9"
+        }
+      ]
+    },
+    {
+      "id": "secret-pwd-casse-melangee",
+      "language": "fr",
+      "text": "pWd=Faux9!abc",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "Faux9!abc"
+        }
+      ]
+    },
+    {
+      "id": "login-chemin-windows-majuscules",
+      "language": "fr",
+      "text": "C:\\USERS\\fiction\\Documents",
+      "expect": [
+        {
+          "type": "USERNAME",
+          "value": "fiction"
         }
       ]
     }
