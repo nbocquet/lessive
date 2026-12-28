@@ -32,6 +32,27 @@ export interface SessionState {
   /** Pseudonymes d'entités fusionnées → entité qui les a absorbées. */
   aliases: Record<string, AliasRecord>;
   sequence: number;
+  /** Repères trouvés dans un texte d'origine (voir `reservePseudonyms`), triés. */
+  reserved: string[];
+}
+
+/**
+ * Session capable de réserver des repères déjà écrits dans un texte d'origine.
+ * Capacité facultative, hors du contrat `Session` (R11) : `transform` l'utilise
+ * quand elle existe.
+ */
+export interface PseudonymReserver {
+  /**
+   * Réserve des repères canoniques (`PERSONNE_001`) trouvés dans un texte
+   * d'origine : ils ne seront jamais attribués à une entité, et la
+   * réidentification les laisse tels quels.
+   */
+  reservePseudonyms(pseudonyms: Iterable<string>): void;
+}
+
+/** Vrai si la session sait réserver des repères. */
+export function canReservePseudonyms(session: Session): session is Session & PseudonymReserver {
+  return typeof (session as Partial<PseudonymReserver>).reservePseudonyms === "function";
 }
 
 function generateId(): string {
@@ -68,13 +89,17 @@ function copyAlias(a: AliasRecord): AliasRecord {
  *   ambigu : `byPseudonym` ne le résout plus et `isAmbiguousPseudonym` le
  *   signale (à afficher à la réidentification plutôt que de deviner).
  * - `merge` confirme le regroupement : `needsReview` de la cible passe à faux.
+ * - Repères réservés : un repère déjà présent dans un texte d'origine
+ *   (`reservePseudonyms`) n'est jamais attribué ; la numérotation le saute.
  */
-export class InMemorySession implements Session {
+export class InMemorySession implements Session, PseudonymReserver {
   readonly id: string;
   readonly #entities = new Map<string, Entity>();
   readonly #counters = new Map<EntityType, number>();
   /** Pseudonymes d'entités fusionnées → id de l'entité qui les a absorbées. */
   readonly #retired = new Map<string, AliasRecord>();
+  /** Repères trouvés dans un texte d'origine : jamais attribués. */
+  readonly #reserved = new Set<string>();
   #sequence = 0;
 
   constructor(options: SessionOptions = {}) {
@@ -92,6 +117,7 @@ export class InMemorySession implements Session {
       counters: Object.fromEntries(this.#counters),
       aliases: Object.fromEntries([...this.#retired].map(([p, a]) => [p, copyAlias(a)])),
       sequence: this.#sequence,
+      reserved: [...this.#reserved].sort(),
     };
   }
 
@@ -108,6 +134,7 @@ export class InMemorySession implements Session {
       session.#retired.set(pseudonym, copyAlias(alias));
     }
     session.#sequence = state.sequence;
+    for (const p of state.reserved) session.#reserved.add(p);
     return session;
   }
 
@@ -186,6 +213,15 @@ export class InMemorySession implements Session {
     return entity && snapshot(entity);
   }
 
+  reservePseudonyms(pseudonyms: Iterable<string>): void {
+    for (const p of pseudonyms) this.#reserved.add(p);
+  }
+
+  /** Vrai si ce repère a été trouvé dans un texte d'origine (voir `reservePseudonyms`). */
+  isReservedPseudonym(pseudonym: string): boolean {
+    return this.#reserved.has(pseudonym);
+  }
+
   /**
    * Vrai si ce pseudonyme était celui d'une entité fusionnée puis en partie
    * scindée : on ne sait plus à qui il se rapporte (`byPseudonym` renvoie
@@ -210,7 +246,8 @@ export class InMemorySession implements Session {
   ): Entity {
     let pseudonym = reusedPseudonym;
     if (pseudonym === undefined) {
-      const n = (this.#counters.get(entityType) ?? 0) + 1;
+      let n = (this.#counters.get(entityType) ?? 0) + 1;
+      while (this.#reserved.has(formatPseudonym(entityType, n))) n += 1;
       this.#counters.set(entityType, n);
       pseudonym = formatPseudonym(entityType, n);
     }

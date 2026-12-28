@@ -6,6 +6,8 @@ import type {
   TransformPlan,
   TransformResult,
 } from "../types/index.ts";
+import { canReservePseudonyms } from "../mapping/session.ts";
+import { findPseudonymsInOriginal } from "../reidentify/tokens.ts";
 import { OPERATORS } from "./operators/index.ts";
 
 /**
@@ -48,10 +50,14 @@ function chooseOperator(d: Detection, plan: TransformPlan): OperatorId {
  *
  * 1. Validation : toute détection hors du texte, vide, chevauchante ou dont
  *    une borne coupe une paire de substitution UTF-16 (R7) fait échouer l'appel (`TransformError`) avant tout remplacement.
- * 2. Résolution : les noms complets de personnes sont résolus d'abord (dans l'ordre du texte), puis
+ * 2. Réservation : les repères déjà écrits dans le texte (`PERSONNE_001`,
+ *    `URL 2`…, voir `findPseudonymsInOriginal`) sont réservés dans la session
+ *    quand elle le permet : aucune entité ne reçoit leur numéro, et la
+ *    réidentification les laisse tels quels.
+ * 3. Résolution : les noms complets de personnes sont résolus d'abord (dans l'ordre du texte), puis
  *    les remplacements sont calculés dans l'ORDRE DU TEXTE, de
  *    sorte que la première personne citée reçoive `PERSONNE_001`.
- * 3. Assemblage : le texte final est construit en une passe, chaque
+ * 4. Assemblage : le texte final est construit en une passe, chaque
  *    remplacement recevant sa position (`outputStart`/`outputEnd`) dans le
  *    texte FINAL. Les positions d'entrée restent celles du texte original (R7).
  *
@@ -100,6 +106,10 @@ export function transform(
   // « Bonjour Sophie » placé avant le nom complet recevrait son propre pseudonyme, la session ne
   // rattachant une forme partielle qu'à une entité déjà connue. La résolution est idempotente :
   // l'opérateur retrouvera ensuite la même entité.
+  if (session && canReservePseudonyms(session)) {
+    session.reservePseudonyms(findPseudonymsInOriginal(text, sorted).map((c) => c.canonical));
+  }
+
   if (session) {
     sorted.forEach((d, i) => {
       if (operators[i] !== "pseudonymize" || d.entityType !== "PERSON") return;

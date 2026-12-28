@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { EntityType } from "../types/index.ts";
 import { createSession as createPublicSession, InMemorySession } from "../mapping/session.ts";
 import { run } from "../mapping/test-helpers.ts";
 import { buildPromptNotice } from "./notice.ts";
@@ -353,5 +354,102 @@ describe("buildPromptNotice", () => {
       "ORGANISATION_002",
       "LIEU_003",
     ]);
+  });
+});
+
+describe("repères déjà présents dans le texte d'origine (constat 2)", () => {
+  /** Transforme `text` (valeurs citées dans l'ordre) puis réidentifie `response`. */
+  function roundTrip(text: string, items: [string, EntityType][], response: string) {
+    const s = createSession();
+    const out = run(s, text, items);
+    return { out, s, back: reidentify(response, s) };
+  }
+
+  it.each([
+    ["PERSONNE_001", "forme stricte"],
+    ["PERSONNE_1", "zéros absents"],
+    ["PERSON_1", "type traduit"],
+    ["personne-1", "minuscules et tiret"],
+    ["[PERSONNE_001]", "crochets"],
+  ])("ne remplace jamais %s (%s) par une vraie valeur", (form) => {
+    const text = `Le gabarit mentionne ${form}. Paul Favre a appelé.`;
+    const s = createSession();
+    const out = run(s, text, [["Paul Favre", "PERSON"]]);
+    expect(out).toBe(`Le gabarit mentionne ${form}. PERSONNE_002 a appelé.`);
+    // La réponse recopie le texte transformé, puis cite le repère sous sa forme stricte.
+    const back = reidentify(`${out} PERSONNE_001`, s);
+    expect(back.text).toBe(`${text} PERSONNE_001`);
+    expect(back.original.map((t) => t.pseudonym)).toEqual(["PERSONNE_001", "PERSONNE_001"]);
+    expect(back.unknown).toEqual([]);
+  });
+
+  it("formes tolérantes d'autres types : URL 2, IP 1", () => {
+    const text = "Voir aussi URL 2 (IP 1 = passerelle 10.0.0.1), https://example.org/a.";
+    const { out, back } = roundTrip(
+      text,
+      [
+        ["10.0.0.1", "IP_ADDRESS"],
+        ["https://example.org/a", "URL"],
+      ],
+      "Voir URL 2 et IP 1 ; IP_002 et URL_001.",
+    );
+    expect(out).toBe("Voir aussi URL 2 (IP 1 = passerelle IP_002), URL_001.");
+    expect(back.text).toBe("Voir URL 2 et IP 1 ; 10.0.0.1 et https://example.org/a.");
+    expect(back.original.map((t) => t.pseudonym)).toEqual(["URL_002", "IP_001"]);
+  });
+
+  it("numéro déjà attribué dans la session : laissé tel quel et signalé, jamais remplacé", () => {
+    const s = createSession();
+    run(s, "Paul Favre a appelé.", [["Paul Favre", "PERSON"]]);
+    run(s, "Le gabarit mentionne PERSONNE_001. Anne Roux aussi.", [["Anne Roux", "PERSON"]]);
+    const back = reidentify("PERSONNE_001 et PERSONNE_002.", s);
+    expect(back.text).toBe("PERSONNE_001 et Anne Roux.");
+    expect(back.original.map((t) => t.pseudonym)).toEqual(["PERSONNE_001"]);
+  });
+
+  it("cas négatifs : texte ordinaire non réservé, numérotation inchangée", () => {
+    const { out, back } = roundTrip(
+      "La personne 1 et le lieu 2 : Paul Favre, Morges.",
+      [
+        ["Paul Favre", "PERSON"],
+        ["Morges", "LOCATION"],
+      ],
+      "PERSONNE_001 à LIEU_001.",
+    );
+    expect(out).toBe("La personne 1 et le lieu 2 : PERSONNE_001, LIEU_001.");
+    expect(back.text).toBe("Paul Favre à Morges.");
+    expect(back.original).toEqual([]);
+  });
+
+  it("un repère recouvert par une détection n'est pas réservé (il est remplacé)", () => {
+    const s = createSession();
+    expect(run(s, "PERSONNE_001", [["PERSONNE_001", "USERNAME"]])).toBe("LOGIN_001");
+    expect(s.isReservedPseudonym("PERSONNE_001")).toBe(false);
+  });
+});
+
+describe("repères déformés non reconnus (constat 11)", () => {
+  it.each([
+    ["PERSONNES_001", "pluriel"],
+    ["PERSONNE_001e", "lettre accolée"],
+    ["PERSONNE_\u200b001", "espace invisible"],
+    ["Person 1", "anglais, casse mixte"],
+    ["PERSONNE__\u2060001", "séparateurs multiples"],
+  ])("signale %s (%s) sans le remplacer", (form) => {
+    const s = fixture();
+    const text = `Voir ${form} demain.`;
+    const back = reidentify(text, s);
+    expect(back.text).toBe(text);
+    expect(back.replacements).toEqual([]);
+    expect(back.suspect).toEqual([{ start: 5, end: 5 + form.length, pseudonym: "PERSONNE_001" }]);
+  });
+
+  it.each([
+    ["la personne 1 viendra", "texte ordinaire en minuscules"],
+    ["PERSONNES_009 inconnu", "numéro absent de la session"],
+    ["PERSONNE_001 et PERSON_002", "repères reconnus"],
+    ["Le lieu 3 et la date 1", "minuscules"],
+  ])("ne signale pas : %s (%s)", (text) => {
+    expect(reidentify(text, fixture()).suspect).toEqual([]);
   });
 });

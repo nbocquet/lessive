@@ -71,6 +71,43 @@ function person(text: string, context: AnalysisContext): Detection[] {
   ];
 }
 
+describe("clean : repères déjà présents dans l'entrée (constat 2)", () => {
+  async function clean(command: string[], input: string) {
+    const stdout = capture();
+    const stderr = capture();
+    const code = await run(command, {
+      stdin: Readable.from([Buffer.from(input)]),
+      stdout: stdout.stream,
+      stderr: stderr.stream,
+    });
+    return { code, stdout: stdout.text(), stderr: stderr.text() };
+  }
+
+  it("n'attribue pas le numéro d'un repère de l'entrée et avertit sans citer de valeur", async () => {
+    const result = await clean(["clean"], "voir IP_001 et IP 2\n192.0.2.7 ok\nfin IP_004\n");
+    expect(result.code).toBe(0);
+    // Ligne par ligne : un repère vu plus loin (IP_004) ne peut pas être réservé à l'avance.
+    expect(result.stdout).toBe("voir IP_001 et IP 2\nIP_003 ok\nfin IP_004\n");
+    expect(result.stderr).toContain("2 lignes contiennent déjà des repères de la forme IP_001");
+    expect(result.stderr).toContain("(lignes 1, 3)");
+    expect(result.stderr).not.toContain("192.0.2.7");
+  });
+
+  it("n'avertit pas sans repère dans l'entrée, ni hors de clean", async () => {
+    expect((await clean(["clean"], "192.0.2.7 ok\n")).stderr).not.toContain("repères");
+    const washed = await clean(["wash"], "voir IP_001 et 192.0.2.7\n");
+    expect(washed.stdout).toBe("voir IP_001 et [IP]\n");
+    expect(washed.stderr).not.toContain("repères");
+  });
+
+  it("cite au plus cinq lignes", async () => {
+    const input = Array.from({ length: 7 }, (_, i) => `IP_00${i + 1}`).join("\n");
+    const { stderr } = await clean(["clean"], input);
+    expect(stderr).toContain("7 lignes contiennent déjà des repères");
+    expect(stderr).toContain("(lignes 1, 2, 3, 4, 5…)");
+  });
+});
+
 describe("run avec moteur injecté", () => {
   it("conserve le succès si SIGINT arrive juste après la publication du fichier", async () => {
     const directory = await mkdtemp(join(tmpdir(), "lessive-cli-published-"));

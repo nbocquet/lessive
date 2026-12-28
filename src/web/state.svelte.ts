@@ -29,6 +29,7 @@ import {
   MAX_INPUT_LENGTH,
   TransformError,
   createSession,
+  findPseudonymsInOriginal,
   reidentify,
   transform,
   type AnalysisResult,
@@ -285,6 +286,21 @@ export class AppState {
       Object.keys(this.corrections.operatorOverrides).length > 0 ||
       Object.keys(this.corrections.entityAssignments ?? {}).length > 0,
   );
+
+  /**
+   * Repères déjà écrits dans le texte d'origine (`PERSONNE_001`…), réservés par la transformation :
+   * `contested` compte ceux dont le numéro désignait déjà une entité de la session.
+   */
+  existingTokens = $derived.by<{ count: number; contested: number }>(() => {
+    void this.sessionRevision;
+    const session = this.session;
+    if (this.mode !== "pseudonymization" || !this.transformed || !session) {
+      return { count: 0, contested: 0 };
+    }
+    const found = findPseudonymsInOriginal(this.text, this.detections);
+    const contested = found.filter((c) => session.byPseudonym(c.canonical) !== undefined).length;
+    return { count: found.length, contested };
+  });
 
   /**
    * Réponse du LLM réidentifiée, recalculée à chaque saisie et à chaque changement de la session.

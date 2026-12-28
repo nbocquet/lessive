@@ -54,7 +54,8 @@ describe("sérialisation de session", () => {
   it("produit un instantané versionné", () => {
     const snap = serializeSession(build());
     expect(snap.format).toBe("lessive-session");
-    expect(snap.version).toBe(2);
+    expect(snap.version).toBe(3);
+    expect(snap.reserved).toEqual([]);
     expect(snap.sessionId).toBe("sess-1");
     expect(snap.counters).toEqual({ PERSON: 3, LOCATION: 1 });
     expect(Object.keys(snap.aliases)).toHaveLength(1);
@@ -112,7 +113,11 @@ describe("validation stricte du snapshot", () => {
   });
 
   const cases: [string, (s: Json) => void][] = [
-    ["version inconnue", (s) => (s.version = 3)],
+    ["version inconnue", (s) => (s.version = 4)],
+    ["repères réservés absents en version 3", (s) => delete s.reserved],
+    ["repère réservé mal formé", (s) => (s.reserved = ["PERSONNE_1"])],
+    ["repère réservé d'un type inconnu", (s) => (s.reserved = ["INCONNU_001"])],
+    ["repères réservés qui ne sont pas une liste", (s) => (s.reserved = "PERSONNE_001")],
     ["format inconnu", (s) => (s.format = "autre")],
     ["champ en trop", (s) => (s.extra = 1)],
     ["champ manquant", (s) => delete s.counters],
@@ -146,7 +151,7 @@ describe("validation stricte du snapshot", () => {
           ambiguous: false,
         }),
     ],
-    ["alias au format v1 sous la version 2", (s) => (s.aliases.PERSONNE_009 = s.entities[0].id)],
+    ["alias au format v1 sous la version 3", (s) => (s.aliases.PERSONNE_009 = s.entities[0].id)],
     [
       "alias avec champ en trop",
       (s) =>
@@ -227,12 +232,13 @@ describe("fusion puis scission à travers un instantané (B1)", () => {
   it("lit un instantané version 1 : alias résolu, scission ultérieure prudente", () => {
     const s = mergedSession();
     const snap = JSON.parse(JSON.stringify(serializeSession(s)));
+    delete snap.reserved;
     const v1 = {
       ...snap,
       version: 1,
       aliases: { PERSONNE_002: snap.aliases.PERSONNE_002.target },
     };
-    expect(validateSnapshot(v1).version).toBe(2);
+    expect(validateSnapshot(v1).version).toBe(3);
     const r = restoreSession(v1) as InMemorySession;
     const a = r.byPseudonym("PERSONNE_001")!;
     expect(r.byPseudonym("PERSONNE_002")?.id).toBe(a.id);
@@ -243,7 +249,57 @@ describe("fusion puis scission à travers un instantané (B1)", () => {
 
   it("refuse un instantané v1 mal formé", () => {
     const snap = JSON.parse(JSON.stringify(serializeSession(mergedSession())));
+    delete snap.reserved;
     const v1 = { ...snap, version: 1, aliases: { PERSONNE_002: "entity-99" } };
     expect(() => validateSnapshot(v1)).toThrow(SnapshotError);
+  });
+});
+
+describe("repères réservés à travers un instantané (constat 2)", () => {
+  /** Table au format version 2 (Lessive 0.2.0), sans repères réservés. */
+  const v2Table = () => ({
+    format: "lessive-session",
+    version: 2,
+    sessionId: "ancienne",
+    entities: [
+      {
+        id: "entity-1",
+        entityType: "PERSON",
+        pseudonym: "PERSONNE_001",
+        surfaceForms: ["Claire Martin"],
+        needsReview: false,
+      },
+    ],
+    counters: { PERSON: 1 },
+    aliases: {},
+    sequence: 1,
+  });
+
+  it("importe toujours une table version 2 et continue la numérotation", () => {
+    const snap = validateSnapshot(v2Table());
+    expect(snap.version).toBe(3);
+    expect(snap.reserved).toEqual([]);
+    const r = restoreSession(v2Table());
+    expect(r.byPseudonym("PERSONNE_001")?.surfaceForms).toEqual(["Claire Martin"]);
+    expect(run(r, "Paul Favre", [["Paul Favre", "PERSON"]])).toBe("PERSONNE_002");
+  });
+
+  it("refuse une table version 2 qui porterait des repères réservés", () => {
+    expect(() => validateSnapshot({ ...v2Table(), reserved: [] })).toThrow(SnapshotError);
+  });
+
+  it("les repères réservés survivent à l'aller-retour", () => {
+    const s = createSession({ id: "res" });
+    run(s, "Gabarit PERSONNE_002 et URL 1 ; Paul Favre.", [["Paul Favre", "PERSON"]]);
+    const snap = JSON.parse(JSON.stringify(serializeSession(s)));
+    expect(snap.reserved).toEqual(["PERSONNE_002", "URL_001"]);
+    const r = restoreSession(snap) as InMemorySession;
+    expect(r.isReservedPseudonym("PERSONNE_002")).toBe(true);
+    expect(
+      run(r, "Anne Roux et Marc Blanc", [
+        ["Anne Roux", "PERSON"],
+        ["Marc Blanc", "PERSON"],
+      ]),
+    ).toBe("PERSONNE_003 et PERSONNE_004");
   });
 });

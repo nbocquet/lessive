@@ -131,6 +131,10 @@ export interface WarningInput {
   analysisWarnings: readonly string[];
   /** Erreurs non bloquantes de la transformation. */
   transformErrors: readonly string[];
+  /** Repères déjà présents dans le texte d'origine (`PERSONNE_001`…). */
+  existingTokens?: number;
+  /** Parmi eux, ceux dont le numéro désignait déjà une entité de la session. */
+  contestedTokens?: number;
 }
 
 function plural(n: number, one: string, many: string): string {
@@ -170,6 +174,20 @@ export function buildWarnings(input: WarningInput): ResultWarning[] {
     out.push({
       kind: "discarded",
       text: `${input.removedCount} ${plural(input.removedCount, "détection supprimée", "détections supprimées")} à la vérification ${plural(input.removedCount, "n'est pas appliquée", "ne sont pas appliquées")} : le texte correspondant reste en clair.`,
+    });
+  }
+  const existing = input.existingTokens ?? 0;
+  if (existing > 0) {
+    out.push({
+      kind: "analysis",
+      text: `Le texte contient déjà ${existing} ${plural(existing, "repère de la forme PERSONNE_001 : son numéro n'est pas attribué et il restera tel quel", "repères de la forme PERSONNE_001 : leurs numéros ne sont pas attribués et ils resteront tels quels")} au retour de la réponse.`,
+    });
+  }
+  const contested = input.contestedTokens ?? 0;
+  if (contested > 0) {
+    out.push({
+      kind: "analysis",
+      text: `${contested} ${plural(contested, "de ces repères désignait", "de ces repères désignaient")} déjà une donnée de la session : au retour, ${plural(contested, "il ne sera pas remplacé", "ils ne seront pas remplacés")}, même là où l'assistant parle de cette donnée. Vérifiez la réponse à la main.`,
     });
   }
   for (const w of input.analysisWarnings) out.push({ kind: "analysis", text: w });

@@ -16,9 +16,13 @@ import { typeOfWord, WORD_ALTERNATION } from "./words.ts";
  * Garde-fous : jamais à l'intérieur d'un mot ; `PERSONNE_1` ≠ `PERSONNE_10` ;
  * une forme sans tiret bas exige le type en majuscules (« la personne 2 » n'est
  * pas un jeton).
+ *
+ * Un repère trouvé dans un texte d'origine (voir `findPseudonymsInOriginal`)
+ * est réservé dans la session : à la réidentification, il a le statut
+ * `original` et n'est jamais remplacé, même si une entité porte ce numéro.
  */
 
-export type TokenStatus = "known" | "unknown" | "ambiguous";
+export type TokenStatus = "known" | "unknown" | "ambiguous" | "original";
 
 export interface TokenMatch {
   /** Début de la zone à remplacer (UTF-16, inclus), crochets ajoutés compris. */
@@ -98,26 +102,28 @@ function isAmbiguous(session: Session, pseudonym: string): boolean {
   return session instanceof InMemorySession && session.isAmbiguousPseudonym(pseudonym);
 }
 
+function isReserved(session: Session, pseudonym: string): boolean {
+  return session instanceof InMemorySession && session.isReservedPseudonym(pseudonym);
+}
+
+/** Forme de repère repérée dans un texte, sans statut (positions UTF-16). */
+export interface TokenCandidate {
+  start: number;
+  end: number;
+  /** Repère canonique désigné (`PERSONNE_001`). */
+  canonical: string;
+}
+
 /**
- * Trouve les jetons du format A et leurs variantes dans `text`.
- * Les correspondances sont triées par position et ne se chevauchent pas.
+ * Parcourt les jetons de `text`. `accept(canonical, strict)` dit si une forme
+ * convient : `strict` est vrai pour une forme admise même sans entité connue
+ * (tiret bas, ou type en majuscules et zéros de tête).
  */
-export function findTokens(text: string, session: Session): TokenMatch[] {
-  const matches: TokenMatch[] = [];
-  const cache = new Map<string, { status: TokenStatus; entityId?: string }>();
-
-  const lookup = (canonical: string) => {
-    let hit = cache.get(canonical);
-    if (!hit) {
-      const entity = session.byPseudonym(canonical);
-      if (entity) hit = { status: "known", entityId: entity.id };
-      else if (isAmbiguous(session, canonical)) hit = { status: "ambiguous" };
-      else hit = { status: "unknown" };
-      cache.set(canonical, hit);
-    }
-    return hit;
-  };
-
+function scanTokens(
+  text: string,
+  accept: (canonical: string, strict: boolean, tolerant: boolean) => boolean,
+): TokenCandidate[] {
+  const found: TokenCandidate[] = [];
   let cursor = 0;
   for (const m of text.matchAll(TOKEN_RE)) {
     const [core, word = "", sep = "", digits = ""] = m;
@@ -126,16 +132,15 @@ export function findTokens(text: string, session: Session): TokenMatch[] {
     const entityType: EntityType | undefined = typeOfWord(word);
     if (!entityType) continue;
     const canonical = formatPseudonym(entityType, Number(digits));
-    const { status, entityId } = lookup(canonical);
 
     const allCaps = word === word.toUpperCase();
     const hasUnderscore = sep.includes("_");
     const hasSpace = /\s/.test(sep);
     const isDash = !hasUnderscore && /[-\u2010-\u2015\u2212]/.test(sep);
     // Règle anti faux positifs : « la personne 2 », « lieu - 2024 », « Person 1 »…
-    const knownOk = hasUnderscore || (isDash ? allCaps || !hasSpace : allCaps);
-    const unknownOk = hasUnderscore || (allCaps && digits.length > 1 && digits.startsWith("0"));
-    if (status === "unknown" ? !unknownOk : !knownOk) continue;
+    const tolerant = hasUnderscore || (isDash ? allCaps || !hasSpace : allCaps);
+    const strict = hasUnderscore || (allCaps && digits.length > 1 && digits.startsWith("0"));
+    if (!accept(canonical, strict, tolerant)) continue;
 
     const wrap = wrapAround(text, coreStart, coreEnd);
     let start = coreStart;
@@ -150,11 +155,87 @@ export function findTokens(text: string, session: Session): TokenMatch[] {
     }
     if (start < cursor) continue; // chevauchement avec le jeton précédent
     cursor = end;
-    matches.push(
-      entityId === undefined
-        ? { start, end, canonical, status }
-        : { start, end, canonical, entityId, status },
-    );
+    found.push({ start, end, canonical });
   }
-  return matches;
+  return found;
+}
+
+/**
+ * Trouve les jetons du format A et leurs variantes dans `text`.
+ * Les correspondances sont triées par position et ne se chevauchent pas.
+ */
+export function findTokens(text: string, session: Session): TokenMatch[] {
+  const cache = new Map<string, { status: TokenStatus; entityId?: string }>();
+  const lookup = (canonical: string) => {
+    let hit = cache.get(canonical);
+    if (!hit) {
+      const entity = session.byPseudonym(canonical);
+      if (isReserved(session, canonical)) hit = { status: "original" };
+      else if (entity) hit = { status: "known", entityId: entity.id };
+      else if (isAmbiguous(session, canonical)) hit = { status: "ambiguous" };
+      else hit = { status: "unknown" };
+      cache.set(canonical, hit);
+    }
+    return hit;
+  };
+  // Un jeton inconnu doit avoir une forme stricte ; un jeton connu, ambigu ou
+  // réservé admet les variantes tolérantes.
+  return scanTokens(text, (canonical, strict, tolerant) =>
+    lookup(canonical).status === "unknown" ? strict : tolerant,
+  ).map((c) => {
+    const { status, entityId } = lookup(c.canonical);
+    return entityId === undefined ? { ...c, status } : { ...c, entityId, status };
+  });
+}
+
+/**
+ * Repères (formes stricte et tolérantes) déjà écrits dans un texte d'origine,
+ * avant toute transformation. Leur numéro doit être réservé : sinon une entité
+ * le recevrait, et la réidentification remplacerait le repère d'origine par une
+ * vraie valeur. Les formes recouvertes par une des `detections` (elles seront
+ * remplacées) sont omises. Positions UTF-16 dans `text` (R7).
+ */
+export function findPseudonymsInOriginal(
+  text: string,
+  detections: readonly { start: number; end: number }[] = [],
+): TokenCandidate[] {
+  return scanTokens(text, (_canonical, _strict, tolerant) => tolerant).filter(
+    (c) => !detections.some((d) => c.start < d.end && d.start < c.end),
+  );
+}
+
+// Forme déformée possible : type, éventuellement au pluriel, séparateurs y
+// compris invisibles (U+200B-U+200D, U+2060, U+FEFF, U+00AD), numéro, lettres accolées.
+const SUSPECT_RE = new RegExp(
+  `(?<![\\p{L}\\p{N}])(${WORD_ALTERNATION})(?:E?S)?[\\s_\\-\\u2010-\\u2015\\u2212\\\\\\u200b-\\u200d\\u2060\\ufeff\\u00ad.:#]*(\\d+)\\p{L}*`,
+  "giu",
+);
+
+/**
+ * Formes qui ressemblent à un repère de la session sans être reconnues par
+ * `findTokens` (`PERSONNES_001`, `PERSONNE_001e`, `Person 1`, espace
+ * invisible…). Elles ne sont jamais remplacées : seulement signalées, hors des
+ * zones déjà reconnues (`matches`). Pour ne pas relever « la personne 2 » d'un
+ * texte ordinaire, le type ne doit pas être tout en minuscules et le numéro
+ * doit être attribué dans la session.
+ */
+export function findSuspectTokens(
+  text: string,
+  session: Session,
+  matches: readonly TokenMatch[],
+): TokenCandidate[] {
+  const found: TokenCandidate[] = [];
+  for (const m of text.matchAll(SUSPECT_RE)) {
+    const [whole, word = "", digits = ""] = m;
+    const start = m.index;
+    const end = start + whole.length;
+    if (matches.some((t) => start < t.end && t.start < end)) continue;
+    const entityType = typeOfWord(word);
+    // Tout en minuscules (« la personne 2 ») : texte ordinaire, pas un repère déformé.
+    if (!entityType || word === word.toLowerCase()) continue;
+    const canonical = formatPseudonym(entityType, Number(digits));
+    if (!session.byPseudonym(canonical) && !isAmbiguous(session, canonical)) continue;
+    found.push({ start, end, canonical });
+  }
+  return found;
 }

@@ -47,15 +47,22 @@ export async function deriveTestKey(
   );
 }
 
+/**
+ * `raw` chiffre l'objet tel quel, sans validation : simule un fichier produit
+ * par une version antérieure (instantané d'une ancienne version).
+ */
 export async function encryptSnapshotWithIterations(
-  snapshot: SessionSnapshot,
+  snapshot: SessionSnapshot | Record<string, unknown>,
   passphrase: string,
   iterations: number,
+  { raw = false }: { raw?: boolean } = {},
 ): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveTestKey(passphrase, salt, iterations);
-  const plaintext = new TextEncoder().encode(JSON.stringify(validateSnapshot(snapshot)));
+  const plaintext = new TextEncoder().encode(
+    JSON.stringify(raw ? snapshot : validateSnapshot(snapshot)),
+  );
   const ciphertext = new Uint8Array(
     await crypto.subtle.encrypt(
       { name: "AES-GCM", iv, additionalData: canonicalHeaderBytes(iterations), tagLength: 128 },

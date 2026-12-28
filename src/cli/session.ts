@@ -6,7 +6,7 @@
  * les entités à chaque valeur.
  */
 import { formatPseudonym, normalizeForm } from "../core/mapping/index.ts";
-import { createSession } from "../core/mapping/index.ts";
+import { InMemorySession, type PseudonymReserver } from "../core/mapping/index.ts";
 import type { Entity, EntityType, Session } from "../core/types/index.ts";
 
 const NAME_TYPES: ReadonlySet<EntityType> = new Set(["PERSON", "ORGANIZATION", "LOCATION"]);
@@ -22,11 +22,14 @@ export function canonicalIp(value: string): string {
   }
 }
 
-export function createCleanSession(): Session {
-  const names = createSession();
+export function createCleanSession(): Session & PseudonymReserver {
+  const names = new InMemorySession();
   // Seuls la clé et le numéro sont retenus : les objets Entity, tableaux de formes et
   // chaînes de repère sont reconstruits à la demande, sans grossir avec la cardinalité.
   const tables = new Map<EntityType, Map<string, number>>();
+  const last = new Map<EntityType, number>();
+  // Repères déjà présents dans l'entrée : leur numéro n'est jamais attribué.
+  const reserved = new Set<string>();
   const key = (form: string, type: EntityType) =>
     type === "IP_ADDRESS" ? canonicalIp(form) : normalizeForm(form, type);
   return {
@@ -38,7 +41,9 @@ export function createCleanSession(): Session {
       const k = key(form, type);
       let number = table.get(k);
       if (number === undefined) {
-        number = table.size + 1;
+        number = (last.get(type) ?? 0) + 1;
+        while (reserved.has(formatPseudonym(type, number))) number += 1;
+        last.set(type, number);
         table.set(k, number);
       }
       return {
@@ -57,5 +62,10 @@ export function createCleanSession(): Session {
       throw new Error("Non pris en charge par le CLI.");
     },
     byPseudonym: (pseudonym) => names.byPseudonym(pseudonym),
+    reservePseudonyms(pseudonyms) {
+      const list = [...pseudonyms];
+      for (const p of list) reserved.add(p);
+      names.reservePseudonyms(list);
+    },
   };
 }

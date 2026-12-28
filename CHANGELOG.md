@@ -25,6 +25,10 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 - CLI : les lignes masquées sont écrites par groupes (tampon de 1 Kio, vidé à la fin de chaque bloc lu, de l'entrée, avant toute erreur et à l'interruption) au lieu d'une écriture attendue par ligne. Sorties, codes de sortie et contre-pression inchangés ; sur des lignes de 35 octets, `wash` est 35 % plus rapide vers un fichier et 20 % vers la sortie standard, pour un pic de mémoire supérieur d'environ 5 à 7 % (Apple M4, règles seules). À l'interruption (Ctrl+C), les lignes déjà traitées sont livrées à la sortie standard, avec une attente d'au plus 500 ms si le consommateur ne lit plus.
 - Moteur et CLI : les règles par motif réutilisent leur expression régulière d'une analyse à l'autre au lieu d'en reconstruire une par ligne et par règle. Détections et sorties identiques octet pour octet ; `wash` et `clean` sont environ 27 % plus rapides sur 10 Mo de logs synthétiques (Apple M4, règles seules).
 
+### Corrigé
+
+- Retour : un repère déjà écrit dans le texte d'origine (`PERSONNE_001`, `PERSON_1`, `URL 2`…) n'est plus jamais remplacé par une vraie valeur ; son numéro n'est pas attribué et un avertissement s'affiche (web et CLI `clean`). Les repères déformés non reconnus (`PERSONNES_001`, `Person 1`) sont signalés sans être remplacés. **Format des exports chiffrés** : l'instantané passe en version 3 (repères réservés) ; les tables des versions 1 et 2 restent importables, mais une table exportée par cette version ne s'ouvre pas dans Lessive 0.2.0.
+
 ## [0.2.0] — 2026-12-02
 
 ### Ajouté

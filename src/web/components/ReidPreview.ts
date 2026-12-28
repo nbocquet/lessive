@@ -28,6 +28,12 @@ export interface ReidPreview {
   ambiguous: LeftTokenGroup[];
   unknownCount: number;
   ambiguousCount: number;
+  /** Repères déjà présents dans le texte d'origine, laissés tels quels. */
+  original: LeftTokenGroup[];
+  originalCount: number;
+  /** Formes qui ressemblent à un repère sans être reconnues, laissées telles quelles. */
+  suspect: LeftTokenGroup[];
+  suspectCount: number;
 }
 
 function group(tokens: readonly { pseudonym: string }[]): LeftTokenGroup[] {
@@ -56,6 +62,10 @@ export function prepareReidentifyPreview(result: ReidentifyResult): ReidPreview 
     ambiguous: group(result.ambiguous),
     unknownCount: result.unknown.length,
     ambiguousCount: result.ambiguous.length,
+    original: group(result.original),
+    originalCount: result.original.length,
+    suspect: group(result.suspect),
+    suspectCount: result.suspect.length,
   };
 }
 

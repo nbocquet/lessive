@@ -67,6 +67,15 @@ describe("export chiffré : aller-retour", () => {
     expect(out).toBe("PERSONNE_002 répond à PERSONNE_001 et à PERSONNE_003.");
   });
 
+  it("importe un fichier d'une version antérieure (instantané version 2)", async () => {
+    const v2: Record<string, unknown> = { ...sampleSnapshot(), version: 2 };
+    delete v2.reserved;
+    const text = await encryptSnapshotWithIterations(v2, PASS, FAST, { raw: true });
+    const restored = restoreSession(await decryptSnapshot(text, PASS));
+    expect(restored.byPseudonym("PERSONNE_002")?.surfaceForms).toEqual(["Paul Dupont"]);
+    expect(run(restored, "Anne Leroy", [["Anne Leroy", "PERSON"]])).toBe("PERSONNE_003");
+  });
+
   it("le fichier a le format annoncé", async () => {
     const f = parse(await enc());
     expect(Object.keys(f)).toEqual([

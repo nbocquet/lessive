@@ -67,6 +67,56 @@
   </div>
 {/if}
 
+{#if preview.originalCount > 0}
+  <div class="notice" role="note">
+    <p>
+      <strong
+        >{countLabel(
+          preview.originalCount,
+          "repère du texte d'origine laissé tel quel",
+          "repères du texte d'origine laissés tels quels",
+        )}.</strong
+      >
+      Ces repères figuraient déjà dans le texte avant son passage dans Lessive : ils ne sont jamais remplacés
+      par une valeur.
+    </p>
+    <ul>
+      {#each preview.original as g (g.pseudonym)}
+        <li>
+          <code class="token">{g.pseudonym}</code> ({countLabel(g.occurrences, "fois", "fois")})
+        </li>
+      {/each}
+    </ul>
+  </div>
+{/if}
+
+{#if preview.suspectCount > 0}
+  <div class="notice" role="note">
+    <p>
+      <strong
+        >{countLabel(
+          preview.suspectCount,
+          "repère possible non reconnu",
+          "repères possibles non reconnus",
+        )}.</strong
+      >
+      L'assistant a peut-être déformé ces repères : ils sont laissés tels quels, remplacez-les à la main
+      si besoin.
+    </p>
+    <ul>
+      {#each preview.suspect as g (g.pseudonym)}
+        <li>
+          ressemble à <code class="token">{g.pseudonym}</code> ({countLabel(
+            g.occurrences,
+            "fois",
+            "fois",
+          )})
+        </li>
+      {/each}
+    </ul>
+  </div>
+{/if}
+
 <style>
   .preview {
     height: var(--response-height, 16rem);
