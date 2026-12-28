@@ -130,8 +130,10 @@ function scanTokens(
     const coreStart = m.index;
     const coreEnd = coreStart + core.length;
     const entityType: EntityType | undefined = typeOfWord(word);
-    if (!entityType) continue;
-    const canonical = formatPseudonym(entityType, Number(digits));
+    const n = Number(digits);
+    // Un numéro trop long n'a pas d'écriture canonique (`1e+23`) : ce n'est pas un repère.
+    if (!entityType || !Number.isSafeInteger(n)) continue;
+    const canonical = formatPseudonym(entityType, n);
 
     const allCaps = word === word.toUpperCase();
     const hasUnderscore = sep.includes("_");
@@ -232,8 +234,9 @@ export function findSuspectTokens(
     if (matches.some((t) => start < t.end && t.start < end)) continue;
     const entityType = typeOfWord(word);
     // Tout en minuscules (« la personne 2 ») : texte ordinaire, pas un repère déformé.
-    if (!entityType || word === word.toLowerCase()) continue;
-    const canonical = formatPseudonym(entityType, Number(digits));
+    const n = Number(digits);
+    if (!entityType || word === word.toLowerCase() || !Number.isSafeInteger(n)) continue;
+    const canonical = formatPseudonym(entityType, n);
     if (!session.byPseudonym(canonical) && !isAmbiguous(session, canonical)) continue;
     found.push({ start, end, canonical });
   }

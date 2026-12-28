@@ -1,5 +1,5 @@
 import type { Entity, EntityType, Session } from "../types/index.ts";
-import { formatPseudonym } from "./pseudonym.ts";
+import { formatPseudonym, isCanonicalPseudonym } from "./pseudonym.ts";
 import { matchSurfaceForm, normalizeForm } from "./resolution.ts";
 
 export interface SessionOptions {
@@ -214,7 +214,8 @@ export class InMemorySession implements Session, PseudonymReserver {
   }
 
   reservePseudonyms(pseudonyms: Iterable<string>): void {
-    for (const p of pseudonyms) this.#reserved.add(p);
+    // Seules les écritures canoniques sont gardées : l'état reste sérialisable.
+    for (const p of pseudonyms) if (isCanonicalPseudonym(p)) this.#reserved.add(p);
   }
 
   /** Vrai si ce repère a été trouvé dans un texte d'origine (voir `reservePseudonyms`). */

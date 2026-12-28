@@ -4,6 +4,7 @@ import { run } from "./test-helpers.ts";
 import { createSession } from "./session.ts";
 import type { InMemorySession } from "./session.ts";
 import { restoreSession, serializeSession, SnapshotError, validateSnapshot } from "./snapshot.ts";
+import { reidentify } from "../reidentify/reidentify.ts";
 
 describe("AC-06 : même session sur plusieurs documents", () => {
   it("garde le pseudonyme d'une personne et continue la numérotation", () => {
@@ -286,6 +287,19 @@ describe("repères réservés à travers un instantané (constat 2)", () => {
 
   it("refuse une table version 2 qui porterait des repères réservés", () => {
     expect(() => validateSnapshot({ ...v2Table(), reserved: [] })).toThrow(SnapshotError);
+  });
+
+  it("ignore un numéro trop long pour être un repère : l'export reste possible", () => {
+    const s = createSession({ id: "long" });
+    const digits = "9".repeat(23);
+    expect(run(s, `Gabarit PERSONNE_${digits} ; Paul Favre.`, [["Paul Favre", "PERSON"]])).toBe(
+      `Gabarit PERSONNE_${digits} ; PERSONNE_001.`,
+    );
+    (s as InMemorySession).reservePseudonyms(["PERSONNE_1e+23", "PERSONNE_1"]);
+    expect(serializeSession(s).reserved).toEqual([]);
+    expect(reidentify(`PERSONNE_${digits} et PERSONNE_001`, s).text).toBe(
+      `PERSONNE_${digits} et Paul Favre`,
+    );
   });
 
   it("les repères réservés survivent à l'aller-retour", () => {

@@ -11,8 +11,7 @@
 import { z } from "zod";
 import { ENTITY_TYPES } from "../types/index.ts";
 import type { Entity, EntityType, Session } from "../types/index.ts";
-import { ENTITY_LABELS } from "../transform/labels.ts";
-import { formatPseudonym } from "./pseudonym.ts";
+import { isCanonicalPseudonym, pseudonymNumber } from "./pseudonym.ts";
 import { normalizeForm } from "./resolution.ts";
 import { InMemorySession } from "./session.ts";
 import type { AliasRecord } from "./session.ts";
@@ -96,21 +95,6 @@ const snapshotSchemaV1 = z.strictObject({
 
 function fail(reason: string): never {
   throw new SnapshotError(`Instantané de session invalide : ${reason}.`);
-}
-
-/** Numéro d'un pseudonyme `LIBELLE_NNN` du type donné, ou undefined. */
-function pseudonymNumber(pseudonym: string, type: EntityType): number | undefined {
-  const prefix = `${ENTITY_LABELS[type]}_`;
-  if (!pseudonym.startsWith(prefix)) return undefined;
-  const digits = pseudonym.slice(prefix.length);
-  if (!/^\d+$/.test(digits)) return undefined;
-  const n = Number(digits);
-  return formatPseudonym(type, n) === pseudonym ? n : undefined;
-}
-
-/** Vrai si `pseudonym` est un repère canonique d'un type connu. */
-function isCanonicalPseudonym(pseudonym: string): boolean {
-  return ENTITY_TYPES.some((type) => pseudonymNumber(pseudonym, type) !== undefined);
 }
 
 /** Version 2 → 3 : aucun repère réservé. */
