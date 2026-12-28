@@ -29,6 +29,14 @@
  *     une initiale seule ne suffit pas. Plusieurs entités : nouvelle entité, needsReview ;
  *  5. sinon : nouvelle entité.
  *
+ * Civilités : une forme précédée d'un titre (« Mme Martin », ou « Martin »
+ * relu avec le titre qui le précède dans le texte, voir `transform`) a une
+ * civilité. Les entités dont une forme porte la civilité opposée (« M. ») sont
+ * écartées de toutes les règles ci-dessus, y compris la forme identique ;
+ * si l'une d'elles aurait convenu, la nouvelle entité est marquée needsReview.
+ * Sans civilité, une forme identique à celles de plusieurs entités (« Martin »
+ * après « Mme Martin » et « M. Martin ») crée une entité needsReview.
+ *
  * Limites connues
  *  - Un prénom composé (« Jean-Pierre ») est un seul mot : « Jean » ne s'y
  *    rattache pas.
@@ -40,11 +48,8 @@
  *    rattachement ne va que du connu vers le partiel) ; à fusionner à la main.
  *  - Surnoms et fautes de frappe : non gérés. Les initiales ne participent
  *    pas au rapprochement par ordre inversé.
- *  - « M. Dupont » et « Mme Dupont » reçoivent le même pseudonyme : les titres
- *    sont retirés à la normalisation et le pack exclut le titre de
- *    l'intervalle détecté, donc la civilité ne distingue pas deux personnes
- *    (deux membres d'une même famille, par exemple). C'est à l'utilisateur de
- *    scinder l'entité (`split`) quand ce sont deux personnes différentes.
+ *  - La civilité ne se lit que dans les titres : le genre d'un prénom n'est
+ *    pas connu. « Claire Martin », puis « M. Martin » : rattachées (à vérifier).
  *  - « M. » est toujours un titre, jamais une initiale ; « Me » toujours un
  *    titre s'il est suivi d'un autre mot.
  *
@@ -77,6 +82,21 @@ const TITLES: ReadonlySet<string> = new Set([
   "maitre",
   "docteur",
   "professeur",
+]);
+
+/** Civilité portée par un titre : `f` (Mme, Madame, Mrs…) ou `m` (M., Monsieur, Mr). */
+export type Civility = "f" | "m";
+
+const CIVILITY_OF_TITLE: ReadonlyMap<string, Civility> = new Map([
+  ["m", "m"],
+  ["mr", "m"],
+  ["monsieur", "m"],
+  ["mme", "f"],
+  ["mlle", "f"],
+  ["mrs", "f"],
+  ["ms", "f"],
+  ["madame", "f"],
+  ["mademoiselle", "f"],
 ]);
 
 /** Types dont la valeur est un identifiant : espaces, points et tirets sont sans signification. */
@@ -121,6 +141,61 @@ function stripTitles(ws: string[]): string[] {
   let i = 0;
   while (i < ws.length - 1 && TITLES.has(ws[i] as string)) i++;
   return ws.slice(i);
+}
+
+/** Civilité des titres en tête de `form` (« Mme Martin » → `f`) ; undefined sans titre ou si contradictoire. */
+export function civilityOf(form: string): Civility | undefined {
+  const ws = words(form);
+  let found: Civility | undefined;
+  for (let i = 0; i < ws.length - 1 && TITLES.has(ws[i] as string); i++) {
+    const c = CIVILITY_OF_TITLE.get(ws[i] as string);
+    if (c && found && c !== found) return undefined;
+    found ??= c;
+  }
+  return found;
+}
+
+/** Civilités relevées dans les formes d'une entité. */
+export function entityCivilities(entity: Entity): Set<Civility> {
+  const out = new Set<Civility>();
+  for (const f of entity.surfaceForms) {
+    const c = civilityOf(f);
+    if (c) out.add(c);
+  }
+  return out;
+}
+
+/**
+ * Titre de civilité écrit juste avant `index` dans `text` (« Mme », « M. »,
+ * « Madame »…), séparé par des espaces, ou undefined. Sert à relire la
+ * civilité qu'un pack laisse hors de l'intervalle détecté.
+ */
+export function titleBefore(text: string, index: number): string | undefined {
+  const m = TITLE_BEFORE_RE.exec(text.slice(Math.max(0, index - 24), index));
+  return m?.[1];
+}
+
+const TITLE_BEFORE_RE =
+  /(?:^|[^\p{L}\p{N}.])(M\.|Mr\.?|Mrs\.?|Ms\.?|Mme\.?|Mlle\.?|[Mm]onsieur|[Mm]adame|[Mm]ademoiselle|MONSIEUR|MADAME|MADEMOISELLE|Dr\.?|Pr\.?|Docteur|Professeur|Ma[iî]tre)[ \t\u00a0\u202f]+$/u;
+
+/** Forme sans ses titres de tête, dans son écriture d'origine : « Mme Claire Martin » → « Claire Martin ». */
+export function withoutTitles(form: string): string {
+  const raw = form.trim().split(/\s+/u);
+  let i = 0;
+  while (i < raw.length - 1 && TITLES.has(words(raw[i] as string).join(""))) i++;
+  return raw.slice(i).join(" ");
+}
+
+/**
+ * Nom de famille d'une forme, dans son écriture d'origine, sans titre ni
+ * prénom : « Mme Claire de La Tour » → « de La Tour », « Claire Martin » →
+ * « Martin ». Une forme d'un seul mot est rendue telle quelle.
+ */
+export function familyNameOf(form: string): string {
+  const rest = withoutTitles(form).split(" ");
+  if (rest.length <= 1) return rest.join(" ");
+  const p = rest.findIndex((w, j) => j > 0 && isPersonNameParticle(words(w)[0] ?? ""));
+  return (p > 0 ? rest.slice(p) : rest.slice(-1)).join(" ");
 }
 
 /** Même ensemble de mots complets, doublons conservés ; jamais une simple initiale. */
@@ -225,21 +300,54 @@ export function matchSurfaceForm(
   entityType: EntityType,
   entities: readonly Entity[],
 ): ResolutionMatch {
-  const key = normalizeForm(form, entityType);
   const candidates = entities.filter((e) => e.entityType === entityType);
-
-  const exact = candidates.find((e) =>
-    e.surfaceForms.some((f) => normalizeForm(f, entityType) === key),
+  if (entityType !== "PERSON") {
+    const key = normalizeForm(form, entityType);
+    const exact = candidates.find((e) =>
+      e.surfaceForms.some((f) => normalizeForm(f, entityType) === key),
+    );
+    return exact ? { outcome: "exact", entity: exact } : { outcome: "new", needsReview: false };
+  }
+  // Civilités incompatibles (« Mme » contre « M. ») : jamais le même repère sans vérification.
+  const civility = civilityOf(form);
+  const opposite: Civility | undefined =
+    civility === undefined ? undefined : civility === "f" ? "m" : "f";
+  const conflicting = (e: Entity) => opposite !== undefined && entityCivilities(e).has(opposite);
+  const match = matchPerson(
+    form,
+    candidates.filter((e) => !conflicting(e)),
   );
-  if (exact) return { outcome: "exact", entity: exact };
-  if (entityType !== "PERSON") return { outcome: "new", needsReview: false };
+  if (match.outcome === "new" && !match.needsReview) {
+    const other = matchPerson(form, candidates.filter(conflicting));
+    if (other.outcome !== "new" || other.needsReview) return { outcome: "new", needsReview: true };
+  }
+  return match;
+}
 
-  const query = parseName(form);
+function matchPerson(form: string, candidates: readonly Entity[]): ResolutionMatch {
+  const key = normalizeForm(form, "PERSON");
   const pick = (matching: Entity[]): ResolutionMatch =>
     matching.length === 1
       ? { outcome: "attached", entity: matching[0] as Entity }
       : { outcome: "new", needsReview: matching.length > 1 };
 
+  const exact = candidates.filter((e) =>
+    e.surfaceForms.some((f) => normalizeForm(f, "PERSON") === key),
+  );
+  if (exact.length === 1) return { outcome: "exact", entity: exact[0] as Entity };
+  if (exact.length > 1) {
+    // Même forme dans plusieurs entités (« Martin » de Mme et de M. Martin) : celle qui a la
+    // forme avec la même civilité (ou sans), sinon une entité à vérifier.
+    const civility = civilityOf(form);
+    const same = exact.filter((e) =>
+      e.surfaceForms.some((f) => normalizeForm(f, "PERSON") === key && civilityOf(f) === civility),
+    );
+    return same.length === 1
+      ? { outcome: "exact", entity: same[0] as Entity }
+      : { outcome: "new", needsReview: true };
+  }
+
+  const query = parseName(form);
   // Ordre administratif « DUPONT Jean ». La correspondance exacte ci-dessus
   // reste prioritaire pour respecter une séparation manuelle des deux formes.
   const unorderedKey = unorderedPersonKey(form);

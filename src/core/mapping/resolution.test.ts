@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createSession } from "./session.ts";
-import { normalizeForm } from "./resolution.ts";
+import {
+  civilityOf,
+  familyNameOf,
+  normalizeForm,
+  titleBefore,
+  withoutTitles,
+} from "./resolution.ts";
+import { run } from "./test-helpers.ts";
+import { reidentify } from "../reidentify/reidentify.ts";
 
 function ids(forms: string[], type: "PERSON" | "ORGANIZATION" | "LOCATION" = "PERSON") {
   const s = createSession();
@@ -308,5 +316,135 @@ describe("autres types", () => {
     const o = s.resolve("Alpha", "ORGANIZATION");
     expect(p.id).not.toBe(o.id);
     expect(o.pseudonym).toBe("ORGANISATION_001");
+  });
+});
+
+describe("civilités (#75)", () => {
+  const people = (text: string, items: string[]) => {
+    const s = createSession();
+    const out = run(
+      s,
+      text,
+      items.map((v) => [v, "PERSON"]),
+    );
+    return { s, out };
+  };
+
+  it("« Mme Marchiset » puis « M. Marchiset » (titres hors de l'intervalle) : deux repères à vérifier", () => {
+    const { s, out } = people("Mme Marchiset a appelé. M. Marchiset a répondu.", [
+      "Marchiset",
+      "Marchiset",
+    ]);
+    expect(out).toBe("Mme PERSONNE_001 a appelé. M. PERSONNE_002 a répondu.");
+    expect(s.entities().map((e) => [e.surfaceForms, e.needsReview])).toEqual([
+      [["Mme Marchiset"], false],
+      [["M. Marchiset"], true],
+    ]);
+  });
+
+  it.each([
+    ["Madame Marchiset", "Monsieur Marchiset"],
+    ["Mrs Marchiset", "Mr Marchiset"],
+    ["Mlle Marchiset", "M. Marchiset"],
+    ["MADAME Marchiset", "MONSIEUR Marchiset"],
+  ])("formes titrées : %s et %s ne partagent pas un repère", (a, b) => {
+    const { ids: got, s } = ids([a, b]);
+    expect(got[0]).not.toBe(got[1]);
+    expect(s.entities()[1]!.needsReview).toBe(true);
+  });
+
+  it("critère 2 de #75 : « Claire Marchiset » puis « Mme Marchiset » restent rattachées", () => {
+    const { s, out } = people("Claire Marchiset a écrit. Mme Marchiset a rappelé.", [
+      "Claire Marchiset",
+      "Marchiset",
+    ]);
+    expect(out).toBe("PERSONNE_001 a écrit. Mme PERSONNE_001 a rappelé.");
+    expect(s.entities()).toHaveLength(1);
+  });
+
+  it("constat 7 : « Mme », « M. » puis « Claire Marchiset » ; le retour respecte les civilités", () => {
+    const { s, out } = people(
+      "Mme Marchiset a appelé. M. Marchiset a répondu. Claire Marchiset a rappelé.",
+      ["Marchiset", "Marchiset", "Claire Marchiset"],
+    );
+    expect(out).toBe(
+      "Mme PERSONNE_001 a appelé. M. PERSONNE_002 a répondu. PERSONNE_001 a rappelé.",
+    );
+    expect(reidentify(out, s).text).toBe(
+      "Mme Claire Marchiset a appelé. M. Marchiset a répondu. Claire Marchiset a rappelé.",
+    );
+  });
+
+  it("même forme sans titre après Mme et M. : une entité à vérifier, réutilisée ensuite", () => {
+    const { ids: got, s } = ids(["Mme Martin", "M. Martin", "Martin", "Martin", "Mme Martin"]);
+    expect(new Set(got.slice(0, 3)).size).toBe(3);
+    expect(got[3]).toBe(got[2]);
+    expect(got[4]).toBe(got[0]);
+    expect(s.entities()[2]!.needsReview).toBe(true);
+  });
+
+  it("cas négatifs : titres sans civilité ou de même civilité, rattachement inchangé", () => {
+    expect(new Set(ids(["Mme Martin", "Madame Martin", "Martin"]).ids).size).toBe(1);
+    expect(new Set(ids(["Dr Martin", "M. Martin"]).ids).size).toBe(1);
+    expect(new Set(ids(["Claire Martin", "C. Martin", "Mme Martin"]).ids).size).toBe(1);
+    // Personne sans civilité connue : un seul titre suffit à la rattacher.
+    expect(new Set(ids(["Paul Durand", "M. Durand"]).ids).size).toBe(1);
+  });
+
+  it("outils : civilité d'une forme, titre qui précède, nom de famille", () => {
+    expect(civilityOf("Mme Martin")).toBe("f");
+    expect(civilityOf("Monsieur Martin")).toBe("m");
+    expect(civilityOf("Dr Martin")).toBeUndefined();
+    expect(civilityOf("Martin")).toBeUndefined();
+    expect(civilityOf("M.")).toBeUndefined();
+    expect(titleBefore("Voir Mme Martin", 9)).toBe("Mme");
+    expect(titleBefore("Voir M. Martin", 8)).toBe("M.");
+    expect(titleBefore("Voir Madame\u00a0Martin", 12)).toBe("Madame");
+    expect(titleBefore("Voir LMme Martin", 10)).toBeUndefined();
+    expect(titleBefore("Voir P.M. Martin", 10)).toBeUndefined();
+    expect(titleBefore("le film M Martin", 10)).toBeUndefined();
+    expect(withoutTitles("Mme Claire Martin")).toBe("Claire Martin");
+    expect(familyNameOf("Mme Claire de La Tour")).toBe("de La Tour");
+    expect(familyNameOf("Claire Martin")).toBe("Martin");
+    expect(familyNameOf("Martin")).toBe("Martin");
+  });
+});
+
+describe("retour et civilités (#75)", () => {
+  function session() {
+    const s = createSession();
+    run(s, "Mme Claire Marchiset et M. Paul Favre, avec Anne Roux.", [
+      ["Claire Marchiset", "PERSON"],
+      ["Paul Favre", "PERSON"],
+      ["Anne Roux", "PERSON"],
+    ]);
+    return s; // PERSONNE_001 : Mme ; PERSONNE_002 : M. ; PERSONNE_003 : civilité inconnue
+  }
+
+  it("jamais une civilité incompatible : le repère reste tel quel et il est signalé", () => {
+    const r = reidentify("M. PERSONNE_001 et Mme PERSONNE_002.", session());
+    expect(r.text).toBe("M. PERSONNE_001 et Mme PERSONNE_002.");
+    expect(r.civility.map((t) => t.pseudonym)).toEqual(["PERSONNE_001", "PERSONNE_002"]);
+    expect(r.replacements).toEqual([]);
+  });
+
+  it("civilité compatible : forme complète sans double titre ; sans titre devant, aucun ajouté", () => {
+    const r = reidentify("Mme PERSONNE_001, Monsieur PERSONNE_002, PERSONNE_001.", session());
+    expect(r.text).toBe("Mme Claire Marchiset, Monsieur Paul Favre, Claire Marchiset.");
+    expect(r.civility).toEqual([]);
+  });
+
+  it("civilité inconnue de la personne : seul le nom de famille suit le titre", () => {
+    const r = reidentify("M. PERSONNE_003 et PERSONNE_003.", session());
+    expect(r.text).toBe("M. Roux et Anne Roux.");
+  });
+
+  it("personne vue avec les deux civilités (fusion manuelle) : à vérifier après un titre", () => {
+    const s = session();
+    const [a, b] = s.entities();
+    s.merge(a!.id, b!.id);
+    const r = reidentify("Mme PERSONNE_001 et PERSONNE_001.", s);
+    expect(r.civility.map((t) => t.pseudonym)).toEqual(["PERSONNE_001"]);
+    expect(r.text.startsWith("Mme PERSONNE_001 et ")).toBe(true);
   });
 });

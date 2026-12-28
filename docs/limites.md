@@ -98,7 +98,7 @@ Les noms écrits dans un ordre différent (« Jean Dupont », « DUPONT Jean »)
 Il se trompe ou rate encore ceci :
 
 - Si une forme partielle ou un login a reçu son propre repère dans un document précédent, un nom complet découvert dans un nouveau document ne fusionne pas automatiquement les deux entités : elles restent à fusionner à la main.
-- « M. Dupont » et « Mme Dupont » reçoivent le **même** repère : si ce sont deux personnes de la même famille, séparez-les à la main.
+- La civilité ne se lit que dans les titres (« M. », « Mme », « Madame », « Mr », « Mrs »…), pas dans le prénom. « M. Dupont » et « Mme Dupont » reçoivent deux repères distincts, le second marqué « à vérifier ». En revanche, « Claire Dupont » puis « M. Dupont » se rattachent (à vérifier) : Lessive ne sait pas que Claire est un prénom féminin. Au retour, un repère précédé d'une civilité contraire à celle de la personne (« M. » devant une personne vue avec « Mme ») est laissé tel quel et signalé. Si la civilité de la personne n'est pas connue, seul son nom de famille suit le titre.
 - Les prénoms composés (« Jean-Pierre » et « Jean »), les noms composés sans trait d'union lorsqu'un mot manque, les surnoms et les fautes de frappe ne sont pas rapprochés. L'ordre inversé avec une initiale (« Martin C. ») ne suffit pas non plus.
 
 Vous pouvez fusionner et séparer les entités dans le panneau des correspondances.

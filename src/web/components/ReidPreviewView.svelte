@@ -67,6 +67,29 @@
   </div>
 {/if}
 
+{#if preview.civilityCount > 0}
+  <div class="notice" role="note">
+    <p>
+      <strong
+        >{countLabel(
+          preview.civilityCount,
+          "repère laissé tel quel à cause de la civilité",
+          "repères laissés tels quels à cause de la civilité",
+        )}.</strong
+      >
+      La civilité écrite devant ces repères (« M. », « Mme »…) ne correspond pas à celle de la personne
+      dans le texte d'origine : vérifiez de qui parle l'assistant.
+    </p>
+    <ul>
+      {#each preview.civility as g (g.pseudonym)}
+        <li>
+          <code class="token">{g.pseudonym}</code> ({countLabel(g.occurrences, "fois", "fois")})
+        </li>
+      {/each}
+    </ul>
+  </div>
+{/if}
+
 <style>
   .preview {
     height: var(--response-height, 16rem);

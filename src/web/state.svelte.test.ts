@@ -114,7 +114,11 @@ describe("AppState : homonymes par occurrence (#12)", () => {
     const herve = people.find((e) => e.surfaceForms.includes("Hervé Bernard"))!;
     const christine = people.find((e) => e.surfaceForms.includes("Christine Bernard"))!;
     expect(herve.id).not.toBe(christine.id);
-    expect(people.find((e) => e.surfaceForms.includes("Bernard"))!.needsReview).toBe(true);
+    // « M. Bernard » et « Mme Bernard » : deux entités à vérifier, civilités incompatibles (#75).
+    expect(people.filter((e) => e.needsReview).map((e) => e.surfaceForms)).toEqual([
+      ["M. Bernard"],
+      ["Mme Bernard"],
+    ]);
     expect(app.validate()).toBe(true);
     app.assignOccurrence("d1", herve.pseudonym);
     app.assignOccurrence("d2", christine.pseudonym);

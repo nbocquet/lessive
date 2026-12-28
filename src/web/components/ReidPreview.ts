@@ -28,6 +28,9 @@ export interface ReidPreview {
   ambiguous: LeftTokenGroup[];
   unknownCount: number;
   ambiguousCount: number;
+  /** Repères précédés d'une civilité incompatible avec la personne, laissés tels quels. */
+  civility: LeftTokenGroup[];
+  civilityCount: number;
 }
 
 function group(tokens: readonly { pseudonym: string }[]): LeftTokenGroup[] {
@@ -56,6 +59,8 @@ export function prepareReidentifyPreview(result: ReidentifyResult): ReidPreview 
     ambiguous: group(result.ambiguous),
     unknownCount: result.unknown.length,
     ambiguousCount: result.ambiguous.length,
+    civility: group(result.civility),
+    civilityCount: result.civility.length,
   };
 }
 

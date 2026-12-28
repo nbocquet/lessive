@@ -1,4 +1,11 @@
 import type { Entity, Session } from "../types/index.ts";
+import {
+  civilityOf,
+  entityCivilities,
+  familyNameOf,
+  titleBefore,
+  withoutTitles,
+} from "../mapping/resolution.ts";
 import { findTokens } from "./tokens.ts";
 
 /** Forme d'origine à restituer : la plus longue (par défaut), la première enregistrée, ou un choix libre. */
@@ -35,6 +42,37 @@ export interface ReidentifyResult {
   replacements: Replacement[];
   unknown: LeftToken[];
   ambiguous: LeftToken[];
+  /**
+   * Repères précédés dans la réponse d'une civilité incompatible avec celle
+   * relevée pour la personne (« M. » devant une personne vue avec « Mme »),
+   * ou d'une personne vue avec les deux : laissés tels quels, à vérifier.
+   */
+  civility: LeftToken[];
+}
+
+/**
+ * Forme à écrire après le titre de civilité `title` de la réponse, ou undefined
+ * si la civilité contredit celle de la personne (jamais « M. Claire Martin »
+ * pour une personne vue avec « Mme »). Le titre de la forme est retiré (pas de
+ * « Mme Mme Martin ») ; si la civilité de la personne n'est pas connue, seul le
+ * nom de famille est rendu, le genre d'un prénom n'étant pas connu.
+ */
+function formAfterTitle(entity: Entity, value: string, title: string): string | undefined {
+  if (entity.entityType !== "PERSON") return value;
+  const wanted = civilityOf(`${title} x`);
+  if (wanted === undefined) return withoutTitles(value); // « Dr », « Me » : pas de civilité.
+  const known = entityCivilities(entity);
+  if (known.size > 1 || (known.size === 1 && !known.has(wanted))) return undefined;
+  return known.size === 0 ? familyNameOf(value) : withoutTitles(value);
+}
+
+/** Forme choisie (la plus longue ou la première) parmi les formes sans titre de l'entité. */
+function untitledForm(entity: Entity, choice: "longest" | "first"): string | undefined {
+  const forms = entity.surfaceForms.map(withoutTitles);
+  if (choice === "first") return forms[0];
+  let best: string | undefined;
+  for (const f of forms) if (best === undefined || f.length > best.length) best = f;
+  return best;
 }
 
 function pickForm(entity: Entity, choice: SurfaceFormChoice): string | undefined {
@@ -60,13 +98,26 @@ export function reidentify(
   const replacements: Replacement[] = [];
   const unknown: LeftToken[] = [];
   const ambiguous: LeftToken[] = [];
+  const civility: LeftToken[] = [];
   let out = "";
   let cursor = 0;
 
   for (const m of findTokens(text, session)) {
     const left = { start: m.start, end: m.end, pseudonym: m.canonical };
     const entity = m.status === "known" ? session.byPseudonym(m.canonical) : undefined;
-    const value = entity ? pickForm(entity, choice) : undefined;
+    let value = entity ? pickForm(entity, choice) : undefined;
+    const title = titleBefore(text, m.start);
+    if (entity && value && title !== undefined) {
+      value = formAfterTitle(entity, value, title);
+      if (value === undefined) {
+        civility.push(left);
+        continue;
+      }
+    } else if (entity?.entityType === "PERSON" && value && typeof choice !== "function") {
+      // Sans titre devant le repère, la forme est rendue sans titre : la session garde le titre
+      // lu devant une personne (« Mme Martin »), qui ne doit pas s'ajouter à la réponse.
+      value = untitledForm(entity, choice);
+    }
     if (!entity || !value) {
       // Ambigu, inconnu, ou entité sans forme exploitable : laissé tel quel.
       (m.status === "ambiguous" ? ambiguous : unknown).push(left);
@@ -84,5 +135,5 @@ export function reidentify(
     cursor = m.end;
   }
   out += text.slice(cursor);
-  return { text: out, replacements, unknown, ambiguous };
+  return { text: out, replacements, unknown, ambiguous, civility };
 }

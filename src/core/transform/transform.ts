@@ -6,6 +6,7 @@ import type {
   TransformPlan,
   TransformResult,
 } from "../types/index.ts";
+import { civilityOf, titleBefore } from "../mapping/resolution.ts";
 import { OPERATORS } from "./operators/index.ts";
 
 /**
@@ -96,6 +97,17 @@ export function transform(
   // aucune entité créée dans la session.
   const operators = sorted.map((d) => chooseOperator(d, plan));
 
+  // Une personne est résolue avec le titre de civilité qui la précède (« Mme » devant
+  // « Martin ») quand le pack l'a laissé hors de l'intervalle : la session ne rattache pas
+  // « M. Martin » à « Mme Martin ». Le texte remplacé reste l'intervalle détecté.
+  const resolvedValue = (d: Detection, i: number): string => {
+    const value = text.slice(d.start, d.end);
+    if (operators[i] !== "pseudonymize" || d.entityType !== "PERSON") return value;
+    if (civilityOf(value) !== undefined) return value;
+    const title = titleBefore(text, d.start);
+    return title === undefined ? value : `${title} ${value}`;
+  };
+
   // Les noms complets (« Sophie Bernard ») sont résolus avant les formes partielles : sinon un
   // « Bonjour Sophie » placé avant le nom complet recevrait son propre pseudonyme, la session ne
   // rattachant une forme partielle qu'à une entité déjà connue. La résolution est idempotente :
@@ -104,14 +116,14 @@ export function transform(
     sorted.forEach((d, i) => {
       if (operators[i] !== "pseudonymize" || d.entityType !== "PERSON") return;
       const value = text.slice(d.start, d.end);
-      if (/\S\s+\S/u.test(value.trim())) session.resolve(value, d.entityType);
+      if (/\S\s+\S/u.test(value.trim())) session.resolve(resolvedValue(d, i), d.entityType);
     });
   }
 
   const replacements = sorted.map((d, i) => {
     const operator = OPERATORS[operators[i] as OperatorId];
     return operator.apply({
-      value: text.slice(d.start, d.end),
+      value: resolvedValue(d, i),
       detection: d,
       session: operators[i] === "pseudonymize" ? session : undefined,
     });

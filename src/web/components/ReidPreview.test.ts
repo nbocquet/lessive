@@ -56,6 +56,19 @@ describe("prepareReidentifyPreview", () => {
     expect(preview.segments.map((s) => s.text).join("")).toBe(`${b.pseudonym} a écrit.`);
   });
 
+  it("signale un repère précédé d'une civilité incompatible, sans le remplacer (#75)", () => {
+    const session = createSession();
+    const person = session.resolve("Mme Alice Exemple", "PERSON");
+    const preview = prepareReidentifyPreview(
+      reidentify(`M. ${person.pseudonym} et Mme ${person.pseudonym}.`, session),
+    );
+    expect(preview.civilityCount).toBe(1);
+    expect(preview.civility).toEqual([{ pseudonym: person.pseudonym, occurrences: 1 }]);
+    expect(preview.segments.map((s) => s.text).join("")).toBe(
+      `M. ${person.pseudonym} et Mme Alice Exemple.`,
+    );
+  });
+
   it("renvoie un seul segment sans jeton, et aucun pour un texte vide", () => {
     const { session } = setup();
     expect(prepareReidentifyPreview(reidentify("Rien à remplacer.", session)).segments).toEqual([
