@@ -100,7 +100,7 @@ Il se trompe ou rate encore ceci :
 
 - Si une forme partielle ou un login a reçu son propre repère dans un document précédent, un nom complet découvert dans un nouveau document ne fusionne pas automatiquement les deux entités : elles restent à fusionner à la main.
 - « M. Dupont » et « Mme Dupont » reçoivent le **même** repère : si ce sont deux personnes de la même famille, séparez-les à la main.
-- Les prénoms composés (« Jean-Pierre » et « Jean »), les noms composés sans trait d'union lorsqu'un mot manque, les surnoms et les fautes de frappe ne sont pas rapprochés. L'ordre inversé avec une initiale (« Martin C. ») ne suffit pas non plus.
+- Un nom composé détecté en entier (« Marchiset-Dubosson ») et sa partie seule (« Dubosson ») ne sont pas rapprochés. Les prénoms composés (« Jean-Pierre » et « Jean »), les noms composés sans trait d'union lorsqu'un mot manque, les surnoms et les fautes de frappe ne sont pas rapprochés. L'ordre inversé avec une initiale (« Martin C. ») ne suffit pas non plus.
 
 Vous pouvez fusionner et séparer les entités dans le panneau des correspondances.
 
