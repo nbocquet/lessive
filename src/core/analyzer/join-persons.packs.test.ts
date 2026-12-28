@@ -47,6 +47,8 @@ describe("noms composés (constat 4)", () => {
   it.each([
     ["J'ajoute Sandrine Fumeaux en copie.", "J'ajoute PERSONNE_001 en copie."],
     ["Charles de Gaulle a dit non.", "PERSONNE_001 a dit non."],
+    ["Maria de Montclar Pereira a signé.", "PERSONNE_001 a signé."],
+    ["Oumou de Kervadec Diallo a signé.", "PERSONNE_001 a signé."],
     ["Merci à Jean d'Ormesson", "Merci à PERSONNE_001"],
     // Trait d'union espacé : un tiret de liste, pas un nom composé.
     ["Signé Paul Favre - Direction", "Signé PERSONNE_001 - Direction"],

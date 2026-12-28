@@ -56,4 +56,24 @@ describe("corroborateCapitalized", () => {
     const [out] = corroborateCapitalized(TEXT, [suite, det(14, 22)], isCaps);
     expect(out?.score).toBe(1);
   });
+
+  it("retire la suite sans tête quand le mot de tête est un prénom (« Maria de … »)", () => {
+    const t = "Maria de Montclar Pereira a signé.";
+    const full = caps(0, 25);
+    const tail = caps(9, 25); // « Montclar Pereira »
+    const out = corroborateCapitalized(t, [full, tail, det(0, 5)], isCaps);
+    expect(out.map((d) => t.slice(d.start, d.end))).toEqual(["Maria de Montclar Pereira", "Maria"]);
+  });
+
+  it("garde la suite sans tête quand le mot de tête n'est pas un nom (« Rapport de … »)", () => {
+    const t = "Rapport de Jean-Pierre de La Fontaine";
+    const full = caps(0, 37);
+    const tail = caps(11, 37);
+    const out = corroborateCapitalized(t, [full, tail, det(11, 22)], isCaps);
+    expect(out.map((d) => t.slice(d.start, d.end))).toEqual([
+      "Rapport de Jean-Pierre de La Fontaine",
+      "Jean-Pierre de La Fontaine",
+      "Jean-Pierre",
+    ]);
+  });
 });
