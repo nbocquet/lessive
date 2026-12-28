@@ -4,6 +4,7 @@ import {
   buildDetections,
   createProgressTracker,
   dedupeSpans,
+  fitSegments,
   foldForSearch,
   groupRawTokens,
   locateGroups,
@@ -656,5 +657,63 @@ describe("createProgressTracker", () => {
     );
     expect(track({ status: "done", file: "tokenizer.json" })).toBe(0.99);
     expect(track({ status: "ready" })).toBeNull();
+  });
+});
+
+describe("recognizeSegments : fenêtre du modèle en jetons (audit, constat 1)", () => {
+  const lexicon = { Chinwe: "B-PER", Adeyemi: "I-PER" };
+  // Jetons imités : un mot ou un signe = un jeton, plus les deux jetons spéciaux du modèle.
+  const pieces = (text: string) => [...text.matchAll(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu)];
+  const countTokens = (text: string) => pieces(text).length + 2;
+  /** Comme le pipeline Transformers.js : tout ce qui dépasse la fenêtre est ignoré, sans erreur. */
+  function truncating(maxTokens: number) {
+    const inner = fakeClassifier(lexicon);
+    const classify = (text: string) => {
+      const kept = pieces(text)[maxTokens - 3];
+      return inner(kept ? text.slice(0, kept.index + kept[0].length) : text);
+    };
+    return Object.assign(classify, { calls: inner.calls });
+  }
+  // 600 jetons de références techniques avant le nom, dans un seul segment de 1000 caractères.
+  const dense = "a1-b2-c3-d4 ".repeat(80).slice(0, 900);
+  const text = `${dense}\nChinwe Adeyemi a signé.`;
+
+  it("perdrait le nom en fin de segment sans compter les jetons (comportement d'avant)", async () => {
+    expect(countTokens(text)).toBeGreaterThan(512);
+    expect(await recognizeSegments(text, truncating(512))).toEqual([]);
+  });
+
+  it("redécoupe le segment trop dense et trouve le nom, positions exactes", async () => {
+    const classify = truncating(512);
+    const spans = await recognizeSegments(text, classify, { countTokens, maxTokens: 512 });
+    expect(slices(text, spans)).toEqual(["Chinwe Adeyemi"]);
+    expect(classify.calls.length).toBeGreaterThan(1);
+    expect(classify.calls.every((call) => countTokens(call) <= 512)).toBe(true);
+  });
+
+  it("ne change rien à un segment qui tient dans la fenêtre", async () => {
+    const short = "Rapport de Chinwe Adeyemi, rien d'autre.";
+    const classify = truncating(512);
+    const spans = await recognizeSegments(short, classify, { countTokens, maxTokens: 512 });
+    expect(classify.calls).toEqual([short]);
+    expect(slices(short, spans)).toEqual(["Chinwe Adeyemi"]);
+  });
+
+  it("fitSegments couvre tout le segment, sans trou, chaque partie dans la fenêtre", () => {
+    const parts = fitSegments({ offset: 40, text }, countTokens, 64, 30);
+    expect(parts.length).toBeGreaterThan(5);
+    expect(parts[0]!.offset).toBe(40);
+    expect(parts.at(-1)!.offset + parts.at(-1)!.text.length).toBe(40 + text.length);
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i]!;
+      expect(text.slice(p.offset - 40, p.offset - 40 + p.text.length)).toBe(p.text);
+      expect(countTokens(p.text)).toBeLessThanOrEqual(64);
+      if (i > 0)
+        expect(p.offset).toBeLessThanOrEqual(parts[i - 1]!.offset + parts[i - 1]!.text.length);
+    }
+  });
+
+  it("refuse plutôt que de tronquer un segment minimal qui dépasse encore", () => {
+    expect(() => fitSegments({ offset: 0, text: "x".repeat(20) }, () => 99, 10)).toThrow(/dense/);
   });
 });

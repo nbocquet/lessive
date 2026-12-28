@@ -118,6 +118,7 @@ Lessive traite votre texte dans votre navigateur, sans l'envoyer à un serveur d
 - La version en ligne fournit `camembert-ner` (licence MIT, environ 114 Mo), téléchargé seulement quand vous cliquez sur « Installer le modèle fourni », puis conservé dans votre navigateur. Vous pouvez aussi charger un autre modèle depuis votre disque, par exemple DistilBERT multilingue, meilleur en anglais (voir [deploiement.md](deploiement.md)).
 - Un modèle chargé par vous reste soumis à **sa propre licence** (AFL-3.0 pour DistilBERT), que vous acceptez en le téléchargeant. Les réserves sur les données d'entraînement sont consignées dans [docs/adr/0001-modele-ner.md](adr/0001-modele-ner.md).
 - Ces modèles ont été entraînés sur des textes de presse et d'encyclopédie, pas sur des courriels : ils se comportent moins bien sur un style très informel (minuscules, prénoms seuls, abréviations).
+- Le modèle lit au plus 512 jetons à la fois. Lessive découpe le texte en morceaux d'environ 1 000 caractères et redécoupe ceux qui dépassent cette limite (journaux, identifiants, empreintes, emojis) : aucune fin de morceau n'est ignorée. Un modèle dont le tokeniseur ne déclare pas sa limite est lu sans ce contrôle.
 
 ## 8. L'état du projet
 
