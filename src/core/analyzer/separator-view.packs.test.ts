@@ -141,4 +141,41 @@ describe("identifiants aux séparateurs inhabituels avec les packs livrés (cons
       ["CREDIT_CARD", "4111 1111\n1111 1111"],
     ]);
   });
+
+  it("une détection d'origine qui exige un contexte absent n'écarte rien, même validée", async () => {
+    const rules: ActiveRule[] = [
+      {
+        globalId: "essai/reference",
+        packId: "essai",
+        rule: {
+          kind: "pattern",
+          id: "reference",
+          entityType: "FR_SIREN",
+          score: 0.9,
+          pattern: "(?<![0-9])[0-9]{4} [0-9]{5}(?![0-9])",
+          validator: "fr_siren_luhn",
+          context: { words: { fr: ["siren"], en: ["siren"] }, required: true },
+        },
+      },
+      {
+        globalId: "essai/carte",
+        packId: "essai",
+        rule: {
+          kind: "pattern",
+          id: "carte",
+          entityType: "CREDIT_CARD",
+          score: 0.6,
+          pattern: "(?<![0-9])[0-9]{4}(?: [0-9]{4}){3}(?![0-9])",
+          validator: "luhn",
+        },
+      },
+    ];
+    // Carte d'essai coupée par un saut de ligne ; « 0006 00007 » passe aussi la clé du SIREN. Le
+    // mot de contexte est présent dans le texte, mais loin : la référence est écartée ensuite.
+    const text = `Aucun SIREN.${" Texte.".repeat(20)}\nCarte 4111 1111\n1111 0006 00007.`;
+    const result = await createAnalyzer(rules).analyze(text);
+    expect(result.detections.map((d) => [d.entityType, text.slice(d.start, d.end)])).toEqual([
+      ["CREDIT_CARD", "4111 1111\n1111 0006"],
+    ]);
+  });
 });

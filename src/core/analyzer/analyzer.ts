@@ -180,9 +180,10 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
    * sur le texte analysé. Seules les détections qui traversent un caractère normalisé s'ajoutent :
    * les autres sont déjà trouvées. Une détection d'une copie qui chevauche en partie une détection
    * sûre (texte d'origine ou première copie) est écartée : validée, elle l'évincerait et laisserait
-   * des chiffres en clair. Est sûre une détection validée par sa clé ; pour une lecture non validée,
-   * aussi une détection au-dessus du seuil dont la règle n'exige pas de contexte (le contexte n'est
-   * appliqué qu'ensuite). Une détection non validée n'écarte jamais une lecture validée.
+   * des chiffres en clair. Une détection dont la règle exige un contexte n'est jamais sûre ici (le
+   * contexte n'est appliqué qu'ensuite et peut manquer). Sinon, est sûre une détection validée par
+   * sa clé, et pour une lecture non validée, aussi une détection au-dessus du seuil. Une détection
+   * non validée n'écarte jamais une lecture validée.
    */
   async function separatorPass(
     text: string,
@@ -196,10 +197,8 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
     const kept = found.filter((d) => SEPARATOR_ENTITY_TYPES.has(d.entityType));
     const blocks = (k: Detection, d: Detection, range: TextRange): boolean =>
       partiallyOverlaps(range, k) &&
-      (k.validated === true ||
-        (d.validated !== true &&
-          k.score >= minScore &&
-          rulesById.get(k.recognizerId)?.context?.required !== true));
+      rulesById.get(k.recognizerId)?.context?.required !== true &&
+      (k.validated === true || (d.validated !== true && k.score >= minScore));
     const out: Detection[] = [];
     for (const joinLines of [false, true]) {
       const view = separatorView(text, signal, { joinLines });
