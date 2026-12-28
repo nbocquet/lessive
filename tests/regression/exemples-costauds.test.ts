@@ -84,6 +84,8 @@ const MUST_DETECT: Record<Name, ReadonlyArray<readonly [EntityType, string]>> = 
     ["SECRET", "Zt4$kP9vN2wQ"],
     ["SECRET", "Rm8#xYc41Lbd"],
     ["SECRET", "Xp3!mWv88Qzr"],
+    ["SECRET", "svc_orders:Hq7!dLw29xZ"],
+    ["USERNAME", "pengelmann"],
     ["PERSON", "Romain Valtier"],
     ["PERSON", "Priscille Engelmann"],
   ],
@@ -269,6 +271,30 @@ describe("exemple 08 : variantes d'une même personne", () => {
     expect(
       session.entities().filter((e) => e.entityType === "PERSON").length,
     ).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe("exemples 08 et 10 : constats #72, #73 et #74", () => {
+  it("exemple 10 : ni le mot de passe de l'URL de connexion, ni le nom du chemin, ni celui de sudo ne fuient", async () => {
+    const { text, detections } = await analyze("10-ticket-incident-technique.md");
+    const out = transform(
+      text,
+      detections,
+      { mode: "masking", defaultOperator: "mask" },
+      undefined,
+    ).text;
+    for (const secret of ["Hq7!", "dLw29xZ", "pengelmann", "Xp3!mWv88Qzr"]) {
+      expect(out, secret).not.toContain(secret);
+    }
+    // PWD n'est plus un mot de passe : la clé reste lisible, seul le compte du chemin est remplacé.
+    expect(out).toMatch(/PWD=\/home\/[^\s;]+ ; USER=root ;/u);
+  });
+
+  it("exemple 08 : « Re: » d'un objet reste lisible, CMARTIN reste détecté", async () => {
+    const { text, detections } = await analyze("08-fil-courriels-incident.txt");
+    const found = detections.map((d) => text.slice(d.start, d.end));
+    expect(found).not.toContain("Re:");
+    expect(found).toContain("CMARTIN");
   });
 });
 

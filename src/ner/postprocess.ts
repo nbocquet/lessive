@@ -442,6 +442,55 @@ export interface SegmentedOptions {
   /** Score moyen minimal d'une entité (défaut 0). */
   minScore?: number;
   signal?: AbortSignal;
+  /**
+   * Nombre de jetons du modèle pour un texte, jetons spéciaux compris. Avec `maxTokens`, un segment
+   * qui dépasse est redécoupé avant d'être classé : le pipeline tronquerait sinon la fin du segment
+   * sans le dire, et les entités qui s'y trouvent seraient perdues.
+   */
+  countTokens?: (text: string) => number;
+  /** Jetons acceptés par le modèle en un appel, jetons spéciaux compris (512 pour CamemBERT). */
+  maxTokens?: number;
+}
+
+/** Plus petit segment redécoupé : 20 unités tiennent toujours dans la fenêtre d'un modèle. */
+const MIN_SEGMENT_CHARS = 20;
+
+/**
+ * Segments qui tiennent dans la fenêtre du modèle. Un segment trop dense (journaux, identifiants,
+ * empreintes, emojis) est redécoupé, avec recouvrement, à une taille proportionnelle à son excès.
+ */
+export function fitSegments(
+  segment: Segment,
+  countTokens: (text: string) => number,
+  maxTokens: number,
+  overlap: number = DEFAULT_SEGMENT_OVERLAP,
+): Segment[] {
+  const length = segment.text.length;
+  const tokens = countTokens(segment.text);
+  if (tokens <= maxTokens || length <= MIN_SEGMENT_CHARS) {
+    if (tokens > maxTokens) {
+      throw new Error("Segment trop dense pour la fenêtre du modèle NER.");
+    }
+    return [segment];
+  }
+  const target = Math.floor((length * maxTokens * 0.9) / tokens);
+  const maxChars = Math.max(MIN_SEGMENT_CHARS, Math.min(length - 1, target));
+  // Recouvrement dense : ne pas avancer au mot suivant, qui pourrait être au milieu du nom.
+  const stride = Math.max(1, Math.min(Math.floor(maxChars / 3), maxChars - overlap));
+  const parts: Segment[] = [];
+  for (let start = 0; start < length; start += stride) {
+    const end = Math.min(length, start + maxChars);
+    parts.push(
+      ...fitSegments(
+        { offset: segment.offset + start, text: segment.text.slice(start, end) },
+        countTokens,
+        maxTokens,
+        overlap,
+      ),
+    );
+    if (end === length) break;
+  }
+  return parts;
 }
 
 /**
@@ -463,24 +512,33 @@ export function yieldToEventLoop(): Promise<void> {
 /**
  * Segmente, classe chaque segment, localise les entités, recale les positions sur le texte complet
  * et dédoublonne le recouvrement. Vérifie `signal` entre les segments (levée d'`AbortError`).
+ * Avec `countTokens` et `maxTokens`, aucun segment ne dépasse la fenêtre du modèle.
  */
 export async function recognizeSegments(
   text: string,
   classify: Classifier,
   options: SegmentedOptions = {},
 ): Promise<NerSpan[]> {
-  const { signal, minScore = 0 } = options;
+  const { signal, minScore = 0, countTokens, maxTokens } = options;
   const all: NerSpan[] = [];
   for (const segment of segmentText(text, options.maxChars, options.overlap)) {
     if (signal?.aborted) throw new AbortError();
     if (segment.text.trim() === "") continue;
-    const tokens = await classify(segment.text);
-    const { spans } = locateGroups(segment.text, groupRawTokens(tokens));
-    for (const s of spans) {
-      if (s.score < minScore) continue;
-      all.push({ ...s, start: s.start + segment.offset, end: s.end + segment.offset });
+    const parts =
+      countTokens && maxTokens
+        ? fitSegments(segment, countTokens, maxTokens, options.overlap)
+        : [segment];
+    for (const part of parts) {
+      if (signal?.aborted) throw new AbortError();
+      if (part.text.trim() === "") continue;
+      const tokens = await classify(part.text);
+      const { spans } = locateGroups(part.text, groupRawTokens(tokens));
+      for (const s of spans) {
+        if (s.score < minScore) continue;
+        all.push({ ...s, start: s.start + part.offset, end: s.end + part.offset });
+      }
+      await yieldToEventLoop();
     }
-    await yieldToEventLoop();
   }
   if (signal?.aborted) throw new AbortError();
   return filterContextualFalsePositives(text, dedupeSpans(all));

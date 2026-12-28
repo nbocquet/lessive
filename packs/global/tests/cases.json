@@ -1327,6 +1327,632 @@
           "value": "qzvalice+service@example.org"
         }
       ]
+    },
+    {
+      "id": "url-credentials-postgres",
+      "language": "fr",
+      "text": "Connexion : postgres://svc_orders:Hq7!dLw29xZ@db.example.internal:5432/orders",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "svc_orders:Hq7!dLw29xZ"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-mysql-arobase-deux-points-pourcent-barre",
+      "language": "fr",
+      "text": "DSN mysql://root:p@ss:w/rd%40x@10.0.0.5/db",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "root:p@ss:w/rd%40x"
+        },
+        {
+          "type": "IP_ADDRESS",
+          "value": "10.0.0.5"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-redis-sans-utilisateur",
+      "language": "fr",
+      "text": "cache : redis://:s3cret%40Pw!@cache.example.internal:6379/0",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": ":s3cret%40Pw!"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-amqp",
+      "language": "en",
+      "text": "broker amqp://guest:Zk9$mQ2xLp@mq.example.internal/vhost",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "guest:Zk9$mQ2xLp"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-negatif-sans-mot-de-passe",
+      "language": "fr",
+      "text": "Bases : postgres://db.example.internal:5432/orders et redis://cache.example.internal:6379",
+      "expect": []
+    },
+    {
+      "id": "url-credentials-hote-port-chemin-avec-arobase-masque-par-prudence",
+      "language": "fr",
+      "text": "Voir mysql://host.example.internal:3306/users/bob@exemple.org",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "host.example.internal:3306/users/bob"
+        }
+      ]
+    },
+    {
+      "id": "email-accent-partie-locale",
+      "language": "fr",
+      "text": "Écrire à jéan.dupont@example.ch ou éric.müller@example.org.",
+      "expect": [
+        {
+          "type": "EMAIL",
+          "value": "jéan.dupont@example.ch"
+        },
+        {
+          "type": "EMAIL",
+          "value": "éric.müller@example.org"
+        }
+      ]
+    },
+    {
+      "id": "email-domaine-international",
+      "language": "fr",
+      "text": "Contact : jean.dupont@exämple.ch ou info@bücher.example.",
+      "expect": [
+        {
+          "type": "EMAIL",
+          "value": "jean.dupont@exämple.ch"
+        },
+        {
+          "type": "EMAIL",
+          "value": "info@bücher.example"
+        }
+      ]
+    },
+    {
+      "id": "email-negatif-sans-partie-locale",
+      "language": "fr",
+      "text": "Contactez @exemple.ch ou jean@ sans suite.",
+      "expect": []
+    },
+    {
+      "id": "iban-minuscules-groupe",
+      "language": "fr",
+      "text": "iban ch93 0076 2011 6238 5295 7",
+      "expect": [
+        {
+          "type": "IBAN",
+          "value": "ch93 0076 2011 6238 5295 7"
+        }
+      ]
+    },
+    {
+      "id": "iban-minuscules-compact",
+      "language": "fr",
+      "text": "virement vers ch9300762011623852957 demain",
+      "expect": [
+        {
+          "type": "IBAN",
+          "value": "ch9300762011623852957"
+        }
+      ]
+    },
+    {
+      "id": "iban-minuscules-negatif-cle-invalide",
+      "language": "fr",
+      "text": "iban ch94 0076 2011 6238 5295 7 et ref ab12cdefghijklmnop",
+      "expect": []
+    },
+    {
+      "id": "login-negatif-journal-crochet-quelconque-1",
+      "language": "fr",
+      "text": "Objet : Re: [urgent] incident sur la passerelle",
+      "expect": []
+    },
+    {
+      "id": "login-negatif-journal-crochet-quelconque-2",
+      "language": "fr",
+      "text": "Voir la note [1] en bas de page",
+      "expect": []
+    },
+    {
+      "id": "login-negatif-journal-crochet-quelconque-3",
+      "language": "fr",
+      "text": "Statut du ticket [urgent] à confirmer",
+      "expect": []
+    },
+    {
+      "id": "login-negatif-journal-crochet-quelconque-4",
+      "language": "fr",
+      "text": "Objet : TR: Fwd: [ext] suite de la réunion",
+      "expect": []
+    },
+    {
+      "id": "login-journal-acces-apres-correction",
+      "language": "en",
+      "text": "198.51.100.18 - fdiagne [03/Dec/2026:06:31:07 +0100] \"GET / HTTP/1.1\" 200 12",
+      "expect": [
+        {
+          "type": "USERNAME",
+          "value": "fdiagne"
+        },
+        {
+          "type": "IP_ADDRESS",
+          "value": "198.51.100.18"
+        }
+      ]
+    },
+    {
+      "id": "secret-pwd-chemin-negatif",
+      "language": "fr",
+      "text": "PWD=/var/www/app\nOLDPWD=/var/www\nPWD=~/travail",
+      "expect": []
+    },
+    {
+      "id": "secret-pwd-cle-composee",
+      "language": "fr",
+      "text": "DB_PWD=Hq7!dLw29xZ",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "Hq7!dLw29xZ"
+        }
+      ]
+    },
+    {
+      "id": "secret-passwd-majuscules",
+      "language": "fr",
+      "text": "PASSWD=Xp3!mWv88Qzr",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "Xp3!mWv88Qzr"
+        }
+      ]
+    },
+    {
+      "id": "secret-password-minuscules",
+      "language": "en",
+      "text": "password=Rm8#xYc41Lbd",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "Rm8#xYc41Lbd"
+        }
+      ]
+    },
+    {
+      "id": "secret-pwd-seul-avec-valeur",
+      "language": "fr",
+      "text": "pwd=Xp3!mWv88Qzr",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "Xp3!mWv88Qzr"
+        }
+      ]
+    },
+    {
+      "id": "login-chemin-home-linux",
+      "language": "en",
+      "text": "File \"/home/pengelmann/orders/app/db.py\", line 88",
+      "expect": [
+        {
+          "type": "USERNAME",
+          "value": "pengelmann"
+        }
+      ]
+    },
+    {
+      "id": "login-chemin-users-macos",
+      "language": "fr",
+      "text": "ouvrir /Users/jdupont/Library/Logs/app.log",
+      "expect": [
+        {
+          "type": "USERNAME",
+          "value": "jdupont"
+        }
+      ]
+    },
+    {
+      "id": "login-chemin-users-windows",
+      "language": "fr",
+      "text": "Fichier C:\\Users\\mleroy\\Documents\\notes.txt et D:/Users/mleroy.x/bureau",
+      "expect": [
+        {
+          "type": "USERNAME",
+          "value": "mleroy"
+        },
+        {
+          "type": "USERNAME",
+          "value": "mleroy.x"
+        }
+      ]
+    },
+    {
+      "id": "login-chemin-pwd-env",
+      "language": "fr",
+      "text": "PWD=/home/cmartin/app et OLDPWD=/home/cmartin.",
+      "expect": [
+        {
+          "type": "USERNAME",
+          "value": "cmartin"
+        },
+        {
+          "type": "USERNAME",
+          "value": "cmartin"
+        }
+      ]
+    },
+    {
+      "id": "login-chemin-negatif-profils-partages-et-gabarits",
+      "language": "fr",
+      "text": "/Users/Shared/data, C:\\Users\\Public\\Documents, /home/<utilisateur>/app, /opt/app/home/x et ~/home/y",
+      "expect": []
+    },
+    {
+      "id": "login-sudo-journal",
+      "language": "en",
+      "text": "Dec  3 06:44:51 web-02 sudo: pengelmann : TTY=pts/0 ; PWD=/home/pengelmann ; USER=root ; COMMAND=/bin/ls",
+      "expect": [
+        {
+          "type": "USERNAME",
+          "value": "pengelmann"
+        },
+        {
+          "type": "USERNAME",
+          "value": "pengelmann"
+        }
+      ]
+    },
+    {
+      "id": "login-compte-systeme-negatif",
+      "language": "fr",
+      "text": "USER=root puis user=www-data et login=nobody",
+      "expect": []
+    },
+    {
+      "id": "login-compte-proche-systeme",
+      "language": "fr",
+      "text": "USER=rootsvc",
+      "expect": [
+        {
+          "type": "USERNAME",
+          "value": "rootsvc"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-http-reste-une-url-entiere",
+      "language": "fr",
+      "text": "Dépôt https://deploy:Tk4nR8vWq@git.example.org/repo.git?token=abc123def",
+      "expect": [
+        {
+          "type": "URL",
+          "value": "https://deploy:Tk4nR8vWq@git.example.org/repo.git?token=abc123def"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-http-chemin-avec-courriel",
+      "language": "en",
+      "text": "https://u:pw9@host.example.org/users/bob@example.com",
+      "expect": [
+        {
+          "type": "URL",
+          "value": "https://u:pw9@host.example.org/users/bob@example.com"
+        }
+      ]
+    },
+    {
+      "id": "secret-pwd-tilde-collee-reste-un-mot-de-passe",
+      "language": "fr",
+      "text": "pwd: ~Kx9!vL2pQ",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "~Kx9!vL2pQ"
+        }
+      ]
+    },
+    {
+      "id": "secret-db-pwd-valeur-a-barre",
+      "language": "fr",
+      "text": "DB_PWD=/9xKw+Lm2Qa==",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "/9xKw+Lm2Qa=="
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-diese-et-point-exclamation",
+      "language": "fr",
+      "text": "postgres://u:Q7#z9!@db.example.org/db",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "u:Q7#z9!"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-diese-avec-parametre",
+      "language": "fr",
+      "text": "postgres://u:Q7#z9!@db.example.org/db?sslmode=require",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "u:Q7#z9!"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-diese-au-milieu",
+      "language": "fr",
+      "text": "postgres://svc:pa#Ss9x@db.example.ch/app",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "svc:pa#Ss9x"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-chiffres-puis-barre",
+      "language": "fr",
+      "text": "postgres://svc:12345/ab@db.example.ch/app",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "svc:12345/ab"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-http-parentheses",
+      "language": "en",
+      "text": "https://u:Ab7(foo)Z@db.example.org/db",
+      "expect": [
+        {
+          "type": "URL",
+          "value": "https://u:Ab7(foo)Z@db.example.org/db"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-http-puis-postgres-separes-par-virgule",
+      "language": "en",
+      "text": "https://u:Ab7(foo)Z@db.example.org/db,postgres://svc:Zk9mQ2xLp@db2.example.org/x",
+      "expect": [
+        {
+          "type": "URL",
+          "value": "https://u:Ab7(foo)Z@db.example.org/db"
+        },
+        {
+          "type": "SECRET",
+          "value": "svc:Zk9mQ2xLp"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-deux-urls-separees-par-virgule",
+      "language": "fr",
+      "text": "postgres://a:Zk9mQ2xLp@h1.example.org/x,postgres://b:Lm4nP8qRs@h2.example.org/y",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "a:Zk9mQ2xLp"
+        },
+        {
+          "type": "SECRET",
+          "value": "b:Lm4nP8qRs"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-pourcentages",
+      "language": "fr",
+      "text": "postgres://u:p%23w%3F%20x@db.example.org/db",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "u:p%23w%3F%20x"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-hote-ipv6",
+      "language": "fr",
+      "text": "redis://u:Zk9mQ2xLp@[::1]:6379/0",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "u:Zk9mQ2xLp"
+        },
+        {
+          "type": "IP_ADDRESS",
+          "value": "::1"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-negatif-sans-mot-de-passe-courriel-plus-loin",
+      "language": "fr",
+      "text": "postgres://db.example.org/db contactez ops@example.org",
+      "expect": [
+        {
+          "type": "EMAIL",
+          "value": "ops@example.org"
+        }
+      ]
+    },
+    {
+      "id": "email-negatif-sans-schema-valide-reste-un-courriel",
+      "language": "fr",
+      "text": "Journal : ://contact:alice@example.org",
+      "expect": [
+        {
+          "type": "EMAIL",
+          "value": "alice@example.org"
+        }
+      ]
+    },
+    {
+      "id": "secret-pwd-deux-points-chemin-ressemblant",
+      "language": "fr",
+      "text": "pwd: /Alpha9/Beta7",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "/Alpha9/Beta7"
+        }
+      ]
+    },
+    {
+      "id": "secret-pwd-entre-guillemets-chemin-ressemblant",
+      "language": "fr",
+      "text": "pwd: \"/Alpha9/Beta7\"",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "/Alpha9/Beta7"
+        }
+      ]
+    },
+    {
+      "id": "secret-pwd-variable-repertoire-negatif",
+      "language": "fr",
+      "text": "PWD=/Alpha9/Beta7\nOLDPWD=/Alpha9/Beta7",
+      "expect": []
+    },
+    {
+      "id": "login-chemin-comptes-unicode",
+      "language": "fr",
+      "text": "/Users/Élodie/Documents et C:\\Users\\Zoë\\bureau",
+      "expect": [
+        {
+          "type": "USERNAME",
+          "value": "Élodie"
+        },
+        {
+          "type": "USERNAME",
+          "value": "Zoë"
+        }
+      ]
+    },
+    {
+      "id": "login-chemin-profils-partages-seulement-la-ou-ils-existent",
+      "language": "fr",
+      "text": "/home/public/x et /home/Shared/x et /Users/Public/x et C:\\Users\\Shared\\x",
+      "expect": [
+        {
+          "type": "USERNAME",
+          "value": "public"
+        },
+        {
+          "type": "USERNAME",
+          "value": "Shared"
+        },
+        {
+          "type": "USERNAME",
+          "value": "Public"
+        },
+        {
+          "type": "USERNAME",
+          "value": "Shared"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-login-pointe-chiffres-puis-barre",
+      "language": "fr",
+      "text": "postgres://app.user:12345/fauxSecret@db.example.org/db",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "app.user:12345/fauxSecret"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-login-pointe-chiffres-puis-barre-bis",
+      "language": "fr",
+      "text": "postgres://jean.dupont:12345/ab@db.example.ch/app",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "jean.dupont:12345/ab"
+        }
+      ]
+    },
+    {
+      "id": "url-credentials-https-dans-le-mot-de-passe",
+      "language": "fr",
+      "text": "postgres://u:demohttps://v9@db.example.org/db",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "u:demohttps://v9"
+        }
+      ]
+    },
+    {
+      "id": "secret-pwd-casse-melangee",
+      "language": "fr",
+      "text": "pWd=Faux9!abc",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "Faux9!abc"
+        }
+      ]
+    },
+    {
+      "id": "login-chemin-windows-majuscules",
+      "language": "fr",
+      "text": "C:\\USERS\\fiction\\Documents",
+      "expect": [
+        {
+          "type": "USERNAME",
+          "value": "fiction"
+        }
+      ]
+    },
+    {
+      "id": "url-secret-vide-defensif",
+      "text": "postgres://zorgubl:@db.example.org/db",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "zorgubl:"
+        }
+      ]
+    },
+    {
+      "id": "url-secret-slash-avant-deux-points",
+      "text": "postgres://team/zorgubl:Qx7zorp9@db.example.org/db",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "team/zorgubl:Qx7zorp9"
+        }
+      ]
     }
   ]
 }
