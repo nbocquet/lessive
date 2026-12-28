@@ -73,7 +73,7 @@ Le CLI traite **ligne par ligne**, sans contexte entre lignes : un nom sur une l
 - Nom coupé par un saut de ligne (`Aïcha` / `Tounkara`, message 11).
 - Organisation qui contient un prénom (`Camille Voyages Sàrl`, `Fondation Sainte-Claire`).
 - Communes peu connues : Gingins, Duillier, Arzier-Le Muids, Prévessin-Moëns, Ferney-Voltaire, Saint-Cergue.
-- `Objet : Re: [urgent] …` : voir plus bas.
+- `Objet : Re: [urgent] …` : la ligne ressemble à un journal d'accès sans en être un ; `Re:` reste lisible.
 
 **Règles seules (texte entier).** Courriels, téléphones suisses et français, IDE, SIRET, IBAN, adresses IPv4 et IPv6, URL et dates sont remplacés. Les dix personnes sont repérées par leur nom complet. `DUPONT Jean` se rattache à `Jean Dupont` (repère « à vérifier »), `Camille Martin` et `Claire Martin` restent deux personnes, et `CMARTIN` ne se rattache ni à l'une ni à l'autre (repère à part, à vérifier). `Madame Martin` et `M. Martin` reçoivent un seul repère `Martin`, séparé des deux personnes (le moteur ne devine pas laquelle), à rattacher à la main ; `C. Martin` laisse l'initiale en clair. Aucun lieu ni organisation : `Nyon`, `Genève`, `Gingins`, `Transcôtière SA`, `Datalpe Sàrl` restent lisibles. `Camille Voyages` et `Arzier-Le Muids` sont pris pour des personnes.
 
@@ -81,7 +81,6 @@ Le CLI traite **ligne par ligne**, sans contexte entre lignes : un nom sur une l
 
 **Faux positifs connus.**
 
-- Sur une ligne `Objet : Re: [urgent] …`, `Re:` est pris pour un identifiant de connexion (`[LOGIN]`) : la forme ressemble à la ligne d'un journal d'accès (`hôte utilisateur [date]`), la règle de journal d'accès s'applique ([#73](https://github.com/nbocquet/lessive/issues/73)).
 - Avec le modèle, `TR:` et `INC-2026-1121-07` sont parfois pris pour des lieux ou des organisations dans les objets.
 - En `clean` ligne par ligne, `Fondation Sainte-Claire` devient `Fondation Sainte-PERSONNE_nnn` dans les objets : `Claire` est lu comme le prénom de la cheffe de projet.
 
@@ -110,12 +109,12 @@ Le CLI traite **ligne par ligne**, sans contexte entre lignes : un nom sur une l
 
 - Mots de passe sous cinq formes : `password:`, `DB_PASSWORD=`, `SMTP_PASSWORD=`, `mot de passe :`, et le mot de passe dans une URL de connexion (`postgres://svc_orders:…@db-primary…`).
 - Jetons sans forme connue : `PAYMENT_API_TOKEN=…`, `INTERNAL_API_KEY: …`, `Authorization: Bearer …` (chaînes hexadécimales).
-- Logins par contexte (`user=fdiagne`, `Accepted publickey for rvaltier`, `Invalid user oracle`), logins sans contexte (`orders-worker`, `svc_orders`, chemin `/home/pengelmann/…`).
+- Logins par contexte (`user=fdiagne`, `Accepted publickey for rvaltier`, `Invalid user oracle`), logins sans contexte (`orders-worker`, `svc_orders`), compte dans un chemin `/home/pengelmann/…`.
 - Noms d'hôtes internes (`db-primary.internal.example.org`, `web-02.prod.example.org`), adresses privées, plage `198.51.100.0/24`.
 - Données de clients dans un journal : nom, téléphone, IBAN, courriel.
 - `PWD=/home/pengelmann` dans une ligne `sudo`.
 
-**Règles seules.** Courriels, IBAN, téléphones, adresses IP (dont la plage), URL avec schéma, dates ISO et syslog, les quatre mots de passe de forme `mot-clé : valeur` et les logins par contexte (`user=`, SSH, nginx) sont remplacés. Les personnes à nom complet sont repérées. **Restent en clair :** les trois jetons hexadécimaux, les noms d'hôtes sans schéma (`db-primary.internal.example.org`, `web-02…`, `cache-01…`, `smtp…`), `svc_orders`, `pengelmann` hors contexte, `rvaltier` dans la ligne d'en-tête et `deploy` dans `New session 4412 of user deploy`, `Fatou`, `Dylan` et `Priscille` seuls. **Le mot de passe de l'URL de connexion est mal traité ([#72](https://github.com/nbocquet/lessive/issues/72))** : le motif de courriel prend `dLw29xZ@db-primary.internal.example.org` pour une adresse, il reste donc `svc_orders:Hq7!` en clair devant le repère `[EMAIL]`. `PWD=/home/pengelmann` est lu comme un mot de passe (`[SECRET]`), faux positif utile à connaître ([#74](https://github.com/nbocquet/lessive/issues/74)). `Facturation Commandes` est pris pour une personne.
+**Règles seules.** Courriels, IBAN, téléphones, adresses IP (dont la plage), URL avec schéma, dates ISO et syslog, les quatre mots de passe de forme `mot-clé : valeur` et les logins par contexte (`user=`, SSH, nginx) sont remplacés. Les personnes à nom complet sont repérées. **Restent en clair :** les trois jetons hexadécimaux, les noms d'hôtes sans schéma (`db-primary.internal.example.org`, `web-02…`, `cache-01…`, `smtp…`), `svc_orders`, `rvaltier` dans la ligne d'en-tête et `deploy` dans `New session 4412 of user deploy`, `Fatou`, `Dylan` et `Priscille` seuls. Le segment `svc_orders:Hq7!dLw29xZ` de l'URL de connexion est remplacé en entier (`[SECRET]`, l'hôte reste lisible) et `PWD=/home/pengelmann` n'est plus pris pour un mot de passe : le nom d'utilisateur du chemin et celui de la ligne `sudo` sont remplacés (`[LOGIN]`), `USER=root` reste lisible (compte système). `Facturation Commandes` est pris pour une personne.
 
 **Avec le modèle.** Les prénoms seuls, `@rvaltier` et `pengelmann` (dans la ligne `sudo`) sont remplacés. Faux positifs : `Bearer`, la clé YAML `redis:`, `yaml` après les ``` d'un bloc de code et `Cause` pris pour des personnes, `SRE` et le dossier `/home/pengelmann` (le nom d'utilisateur dans un chemin) pour des organisations, `Lausanne` et le titre « État » pour des lieux. Les jetons hexadécimaux, les noms d'hôtes, `svc_orders` et `deploy` restent en clair.
 

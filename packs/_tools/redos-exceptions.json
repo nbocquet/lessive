@@ -2,6 +2,10 @@
   "comment": "Règles dispensées du contrôle statique ReDoS après relecture humaine. Chaque exception reste soumise au test de durée sur entrées adverses. Ajouter une exception exige une justification et une relecture.",
   "exceptions": [
     {
+      "rule": "global/email",
+      "reason": "Mêmes bornes que la version ASCII (partie locale {0,63}, étiquettes {0,61}) ; seules les classes passent à \\p{L}\\p{M}\\p{N} pour les adresses accentuées. Le détecteur abandonne sur la répétition d'étiquettes avec ces classes Unicode volumineuses, sans prouver de risque. Le point sépare les étiquettes (aucune ambiguïté de découpage) et le test de durée sur entrées adverses reste actif."
+    },
+    {
       "rule": "global/ipv4",
       "reason": "Alternatives d'octets toutes bornées (au plus 3 chiffres), répétition {3} fixe, aucun quantificateur non borné. Le détecteur abandonne (hitMaxSteps) sans prouver de risque."
     },

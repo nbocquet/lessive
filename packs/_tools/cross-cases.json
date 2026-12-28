@@ -412,6 +412,37 @@
           "value": "paul.martin@example.ch"
         }
       ]
+    },
+    {
+      "id": "extrait-ticket-technique-secrets-chemins-et-objet",
+      "language": "fr",
+      "text": "Variables du pod :\nDB_PASSWORD=Hq7!dLw29xZ\nPWD=/home/pengelmann/app\nOLDPWD=/home/pengelmann\nDSN postgres://svc_orders:Xp3!mWv88Qzr@db.example.internal:5432/orders\nsudo: pengelmann : TTY=pts/0 ; PWD=/home/pengelmann ; USER=root ; COMMAND=/bin/ls\nObjet : Re: [urgent] incident, voir la note [1]",
+      "expectAll": [
+        {
+          "type": "SECRET",
+          "value": "Hq7!dLw29xZ"
+        },
+        {
+          "type": "USERNAME",
+          "value": "pengelmann"
+        },
+        {
+          "type": "USERNAME",
+          "value": "pengelmann"
+        },
+        {
+          "type": "SECRET",
+          "value": "svc_orders:Xp3!mWv88Qzr"
+        },
+        {
+          "type": "USERNAME",
+          "value": "pengelmann"
+        },
+        {
+          "type": "USERNAME",
+          "value": "pengelmann"
+        }
+      ]
     }
   ]
 }

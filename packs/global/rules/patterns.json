@@ -5,8 +5,9 @@
       "id": "email",
       "entityType": "EMAIL",
       "score": 0.9,
-      "pattern": "(?<![\\w.%+-])[A-Za-z0-9][A-Za-z0-9._%+-]{0,63}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\\.[A-Za-z]{2,24}(?![\\w-])",
-      "description": "Adresse électronique (forme usuelle de la RFC 5322, sans les formes exotiques)."
+      "pattern": "(?<![\\p{L}\\p{M}\\p{N}_.%+-])(?<!://[^\\s:/?#@]{0,64}:(?!\\d{1,5}(?:/|$))[^\\s?#]{0,128})[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]{0,63}@[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?(?:\\.[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?)*\\.[\\p{L}\\p{M}]{2,24}(?![\\p{L}\\p{M}\\p{N}_-])",
+      "flags": "u",
+      "description": "Adresse électronique (forme usuelle de la RFC 5322, sans les formes exotiques), lettres accentuées et domaines internationalisés admis. Le segment utilisateur:mot de passe d'une URL de connexion n'est pas un courriel (règle url-credentials)."
     },
     {
       "kind": "pattern",
@@ -53,6 +54,7 @@
       "entityType": "IBAN",
       "score": 0.5,
       "pattern": "(?<![A-Za-z0-9])[A-Z]{2}\\d{2}[A-Z0-9]{11,30}(?![A-Za-z0-9])",
+      "flags": "i",
       "validator": "iban_mod97",
       "description": "IBAN de tout pays, forme compacte, validé par modulo 97 (ISO 13616)."
     },
@@ -62,6 +64,7 @@
       "entityType": "IBAN",
       "score": 0.5,
       "pattern": "(?<![A-Za-z0-9])[A-Z]{2}\\d{2}(?:[ \\u00a0\\u202f][A-Z0-9]{4}){2,7}(?:[ \\u00a0\\u202f][A-Z0-9]{1,3})?(?![A-Za-z0-9])",
+      "flags": "i",
       "validator": "iban_mod97",
       "description": "IBAN de tout pays, groupé par 4 avec espaces (ordinaires, insécables U+00A0 ou fines insécables U+202F), validé par modulo 97 (ISO 13616)."
     },
@@ -210,10 +213,36 @@
     },
     {
       "kind": "pattern",
+      "id": "url-credentials",
+      "entityType": "SECRET",
+      "score": 0.95,
+      "pattern": "(?<=[a-z][a-z0-9+.-]{1,19}://)[^\\s:/?#@]{0,64}:(?!\\d{1,5}(?:/|$))[^\\s?#]{1,128}(?=@[A-Za-z0-9._\\[\\]:-]{1,255}(?![A-Za-z0-9@]))",
+      "flags": "im",
+      "description": "Segment « utilisateur:mot de passe » d'une URL de connexion (postgres://, mysql://, redis://, amqp://, https://…) : le mot de passe peut contenir @, :, %40 et / ; la valeur s'arrête au dernier @ qui précède l'hôte."
+    },
+    {
+      "kind": "pattern",
+      "id": "username-sudo-log",
+      "entityType": "USERNAME",
+      "score": 0.8,
+      "pattern": "(?<=\\bsudo(?:\\[\\d{1,7}\\])?:[ ]{1,3})[A-Za-z0-9_][A-Za-z0-9._-]{0,31}(?=[ ]{1,3}:[ ]{1,3}(?:TTY|PWD|USER)=)",
+      "description": "Compte qui lance la commande dans une ligne de journal sudo : « sudo: X : TTY=pts/0 ; PWD=… ; USER=root ; COMMAND=… »."
+    },
+    {
+      "kind": "pattern",
+      "id": "username-home-path",
+      "entityType": "USERNAME",
+      "score": 0.8,
+      "pattern": "(?<=(?:^|[^\\w.~-])(?:/home/|/Users/|[A-Za-z]:[\\\\/]Users[\\\\/]))(?!(?:Shared|Public|Default|All|Guest)(?![\\w.-]))[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(?<!\\.)(?=$|[\\s\"'/\\\\,;:)\\]}>.])",
+      "flags": "im",
+      "description": "Nom de compte dans un chemin de profil : /home/<x>, /Users/<x>, C:\\Users\\<x>. Les profils partagés (Shared, Public, Default, All, Guest) sont ignorés."
+    },
+    {
+      "kind": "pattern",
       "id": "password-assignment",
       "entityType": "SECRET",
       "score": 0.4,
-      "pattern": "(?<=(?:password|passwd|pwd|mot[ \\u00a0\\u202f]de[ \\u00a0\\u202f]passe|mdp)[ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\"']?)(?=[^\\s\"',;]{0,63}[\\d!@#$%^&*_+=/-])[^\\s\"',;]{6,64}",
+      "pattern": "(?<=(?:(?:password|passwd|mot[ \\u00a0\\u202f]de[ \\u00a0\\u202f]passe|mdp)[ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\"']?|(?<![A-Za-z])pwd[ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\"']?(?![/~])))(?=[^\\s\"',;]{0,63}[\\d!@#$%^&*_+=/-])[^\\s\"',;]{6,64}",
       "flags": "i",
       "context": {
         "words": {
@@ -222,16 +251,16 @@
         },
         "required": true
       },
-      "description": "Valeur affectée à password=, pwd:, mot de passe :, mdp : (6 à 64 caractères dont un chiffre ou un symbole). Score bas, contexte obligatoire."
+      "description": "Valeur affectée à password=, pwd:, mot de passe :, mdp : (6 à 64 caractères dont un chiffre ou un symbole). Score bas, contexte obligatoire. « pwd » ne compte que comme mot entier et suivi d'autre chose qu'un chemin : PWD=/home/x et OLDPWD=… (répertoire courant) ne sont pas des mots de passe."
     },
     {
       "kind": "pattern",
       "id": "username-assignment",
       "entityType": "USERNAME",
       "score": 0.8,
-      "pattern": "(?<=\\b(?:user|username|user_name|userid|user_id|login|uid|account|utilisateur|identifiant)[ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\\\"']?)(?![-.]|\\d+(?![\\w.-]))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\\\[A-Za-z0-9_][A-Za-z0-9._-]*)?\\$?(?=$|[\\s\"',;:()\\[\\]{}<>])",
+      "pattern": "(?<=\\b(?:user|username|user_name|userid|user_id|login|uid|account|utilisateur|identifiant)[ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\\\"']?)(?![-.]|\\d+(?![\\w.-])|(?:root|www-data|nobody)(?![\\w.-]))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\\\[A-Za-z0-9_][A-Za-z0-9._-]*)?\\$?(?=$|[\\s\"',;:()\\[\\]{}<>])",
       "flags": "i",
-      "description": "Identifiant de connexion affecté à user=, login:, uid=, utilisateur : ou identifiant : ; jamais un mot isolé. Un courriel reste un courriel."
+      "description": "Identifiant de connexion affecté à user=, login:, uid=, utilisateur : ou identifiant : ; jamais un mot isolé. Un courriel reste un courriel. Les comptes système root, www-data et nobody (USER=root d'une ligne sudo) ne sont pas des données personnelles."
     },
     {
       "kind": "pattern",
@@ -264,9 +293,9 @@
       "id": "username-access-log",
       "entityType": "USERNAME",
       "score": 0.8,
-      "pattern": "(?<=^[^\\s]{1,64}[ ][^\\s]{1,64}[ ])(?!-[ ])[^\\s\\[\\]\\\"]{1,64}(?=[ ]\\[)",
+      "pattern": "(?<=^[^\\s]{1,64}[ ][^\\s]{1,64}[ ])(?!-[ ])[^\\s\\[\\]\\\"]{1,64}(?=[ ]\\[\\d{2}/[A-Z][a-z]{2}/\\d{4}:\\d{2}:\\d{2}:\\d{2}[ ])",
       "flags": "m",
-      "description": "Champ d'utilisateur authentifié d'un journal d'accès nginx/Apache (troisième champ, avant la date entre crochets) ; « - » signifie aucun utilisateur."
+      "description": "Champ d'utilisateur authentifié d'un journal d'accès nginx/Apache (troisième champ, avant la date entre crochets au format 03/Dec/2026:06:31:07 ; un crochet quelconque, comme « Objet : Re: [urgent] », n'est pas un journal) ; « - » signifie aucun utilisateur."
     }
   ]
 }
