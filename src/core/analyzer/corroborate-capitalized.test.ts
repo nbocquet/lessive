@@ -22,8 +22,13 @@ function det(start: number, end: number, extra: Partial<Detection> = {}): Detect
     ...extra,
   };
 }
-const caps = (start: number, end: number) =>
-  det(start, end, { recognizerId: "pk/majuscules", source: "pattern", explanation: ["suite"] });
+const caps = (start: number, end: number, score = 0.45) =>
+  det(start, end, {
+    recognizerId: "pk/majuscules",
+    source: "pattern",
+    explanation: ["suite"],
+    score,
+  });
 const isCaps = (d: Detection) => d.recognizerId === "pk/majuscules";
 
 describe("corroborateCapitalized", () => {
@@ -57,23 +62,27 @@ describe("corroborateCapitalized", () => {
     expect(out?.score).toBe(1);
   });
 
-  it("retire la suite sans tête quand le mot de tête est un prénom (« Maria de … »)", () => {
+  it("donne au nom entier le score de la suite sans tête si la tête est un prénom", () => {
     const t = "Maria de Montclar Pereira a signé.";
-    const full = caps(0, 25);
+    const full = caps(0, 25, 0.35); // pénalité de début de phrase
     const tail = caps(9, 25); // « Montclar Pereira »
-    const out = corroborateCapitalized(t, [full, tail, det(0, 5)], isCaps);
-    expect(out.map((d) => t.slice(d.start, d.end))).toEqual(["Maria de Montclar Pereira", "Maria"]);
+    const [outFull, outTail] = corroborateCapitalized(
+      t,
+      [full, tail, det(0, 5), det(18, 25)],
+      isCaps,
+    );
+    expect(outTail?.score).toBe(0.45 + CAPITALIZED_CORROBORATION_BOOST);
+    expect(outFull?.score).toBe(outTail?.score); // la suite courte reste candidate
+    expect(outFull?.explanation.join(" ")).not.toMatch(/Maria|Pereira/u);
   });
 
-  it("garde la suite sans tête quand le mot de tête n'est pas un nom (« Rapport de … »)", () => {
+  it("n'aligne pas le score quand le mot de tête n'est pas un nom (« Rapport de … »)", () => {
     const t = "Rapport de Jean-Pierre de La Fontaine";
-    const full = caps(0, 37);
+    const full = caps(0, 37, 0.35);
     const tail = caps(11, 37);
-    const out = corroborateCapitalized(t, [full, tail, det(11, 22)], isCaps);
-    expect(out.map((d) => t.slice(d.start, d.end))).toEqual([
-      "Rapport de Jean-Pierre de La Fontaine",
-      "Jean-Pierre de La Fontaine",
-      "Jean-Pierre",
-    ]);
+    const [outFull, outTail] = corroborateCapitalized(t, [full, tail, det(11, 22)], isCaps);
+    expect(outTail?.score).toBe(0.45 + CAPITALIZED_CORROBORATION_BOOST);
+    expect(outFull?.score).toBe(0.35 + CAPITALIZED_CORROBORATION_BOOST);
+    expect(outFull!.score).toBeLessThan(outTail!.score);
   });
 });

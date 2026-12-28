@@ -7,7 +7,7 @@ import { bundledPackDirs, loadPackDir } from "../../../packs/_tools/load.ts";
 import { PackRegistry } from "../registry/index.ts";
 import { createSession } from "../mapping/index.ts";
 import { transform } from "../transform/index.ts";
-import type { TransformPlan } from "../types/index.ts";
+import type { Detection, TransformPlan } from "../types/index.ts";
 import { createAnalyzer, type Analyzer } from "./analyzer.ts";
 import { JOINED_RECOGNIZER_ID } from "./join-persons.ts";
 
@@ -56,6 +56,28 @@ describe("noms composés (constat 4)", () => {
     ["Signé Paul Favre-ci", "Signé PERSONNE_001-ci"],
   ])("n'étend pas %j au-delà du nom", async (text, expected) => {
     expect(await pseudonymize(text)).toBe(expected);
+  });
+
+  it("ne laisse pas la suite sans tête en clair si le nom entier est écarté", async () => {
+    const text = "Maria de Montclar Pereira est venue.";
+    const strict = await analyzer.analyze(text, { language: "fr", minScore: 0.55 });
+    const masked = strict.detections.map((d) => text.slice(d.start, d.end));
+    expect(masked.some((v) => v.includes("Pereira"))).toBe(true);
+    const manual: Detection = {
+      id: "manuel",
+      start: 0,
+      end: 5,
+      entityType: "PERSON",
+      score: 1,
+      recognizerId: "manual",
+      packId: "manual",
+      source: "manual",
+      explanation: ["ajout manuel"],
+    };
+    const withManual = await analyzer.analyze(text, { language: "fr", manual: [manual] });
+    const values = withManual.detections.map((d) => text.slice(d.start, d.end));
+    expect(values).toContain("Maria");
+    expect(values.some((v) => v.includes("Pereira"))).toBe(true);
   });
 });
 

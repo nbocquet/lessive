@@ -8,10 +8,12 @@
  *
  * En début de phrase, le recognizer propose aussi la suite qui suit la particule (« Rapport de
  * Jean-Pierre de La Fontaine »). Si le mot de tête est lui-même un prénom ou un nom reconnu
- * (« Maria de Montclar Pereira »), cette suite plus courte est retirée : le nom entier doit
- * l'emporter, sans couper la personne en deux repères.
+ * (« Maria de Montclar Pereira »), le nom entier reçoit au moins le score de cette suite plus
+ * courte : il l'emporte à score égal (règle d'inclusion) sans couper la personne en deux repères,
+ * et la suite courte reste candidate s'il est écarté.
  */
 import type { Detection } from "../types/index.ts";
+import { formatScore } from "../recognizers/errors.ts";
 
 /** Bonus d'une suite à majuscule qui contient une autre détection de personne, plus courte. */
 export const CAPITALIZED_CORROBORATION_BOOST = 0.15;
@@ -35,21 +37,36 @@ export function corroborateCapitalized(
     }
     return lo;
   };
-  // Début de la suite la plus longue qui finit à chaque position.
-  const fullStart = new Map<number, number>();
-  for (const d of detections) {
-    if (isCapitalized(d)) fullStart.set(d.end, Math.min(fullStart.get(d.end) ?? d.start, d.start));
+  const boosted = detections.map(boost);
+  // Suites sans tête : même fin qu'une autre suite à majuscule, début plus loin.
+  const byEnd = new Map<number, Detection[]>();
+  for (const d of boosted) {
+    if (isCapitalized(d)) byEnd.set(d.end, [...(byEnd.get(d.end) ?? []), d]);
   }
-  const headIsName = (tail: Detection): boolean => {
-    const from = fullStart.get(tail.end) ?? tail.start;
-    for (let i = firstFrom(from); i < evidence.length; i++) {
+  const headIsName = (full: Detection, tail: Detection): boolean => {
+    for (let i = firstFrom(full.start); i < evidence.length; i++) {
       const e = evidence[i] as Detection;
       if (e.start >= tail.start) return false;
       if (e.end <= tail.start) return true;
     }
     return false;
   };
-  return detections.flatMap((d) => (isCapitalized(d) && headIsName(d) ? [] : [boost(d)]));
+  return boosted.map((d) => {
+    if (!isCapitalized(d)) return d;
+    let best = d.score;
+    for (const tail of byEnd.get(d.end) ?? []) {
+      if (tail.start > d.start && tail.score > best && headIsName(d, tail)) best = tail.score;
+    }
+    if (best === d.score) return d;
+    return {
+      ...d,
+      score: best,
+      explanation: [
+        ...d.explanation,
+        `tête reconnue : score de la suite sans tête (${formatScore(best)})`,
+      ],
+    };
+  });
 
   function boost(d: Detection): Detection {
     // Un mot seul (« Saint-Maurice ») n'est pas corroboré par l'une de ses parties.
