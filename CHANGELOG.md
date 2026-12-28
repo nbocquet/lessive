@@ -29,6 +29,8 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ### Corrigé
 
+- Reconnaissance des noms : un morceau de texte dense (journaux, identifiants, empreintes, emojis) qui dépasse la fenêtre de 512 jetons du modèle est redécoupé avant analyse. Auparavant, sa fin était ignorée sans avertissement et un nom placé là restait en clair. Navigateur, application de bureau et CLI.
+
 - IBAN, numéros AVS, IDE, NIR, SIREN, SIRET, cartes et téléphones sont détectés aussi quand ils sont coupés par un saut de ligne entre deux groupes de chiffres, écrits avec des tirets ou espaces typographiques (U+2011, U+2013, U+2009…) ou contiennent un trait d'union conditionnel ou une espace sans chasse. Lecture sur une copie normalisée, positions et texte d'origine inchangés ; un même numéro écrit de deux façons garde le même repère.
 
 ## [0.2.0] — 2026-12-02
