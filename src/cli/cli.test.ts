@@ -82,6 +82,78 @@ describe("binaire CLI compilé", () => {
     expect(result.stdout).toContain("[SECRET]");
     expect(result.stdout).not.toMatch(/SECRET_\d/);
   });
+  describe.each(["wash", "clean"])("%s : URL de connexion défensives", (profile) => {
+    it.each([
+      ["login long", `${"zorgubl".repeat(10)}:Qx7zorp9`],
+      ["mot de passe long", `zorgubl:${"x".repeat(4097)}`],
+      ["mot de passe vide", "zorgubl:"],
+      ["slash ambigu", "team/zorgubl:Qx7zorp9"],
+    ])("masque %s", async (_name, credential) => {
+      const result = await execute([profile], `postgres://${credential}@db.example.org/db\n`);
+      expect(result.code).toBe(0);
+      expect(result.stdout).toBe("postgres://[SECRET]@db.example.org/db\n");
+    });
+  });
+  it.each(["wash", "clean"])(
+    "%s conserve les URL ordinaires et les bornes entre URL",
+    async (profile) => {
+      const ordinary = "postgres://db.example.org:5432/app";
+      const first = "postgres://team/zorgubl:@db.example.org/db";
+      const second = "redis://:Qx7https://zorp9@cache.example.org/0";
+      for (const separator of [" ", ",", ";", '"', "'", "<", ">", "\t"]) {
+        const result = await execute([profile], `${ordinary}\n${first}${separator}${second}\n`);
+        expect(result.code).toBe(0);
+        expect(result.stdout).toBe(
+          `${ordinary}\npostgres://[SECRET]@db.example.org/db${separator}redis://[SECRET]@cache.example.org/0\n`,
+        );
+      }
+    },
+  );
+  it.each(["wash", "clean"])(
+    "%s protège la matrice des URL, y compris les identifiants longs et ambigus",
+    async (profile) => {
+      const schemes = ["postgres", "mysql", "redis", "amqp", "mongodb+srv", "ftp", "https", "http"];
+      const logins = ["zorgubl", "zor.gubl", "Zörgüblé", "", "zorgubl".repeat(10), "team/zorgubl"];
+      const passwords = [
+        "Qx7#zorp9",
+        "Qx7?zorp9",
+        "Qx7/zorp9",
+        "Qx7:zorp9",
+        "Qx7@zorp9",
+        "Qx7%40zorp9",
+        "Qx7(zorp)9",
+        "31337/zorp9",
+        "Qx7https://zorp9",
+        "",
+        "x".repeat(4097),
+      ];
+      const hosts = ["db.example.org", "203.0.113.7", "[2001:db8::7]", "db.example.org:5432"];
+      const cases = schemes.flatMap((scheme) =>
+        logins.flatMap((login) =>
+          passwords.flatMap((password) =>
+            hosts.map((host) => ({
+              scheme,
+              text: `${scheme}://${login}:${password}@${host}/db`,
+            })),
+          ),
+        ),
+      );
+      const result = await execute([profile], cases.map((c) => c.text).join("\n") + "\n");
+      expect(result.code).toBe(0);
+      const lines = result.stdout.trimEnd().split("\n");
+      expect(lines).toHaveLength(cases.length);
+      cases.forEach(({ scheme }, i) => {
+        const line = lines[i]!;
+        if (scheme === "http" || scheme === "https") {
+          expect(line).toMatch(profile === "wash" ? /^\[URL\]$/ : /^URL_\d+$/);
+        } else {
+          expect(line.startsWith(`${scheme}://[SECRET]@`)).toBe(true);
+          expect(line).not.toMatch(/zorgubl|zor\.gubl|Zörgüblé|Qx7|zorp9|31337|xxxx/u);
+        }
+      });
+    },
+    10000,
+  );
   it("traite les logins : masqués par wash et tidy, repères stables par clean", async () => {
     const input =
       "192.0.2.1 - jdupont [10/Oct/2026:13:55:36 +0000] x\nsshd: Failed password for invalid user JDUPONT from 192.0.2.2\nuser=ldurand\n";

@@ -37,6 +37,8 @@ import { urlQueryView } from "./url-query-view.ts";
 
 /** Seuil par défaut de l'analyse (aligné sur la résolution des conflits). */
 const DEFAULT_MIN_SCORE = 0.5;
+/** Segment défensif défini par le pack global, à distinguer d'un courriel dans ce segment. */
+const URL_CREDENTIALS_ID = "global/url-credentials";
 
 export const NER_INACTIVE_WARNING =
   "Analyse sans modèle de reconnaissance des noms : seules les règles intégrées ont été utilisées. Des noms de personnes, de lieux ou d’organisations peuvent rester en clair. Vérifiez-les avant de copier le résultat.";
@@ -257,7 +259,7 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
           if (signal?.aborted) throw new AbortError();
           if (
             appliesTo(r, language) &&
-            r.supportedEntities.includes("URL") &&
+            (r.supportedEntities.includes("URL") || r.id === URL_CREDENTIALS_ID) &&
             !(r instanceof CapitalizedRecognizer)
           ) {
             urls.push(...(await r.analyze(original, ctx)));
@@ -275,6 +277,26 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
         candidates = candidates.filter((d) => d.source === "manual" || !covered(d));
         candidates.push(...urls);
       }
+      // Le dernier @ des identifiants n'est pas celui d'un courriel. Une exclusion dans le
+      // motif EMAIL devrait remonter sans borne jusqu'au schéma, avec des rescans quadratiques.
+      // On s'appuie plutôt sur les segments réellement reconnus, en positions originales :
+      // leur hôte ne doit pas faire rogner un mot de passe par la protection des adresses entières.
+      const inCredentials = coveredBy(
+        candidates.filter((d) => d.recognizerId === URL_CREDENTIALS_ID && d.score >= minScore),
+        true,
+      );
+      const credentialEmails: Detection[] = [];
+      candidates = candidates.filter((d) => {
+        if (d.source === "manual" || d.entityType !== "EMAIL" || !inCredentials(d)) return true;
+        credentialEmails.push({
+          ...d,
+          explanation: [
+            ...d.explanation,
+            "écartée : chevauche les identifiants d'une URL de connexion",
+          ],
+        });
+        return false;
+      });
       const { kept, discarded } = resolveConflicts(candidates, { minScore, text: original });
       if (view) {
         // La résolution peut rogner une détection autour d'une adresse protégée. Cette dernière
@@ -287,11 +309,20 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
         const safe = resolveConflicts(kept.map(snap), { minScore });
         return {
           detections: safe.kept,
-          discarded: [...dropped.map(toOriginal), ...discarded.map(snap), ...safe.discarded],
+          discarded: [
+            ...dropped.map(toOriginal),
+            ...credentialEmails,
+            ...discarded.map(snap),
+            ...safe.discarded,
+          ],
           warnings,
         };
       }
-      return { detections: kept, discarded: [...dropped, ...discarded], warnings };
+      return {
+        detections: kept,
+        discarded: [...dropped, ...credentialEmails, ...discarded],
+        warnings,
+      };
     },
   };
 }
