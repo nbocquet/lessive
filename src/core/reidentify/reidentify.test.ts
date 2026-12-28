@@ -496,4 +496,16 @@ describe("conversation à plusieurs tours : repère de la session recollé (cons
     run(t, "La Personne 1 du schéma.", []);
     expect(reidentify("PERSONNE_001 et PERSONNE 001", t).text).toBe("Paul Favre et Paul Favre");
   });
+
+  it("« PERSONNE 1 » recollé : laissé en place au retour, toujours signalé ; la forme à tiret bas reste remplacée", () => {
+    const s = createSession();
+    run(s, "Paul Favre est absent.", [["Paul Favre", "PERSON"]]);
+    run(s, "Voir PERSONNE 1 du schéma.", []);
+    for (const session of [s, viaFile(s)]) {
+      const back = reidentify("PERSONNE 1 revient ; PERSONNE_001 aussi.", session);
+      expect(back.text).toBe("PERSONNE 1 revient ; Paul Favre aussi.");
+      expect(back.original).toEqual([{ start: 0, end: 10, pseudonym: "PERSONNE_001" }]);
+      expect(back.pasted.map((t) => t.pseudonym)).toEqual(["PERSONNE_001"]);
+    }
+  });
 });

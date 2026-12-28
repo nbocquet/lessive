@@ -128,6 +128,32 @@ describe("validation stricte du snapshot", () => {
       },
     ],
     ["repère strict hors des repères recollés", (s) => (s.strictOnly = ["PERSONNE_001"])],
+    ["réservation d'un numéro attribué", (s) => (s.reserved = ["PERSONNE_002"])],
+    [
+      "réservation d'un alias",
+      (s) => {
+        s.aliases.PERSONNE_009 = { target: s.entities[0].id, forms: [], ambiguous: false };
+        s.counters.PERSON = 9;
+        s.reserved = ["PERSONNE_009"];
+      },
+    ],
+    ["repère recollé sans attribution", (s) => (s.pasted = ["PERSONNE_009"])],
+    [
+      "repère strict sans attribution",
+      (s) => {
+        s.pasted = ["PERSONNE_009"];
+        s.strictOnly = ["PERSONNE_009"];
+      },
+    ],
+    ["réservation en double", (s) => (s.reserved = ["PERSONNE_009", "PERSONNE_009"])],
+    ["repère recollé en double", (s) => (s.pasted = ["PERSONNE_001", "PERSONNE_001"])],
+    [
+      "repère strict en double",
+      (s) => {
+        s.pasted = ["PERSONNE_001"];
+        s.strictOnly = ["PERSONNE_001", "PERSONNE_001"];
+      },
+    ],
     ["repères réservés qui ne sont pas une liste", (s) => (s.reserved = "PERSONNE_001")],
     ["format inconnu", (s) => (s.format = "autre")],
     ["champ en trop", (s) => (s.extra = 1)],
@@ -181,6 +207,22 @@ describe("validation stricte du snapshot", () => {
     mutate(s);
     expect(() => validateSnapshot(s)).toThrow(SnapshotError);
     expect(() => restoreSession(s)).toThrow(SnapshotError);
+  });
+
+  it("accepte des repères d'origine cohérents : réservé libre, recollé attribué ou alias", () => {
+    const s = clone();
+    s.aliases.PERSONNE_009 = { target: s.entities[0].id, forms: [], ambiguous: false };
+    s.counters.PERSON = 9;
+    s.reserved = ["PERSONNE_010", "URL_001"];
+    s.pasted = ["PERSONNE_001", "PERSONNE_009"];
+    s.strictOnly = ["PERSONNE_009"];
+    expect(() => validateSnapshot(s)).not.toThrow();
+  });
+
+  it("refuse les repères d'origine incohérents sans citer de repère", () => {
+    const s = clone();
+    s.reserved = ["PERSONNE_002"];
+    expect(() => validateSnapshot(s)).toThrow(/^(?!.*PERSONNE)/u);
   });
 
   it("refuse une entrée qui n'est pas un objet", () => {

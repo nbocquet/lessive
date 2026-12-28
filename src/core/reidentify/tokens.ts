@@ -214,9 +214,32 @@ export function findPseudonymsInOriginal(
   text: string,
   detections: readonly { start: number; end: number }[] = [],
 ): TokenCandidate[] {
+  const overlaps = overlapChecker(detections);
   return scanTokens(text, (_canonical, _strict, tolerant) => tolerant).filter(
-    (c) => !detections.some((d) => c.start < d.end && d.start < c.end),
+    (c) => !overlaps(c.start, c.end),
   );
+}
+
+/**
+ * Teste en temps linéaire si des zones, demandées par début croissant,
+ * recouvrent un des `intervals` (fusionnés au préalable) : un texte rempli de
+ * repères et de détections ne coûte pas un produit des deux.
+ */
+function overlapChecker(
+  intervals: readonly { start: number; end: number }[],
+): (start: number, end: number) => boolean {
+  const merged: { start: number; end: number }[] = [];
+  for (const iv of [...intervals].sort((a, b) => a.start - b.start)) {
+    const last = merged[merged.length - 1];
+    if (last && iv.start <= last.end) last.end = Math.max(last.end, iv.end);
+    else merged.push({ start: iv.start, end: iv.end });
+  }
+  let i = 0;
+  return (start, end) => {
+    while (i < merged.length && merged[i]!.end <= start) i++;
+    const current = merged[i];
+    return current !== undefined && current.start < end && start < current.end;
+  };
 }
 
 // Forme déformée possible : type, éventuellement au pluriel, séparateurs y
@@ -240,11 +263,12 @@ export function findSuspectTokens(
   matches: readonly TokenMatch[],
 ): TokenCandidate[] {
   const found: TokenCandidate[] = [];
+  const overlaps = overlapChecker(matches);
   for (const m of text.matchAll(SUSPECT_RE)) {
     const [whole, word = "", digits = ""] = m;
     const start = m.index;
     const end = start + whole.length;
-    if (matches.some((t) => start < t.end && t.start < end)) continue;
+    if (overlaps(start, end)) continue;
     const entityType = typeOfWord(word);
     // Tout en minuscules (« la personne 2 ») : texte ordinaire, pas un repère déformé.
     const n = Number(digits);

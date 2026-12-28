@@ -1,5 +1,19 @@
 # Performances
 
+## Repères d'origine — relecture #89, 28 décembre 2026
+
+Mesure synthétique sur Apple M4, macOS arm64, Node 26.15.1, sans NER : `npm run build:cli`, puis `node scripts/perf/original-tokens.ts`. Chaque chiffre est la médiane de cinq exécutions après une chauffe ; les sorties CLI sont comparées à l'entrée. Le texte de 200 000 caractères contient 15 384 repères complets. Pour provoquer le pire cas de recouvrement, autant de détections occupent les espaces entre repères ; aucune ne masque un repère. Ce banc mesure la recherche et le sous-processus CLI, pas le rendu navigateur.
+
+| Travail | be3bb56 | Après correction |
+|---|---:|---:|
+| Recherche d'origine, sans détection | 4,34 ms | 4,49 ms |
+| Recherche d'origine, 15 384 détections | 170,97 ms | 4,19 ms |
+| Recherche de suspects, 15 384 repères reconnus | 70,68 ms | 1,21 ms |
+
+Le test de recouvrement parcourait toutes les détections pour chaque repère, et tous les repères reconnus pour chaque suspect. Il trie et fusionne désormais les intervalles, puis avance dans cette liste en même temps que dans le texte. Les tests couvrent les intervalles non triés, imbriqués et adjacents. Aucune limite ajoutée : le surcoût mesuré est corrigé sans retirer de couverture.
+
+CLI `clean`, vrais sous-processus, deux repères de numéros différents par ligne (`IP_n EMAIL_n`), sur la version corrigée : 1 000 lignes / 2 000 numéros en 150,32 ms ; 10 000 / 20 000 en 368,84 ms ; 20 000 / 40 000 en 729,10 ms. Sortie identique octet pour octet ; aucun plafonnement des numéros nécessaire d'après cette mesure. Le coût inclut le démarrage et toutes les règles ; il ne mesure pas un flux contenant des milliers de noms distincts.
+
 **Portée des chiffres :** mesures historiques avec DistilBERT, antérieures au choix de CamemBERT pour la version publiée (ADR 0004). Les verdicts ci-dessous concernent ces essais ; ils ne valident pas les performances du build actuel avec CamemBERT. Une nouvelle série de mesures avec CamemBERT reste à faire.
 
 Ce document rapporte des mesures faites **sous Node**, sur le moteur seul, et dit clairement ce qu'elles ne couvrent pas : les mesures dans le navigateur sont **qualitatives** : le 17 novembre 2026, un essai manuel a constaté que l'analyse du texte de 5 000 caractères (`docs/fixtures/texte-5000.txt`), modèle chargé, reste dans la cible dans **Firefox et Safari**, sans relever de chiffres. La procédure pour des mesures chiffrées est plus bas ; les tableaux à remplir sont prêts.

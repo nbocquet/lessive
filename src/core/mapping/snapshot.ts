@@ -158,14 +158,6 @@ export function validateSnapshot(input: unknown): SessionSnapshot {
         : (parsed.data as SessionSnapshot)
   ) satisfies SessionSnapshot;
 
-  if (![...snap.reserved, ...snap.pasted, ...snap.strictOnly].every(isCanonicalPseudonym)) {
-    fail("repère réservé mal formé");
-  }
-  const reserved = new Set(snap.reserved);
-  const pasted = new Set(snap.pasted);
-  if (snap.pasted.some((p) => reserved.has(p))) fail("repère à la fois réservé et attribué");
-  if (!snap.strictOnly.every((p) => pasted.has(p))) fail("repère strict hors des repères recollés");
-
   const ids = new Set<string>();
   const pseudonyms = new Set<string>();
   const maxByType = new Map<EntityType, number>();
@@ -200,6 +192,27 @@ export function validateSnapshot(input: unknown): SessionSnapshot {
     }
     maxByType.set(type, Math.max(maxByType.get(type) ?? 0, n));
   }
+
+  // Repères d'origine : réservés (jamais attribués) ou recollés (attribués). Les messages ne
+  // citent aucun repère.
+  if (![...snap.reserved, ...snap.pasted, ...snap.strictOnly].every(isCanonicalPseudonym)) {
+    fail("repère réservé mal formé");
+  }
+  const reserved = new Set(snap.reserved);
+  const pasted = new Set(snap.pasted);
+  const strictOnly = new Set(snap.strictOnly);
+  if (
+    reserved.size !== snap.reserved.length ||
+    pasted.size !== snap.pasted.length ||
+    strictOnly.size !== snap.strictOnly.length
+  ) {
+    fail("repère en double dans une liste de repères d'origine");
+  }
+  const attributed = (p: string) => pseudonyms.has(p) || Object.hasOwn(snap.aliases, p);
+  if (snap.reserved.some(attributed)) fail("repère réservé déjà attribué à une entité ou un alias");
+  if (snap.pasted.some((p) => reserved.has(p))) fail("repère à la fois réservé et attribué");
+  if (!snap.pasted.every(attributed)) fail("repère recollé sans entité ni alias");
+  if (!snap.strictOnly.every((p) => pasted.has(p))) fail("repère strict hors des repères recollés");
 
   for (const [type, max] of maxByType) {
     if ((snap.counters[type] ?? 0) < max) {
