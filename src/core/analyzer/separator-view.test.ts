@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { separatorView } from "./separator-view.ts";
 
 describe("separatorView (constat 6 de l'audit)", () => {
@@ -56,3 +56,25 @@ describe("separatorView (constat 6 de l'audit)", () => {
     expect(view.text).toBe("079 123\n45 67");
   });
 });
+
+it.each([" ", "\n", "\u200b", "\u2011", " \n\u200b\u2009"])(
+  "borne linéairement les examens de séparateurs répétés %j",
+  (separator) => {
+    const text = "079‑123‑45‑67\n" + separator.repeat(2000) + "fin";
+    const originalTest = RegExp.prototype.test;
+    let calls = 0;
+    const spy = vi.spyOn(RegExp.prototype, "test").mockImplementation(function (
+      this: RegExp,
+      value: string,
+    ) {
+      calls++;
+      return originalTest.call(this, value);
+    });
+    try {
+      separatorView(text);
+      expect(calls).toBeLessThan(30 * text.length);
+    } finally {
+      spy.mockRestore();
+    }
+  },
+);

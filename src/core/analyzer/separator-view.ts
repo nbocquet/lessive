@@ -29,15 +29,29 @@ const SPLIT = /[0-9.-][ \t\u00a0\u202f]*(?:\r\n|\n|\r)[ \t\u00a0\u202f]*[0-9]/;
 const HSPACE = /[ \t\u00a0\u202f]/;
 const isDigit = (c: string | undefined): boolean => c !== undefined && c >= "0" && c <= "9";
 
-/** Fin de la coupure de ligne qui commence en `i` (espaces compris), ou -1. */
-function lineBreakEnd(text: string, i: number): number {
+/** Même normalisation pour la production et la lecture anticipée. */
+function normalizedChar(char: string): string {
+  return DASH_OR_SPACE.test(char) ? " " : INVISIBLE.test(char) ? "" : char;
+}
+
+/** Chaque région inspectée est mémorisée, même quand aucune jointure ne convient. */
+function lineBreakEnd(text: string, i: number): { end: number; join: boolean } {
   let j = i;
-  while (HSPACE.test(text[j] ?? "")) j++;
-  if (text[j] === "\r") j += text[j + 1] === "\n" ? 2 : 1;
-  else if (text[j] === "\n") j++;
-  else return -1;
-  while (HSPACE.test(text[j] ?? "")) j++;
-  return isDigit(text[j]) ? j : -1;
+  let lineBreaks = 0;
+  while (j < text.length) {
+    const char = normalizedChar(text[j]!);
+    if (char === "" || HSPACE.test(char)) {
+      j++;
+      continue;
+    }
+    if ((char === "\n" || char === "\r") && lineBreaks === 0) {
+      lineBreaks++;
+      j += char === "\r" && text[j + 1] === "\n" ? 2 : 1;
+      continue;
+    }
+    break;
+  }
+  return { end: j, join: lineBreaks === 1 && isDigit(text[j]) };
 }
 
 /**
@@ -50,11 +64,9 @@ export function separatorView(
   { joinLines = true }: { joinLines?: boolean } = {},
 ): SeparatorView | null {
   if (signal?.aborted) throw new AbortError();
-  const normalized = original
-    .replace(new RegExp(DASH_OR_SPACE.source, "g"), " ")
-    .replace(new RegExp(INVISIBLE.source, "g"), "");
-  const split = joinLines && SPLIT.test(normalized);
+  const split = joinLines && /[\r\n]/.test(original);
   if (!split && !UNUSUAL.test(original)) return null;
+  if (!UNUSUAL.test(original) && !SPLIT.test(original)) return null;
 
   const parts: string[] = [];
   const starts: number[] = [];
@@ -63,8 +75,11 @@ export function separatorView(
   const replaced: boolean[] = [];
   const afterRemoval: boolean[] = [];
   let pendingRemoval = false;
+  let previous: string | undefined;
+  let inspectedUntil = -1;
   const push = (char: string, start: number, end: number, changed: boolean) => {
     parts.push(char);
+    if (!HSPACE.test(char)) previous = char;
     starts.push(start);
     ends.push(end);
     replaced.push(changed);
@@ -76,29 +91,34 @@ export function separatorView(
   while (i < original.length) {
     if (i % 1024 === 0 && signal?.aborted) throw new AbortError();
     const char = original[i]!;
-    if (DASH_OR_SPACE.test(char)) {
-      push(" ", i, i + 1, true);
-      i++;
-      continue;
+    const normalized = normalizedChar(char);
+    // Une lecture anticipée ne doit jamais rescanner un long suffixe du même groupe.
+    if (
+      split &&
+      i >= inspectedUntil &&
+      previous !== undefined &&
+      /[0-9.-]/.test(previous) &&
+      (normalized === "" || HSPACE.test(normalized) || char === "\n" || char === "\r")
+    ) {
+      const look = lineBreakEnd(original, i);
+      inspectedUntil = Math.max(i + 1, look.end);
+      if (look.join) {
+        if (isDigit(previous) && !HSPACE.test(parts[parts.length - 1] ?? ""))
+          push(" ", i, look.end, true);
+        else pendingRemoval = true;
+        i = look.end;
+        continue;
+      }
     }
-    if (INVISIBLE.test(char)) {
+    if (normalized === "") {
       pendingRemoval = true;
       i++;
       continue;
     }
-    // Saut de ligne unique entre deux groupes de chiffres (après un chiffre, un point ou un tiret).
-    let previousIndex = parts.length - 1;
-    while (previousIndex >= 0 && HSPACE.test(parts[previousIndex]!)) previousIndex--;
-    const previous = parts[previousIndex];
-    if (split && (HSPACE.test(char) || char === "\n" || char === "\r") && previous !== undefined) {
-      const end = /[0-9.-]/.test(previous) ? lineBreakEnd(original, i) : -1;
-      if (end > 0) {
-        if (isDigit(previous) && !HSPACE.test(parts[parts.length - 1] ?? ""))
-          push(" ", i, end, true);
-        else pendingRemoval = true;
-        i = end;
-        continue;
-      }
+    if (normalized !== char) {
+      push(normalized, i, i + 1, true);
+      i++;
+      continue;
     }
     push(char, i, i + 1, false);
     i++;

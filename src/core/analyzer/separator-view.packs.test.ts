@@ -197,3 +197,34 @@ describe("identifiants aux séparateurs inhabituels avec les packs livrés (cons
     ]);
   });
 });
+
+it.each([
+  "\u2009",
+  "\u200b",
+  "\u2000",
+  "\u3000",
+  "\u00ad",
+  "\u200c",
+  "\u200d",
+  "\u2060",
+  "\ufeff",
+  "\u2011",
+  "\u2013",
+  "\u2212",
+  "\ufe58",
+  "\ufe63",
+  "\uff0d",
+  "\u205f",
+  "\t",
+  "\u00a0",
+  "\u202f",
+])("joint la ligne suivie du séparateur %j", async (separator) => {
+  const value = "079 123\n" + separator + "45 67";
+  const text = "😀 Tél. " + value + ".";
+  const result = await analyzer.analyze(text);
+  expect(result.detections.map((d) => [d.start, d.end])).toEqual([[8, 8 + value.length]]);
+  const session = createSession();
+  const out = transform(text, result.detections, pseudo, session);
+  expect(out.text).toBe("😀 Tél. TELEPHONE_001.");
+  expect(reidentify(out.text, session).text).toBe(text);
+});
