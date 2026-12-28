@@ -1,4 +1,6 @@
 import type { Entity, Session } from "../types/index.ts";
+import { InMemorySession } from "../mapping/session.ts";
+import { findSuspectTokens, findTokens } from "./tokens.ts";
 import {
   civilityOf,
   entityCivilities,
@@ -6,7 +8,6 @@ import {
   titleBefore,
   withoutTitles,
 } from "../mapping/resolution.ts";
-import { findTokens } from "./tokens.ts";
 
 /** Forme d'origine à restituer : la plus longue (par défaut), la première enregistrée, ou un choix libre. */
 export type SurfaceFormChoice = "longest" | "first" | ((entity: Entity) => string);
@@ -30,7 +31,7 @@ export interface Replacement {
   entityId: string;
 }
 
-/** Jeton laissé tel quel (inconnu ou ambigu), position dans le texte reçu. */
+/** Jeton laissé tel quel, position dans le texte reçu. */
 export interface LeftToken {
   start: number;
   end: number;
@@ -42,6 +43,23 @@ export interface ReidentifyResult {
   replacements: Replacement[];
   unknown: LeftToken[];
   ambiguous: LeftToken[];
+  /**
+   * Repères déjà présents dans un texte d'origine (réservés dans la session) :
+   * laissés tels quels, même si une entité porte ce numéro.
+   */
+  original: LeftToken[];
+  /**
+   * Repères déjà attribués par la session puis retrouvés dans un texte collé
+   * ensuite (une réponse ou un texte déjà passé dans Lessive) : remplacés comme
+   * les autres (voir `replacements`), mais listés ici, à vérifier.
+   */
+  pasted: LeftToken[];
+  /**
+   * Formes qui ressemblent à un repère de la session sans être reconnues
+   * (`PERSONNES_001`, `Person 1`…) : laissées telles quelles, à vérifier.
+   * `pseudonym` est le repère qu'elles semblent désigner.
+   */
+  suspect: LeftToken[];
   /**
    * Repères précédés dans la réponse d'une civilité que Lessive ne peut pas
    * compléter sans risque : civilité contraire à celle relevée pour la
@@ -90,8 +108,9 @@ function pickForm(entity: Entity, choice: SurfaceFormChoice): string | undefined
 
 /**
  * Remet les valeurs d'origine dans la réponse d'un LLM. Fonction explicite :
- * jamais appelée automatiquement. Les jetons inconnus et ambigus sont laissés
- * tels quels et listés ; un possessif ou pluriel accolé reste en place.
+ * jamais appelée automatiquement. Les jetons inconnus, ambigus ou déjà présents
+ * dans le texte d'origine sont laissés tels quels et listés, comme les formes
+ * déformées non reconnues ; un possessif ou pluriel accolé reste en place.
  */
 export function reidentify(
   text: string,
@@ -102,11 +121,14 @@ export function reidentify(
   const replacements: Replacement[] = [];
   const unknown: LeftToken[] = [];
   const ambiguous: LeftToken[] = [];
+  const original: LeftToken[] = [];
+  const pasted: LeftToken[] = [];
   const civility: LeftToken[] = [];
   let out = "";
   let cursor = 0;
 
-  for (const m of findTokens(text, session)) {
+  const matches = findTokens(text, session);
+  for (const m of matches) {
     const left = { start: m.start, end: m.end, pseudonym: m.canonical };
     const entity = m.status === "known" ? session.byPseudonym(m.canonical) : undefined;
     let value = entity ? pickForm(entity, choice) : undefined;
@@ -123,9 +145,14 @@ export function reidentify(
       value = untitledForm(entity, choice);
     }
     if (!entity || !value) {
-      // Ambigu, inconnu, ou entité sans forme exploitable : laissé tel quel.
-      (m.status === "ambiguous" ? ambiguous : unknown).push(left);
+      // Ambigu, inconnu, réservé, ou entité sans forme exploitable : laissé tel quel.
+      const list =
+        m.status === "ambiguous" ? ambiguous : m.status === "original" ? original : unknown;
+      list.push(left);
       continue;
+    }
+    if (session instanceof InMemorySession && session.isPastedPseudonym(m.canonical)) {
+      pasted.push(left);
     }
     out += text.slice(cursor, m.start);
     const outputStart = out.length;
@@ -139,5 +166,10 @@ export function reidentify(
     cursor = m.end;
   }
   out += text.slice(cursor);
-  return { text: out, replacements, unknown, ambiguous, civility };
+  const suspect = findSuspectTokens(text, session, matches).map((c) => ({
+    start: c.start,
+    end: c.end,
+    pseudonym: c.canonical,
+  }));
+  return { text: out, replacements, unknown, ambiguous, original, pasted, suspect, civility };
 }

@@ -1,5 +1,5 @@
 import type { Entity, EntityType, Session } from "../types/index.ts";
-import { formatPseudonym } from "./pseudonym.ts";
+import { formatPseudonym, isCanonicalPseudonym } from "./pseudonym.ts";
 import { matchSurfaceForm, normalizeForm, type ResolutionContext } from "./resolution.ts";
 
 export interface SessionOptions {
@@ -32,6 +32,44 @@ export interface SessionState {
   /** Pseudonymes d'entités fusionnées → entité qui les a absorbées. */
   aliases: Record<string, AliasRecord>;
   sequence: number;
+  /** Repères trouvés dans un texte d'origine sans être attribués (voir `noteOriginalPseudonyms`), triés. */
+  reserved: string[];
+  /** Repères déjà attribués, retrouvés dans un texte collé ensuite : remplacés, à vérifier. Triés. */
+  pasted: string[];
+  /** Parmi `pasted`, ceux retrouvés sous une forme sans tiret bas (`URL 2`) : seule la forme à tiret bas est remplacée. */
+  strictOnly: string[];
+}
+
+/** Repère écrit dans un texte d'origine (voir `findPseudonymsInOriginal`). */
+export interface OriginalPseudonym {
+  /** Repère canonique désigné (`PERSONNE_001`). */
+  canonical: string;
+  /** Vrai si la forme écrite contient un tiret bas (`PERSONNE_001`, `PERSON_1`). */
+  underscore: boolean;
+}
+
+/**
+ * Session capable de prendre en compte les repères déjà écrits dans un texte
+ * d'origine. Capacité facultative, hors du contrat `Session` (R11) :
+ * `transform` l'utilise quand elle existe.
+ */
+export interface PseudonymReserver {
+  /**
+   * Repères trouvés dans un texte d'origine, avant sa résolution :
+   *  - numéro pas encore attribué par la session : réservé, jamais attribué,
+   *    et laissé tel quel au retour ;
+   *  - numéro déjà attribué (très probablement un repère de Lessive recollé
+   *    dans un tour suivant) : il garde sa personne et reste remplacé au
+   *    retour, avec un avis « à vérifier ». Écrit sans tiret bas (`URL 2`, qui
+   *    peut être du texte ordinaire), seule la forme à tiret bas reste
+   *    remplacée ensuite.
+   */
+  noteOriginalPseudonyms(found: readonly OriginalPseudonym[]): void;
+}
+
+/** Vrai si la session sait prendre en compte les repères d'un texte d'origine. */
+export function canReservePseudonyms(session: Session): session is Session & PseudonymReserver {
+  return typeof (session as Partial<PseudonymReserver>).noteOriginalPseudonyms === "function";
 }
 
 /**
@@ -77,13 +115,22 @@ function copyAlias(a: AliasRecord): AliasRecord {
  *   ambigu : `byPseudonym` ne le résout plus et `isAmbiguousPseudonym` le
  *   signale (à afficher à la réidentification plutôt que de deviner).
  * - `merge` confirme le regroupement : `needsReview` de la cible passe à faux.
+ * - Repères d'un texte d'origine (`noteOriginalPseudonyms`) : un numéro non
+ *   attribué est réservé (jamais attribué, la numérotation le saute) ; un
+ *   numéro déjà attribué garde sa personne et est signalé au retour.
  */
-export class InMemorySession implements Session, DocumentContextual {
+export class InMemorySession implements Session, PseudonymReserver, DocumentContextual {
   readonly id: string;
   readonly #entities = new Map<string, Entity>();
   readonly #counters = new Map<EntityType, number>();
   /** Pseudonymes d'entités fusionnées → id de l'entité qui les a absorbées. */
   readonly #retired = new Map<string, AliasRecord>();
+  /** Repères trouvés dans un texte d'origine : jamais attribués. */
+  readonly #reserved = new Set<string>();
+  /** Repères déjà attribués, retrouvés dans un texte collé ensuite. */
+  readonly #pasted = new Set<string>();
+  /** Parmi eux, ceux retrouvés sans tiret bas : forme à tiret bas seule remplacée. */
+  readonly #strictOnly = new Set<string>();
   #sequence = 0;
   /** Contexte du document en cours de transformation (voir `setDocumentContext`), jamais persisté. */
   #documentContext: ResolutionContext = {};
@@ -103,6 +150,9 @@ export class InMemorySession implements Session, DocumentContextual {
       counters: Object.fromEntries(this.#counters),
       aliases: Object.fromEntries([...this.#retired].map(([p, a]) => [p, copyAlias(a)])),
       sequence: this.#sequence,
+      reserved: [...this.#reserved].sort(),
+      pasted: [...this.#pasted].sort(),
+      strictOnly: [...this.#strictOnly].sort(),
     };
   }
 
@@ -119,6 +169,9 @@ export class InMemorySession implements Session, DocumentContextual {
       session.#retired.set(pseudonym, copyAlias(alias));
     }
     session.#sequence = state.sequence;
+    for (const p of state.reserved) session.#reserved.add(p);
+    for (const p of state.pasted) session.#pasted.add(p);
+    for (const p of state.strictOnly) session.#strictOnly.add(p);
     return session;
   }
 
@@ -210,6 +263,40 @@ export class InMemorySession implements Session, DocumentContextual {
     return entity && snapshot(entity);
   }
 
+  reservePseudonyms(pseudonyms: Iterable<string>): void {
+    // Seules les écritures canoniques sont gardées : l'état reste sérialisable.
+    for (const p of pseudonyms) if (isCanonicalPseudonym(p)) this.#reserved.add(p);
+  }
+
+  noteOriginalPseudonyms(found: readonly OriginalPseudonym[]): void {
+    for (const { canonical, underscore } of found) {
+      if (!isCanonicalPseudonym(canonical) || this.#reserved.has(canonical)) continue;
+      const attributed =
+        this.byPseudonym(canonical) !== undefined || this.isAmbiguousPseudonym(canonical);
+      if (!attributed) {
+        this.#reserved.add(canonical);
+        continue;
+      }
+      this.#pasted.add(canonical);
+      if (!underscore) this.#strictOnly.add(canonical);
+    }
+  }
+
+  /** Vrai si ce repère a été trouvé dans un texte d'origine sans être attribué : jamais remplacé. */
+  isReservedPseudonym(pseudonym: string): boolean {
+    return this.#reserved.has(pseudonym);
+  }
+
+  /** Vrai si ce repère, déjà attribué, a été retrouvé dans un texte collé ensuite. */
+  isPastedPseudonym(pseudonym: string): boolean {
+    return this.#pasted.has(pseudonym);
+  }
+
+  /** Vrai si seule la forme à tiret bas de ce repère doit être remplacée (voir `noteOriginalPseudonyms`). */
+  isStrictOnlyPseudonym(pseudonym: string): boolean {
+    return this.#strictOnly.has(pseudonym);
+  }
+
   /**
    * Vrai si ce pseudonyme était celui d'une entité fusionnée puis en partie
    * scindée : on ne sait plus à qui il se rapporte (`byPseudonym` renvoie
@@ -234,7 +321,8 @@ export class InMemorySession implements Session, DocumentContextual {
   ): Entity {
     let pseudonym = reusedPseudonym;
     if (pseudonym === undefined) {
-      const n = (this.#counters.get(entityType) ?? 0) + 1;
+      let n = (this.#counters.get(entityType) ?? 0) + 1;
+      while (this.#reserved.has(formatPseudonym(entityType, n))) n += 1;
       this.#counters.set(entityType, n);
       pseudonym = formatPseudonym(entityType, n);
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSession, reidentify } from "../../core/index.ts";
+import { createSession, reidentify, type InMemorySession } from "../../core/index.ts";
 import { countLabel, prepareReidentifyPreview } from "./ReidPreview.ts";
 
 function setup() {
@@ -54,6 +54,34 @@ describe("prepareReidentifyPreview", () => {
     expect(preview.ambiguous[0]?.pseudonym).toBe(b.pseudonym);
     expect(preview.replacedCount).toBe(0);
     expect(preview.segments.map((s) => s.text).join("")).toBe(`${b.pseudonym} a écrit.`);
+  });
+
+  it("signale les repères du texte d'origine et les repères déformés, sans les remplacer", () => {
+    const { session, person } = setup();
+    (session as InMemorySession).noteOriginalPseudonyms([
+      { canonical: "PERSONNE_099", underscore: true },
+    ]);
+    const text = `PERSONNE_099, ${person.pseudonym}s et ${person.pseudonym}e.`;
+    const preview = prepareReidentifyPreview(reidentify(text, session));
+    expect(preview.originalCount).toBe(1);
+    expect(preview.original).toEqual([{ pseudonym: "PERSONNE_099", occurrences: 1 }]);
+    expect(preview.suspectCount).toBe(1);
+    expect(preview.suspect).toEqual([{ pseudonym: person.pseudonym, occurrences: 1 }]);
+    expect(preview.unknownCount).toBe(0);
+    // Le pluriel accolé reste un repère reconnu ; seule la forme à lettre accolée est suspecte.
+    expect(preview.replacedCount).toBe(1);
+  });
+
+  it("signale un repère de la session recollé dans un texte suivant, remplacé (à vérifier)", () => {
+    const { session, person } = setup();
+    (session as InMemorySession).noteOriginalPseudonyms([
+      { canonical: person.pseudonym, underscore: true },
+    ]);
+    const preview = prepareReidentifyPreview(reidentify(`${person.pseudonym} écrit.`, session));
+    expect(preview.replacedCount).toBe(1);
+    expect(preview.pastedCount).toBe(1);
+    expect(preview.pasted).toEqual([{ pseudonym: person.pseudonym, occurrences: 1 }]);
+    expect(preview.originalCount).toBe(0);
   });
 
   it("signale un repère précédé d'une civilité incompatible, sans le remplacer (#75)", () => {

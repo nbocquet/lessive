@@ -22,8 +22,13 @@ function det(start: number, end: number, extra: Partial<Detection> = {}): Detect
     ...extra,
   };
 }
-const caps = (start: number, end: number) =>
-  det(start, end, { recognizerId: "pk/majuscules", source: "pattern", explanation: ["suite"] });
+const caps = (start: number, end: number, score = 0.45) =>
+  det(start, end, {
+    recognizerId: "pk/majuscules",
+    source: "pattern",
+    explanation: ["suite"],
+    score,
+  });
 const isCaps = (d: Detection) => d.recognizerId === "pk/majuscules";
 
 describe("corroborateCapitalized", () => {
@@ -55,5 +60,29 @@ describe("corroborateCapitalized", () => {
     const suite = { ...caps(8, 22), score: 0.95 };
     const [out] = corroborateCapitalized(TEXT, [suite, det(14, 22)], isCaps);
     expect(out?.score).toBe(1);
+  });
+
+  it("donne au nom entier le score de la suite sans tête si la tête est un prénom", () => {
+    const t = "Maria de Montclar Pereira a signé.";
+    const full = caps(0, 25, 0.35); // pénalité de début de phrase
+    const tail = caps(9, 25); // « Montclar Pereira »
+    const [outFull, outTail] = corroborateCapitalized(
+      t,
+      [full, tail, det(0, 5), det(18, 25)],
+      isCaps,
+    );
+    expect(outTail?.score).toBe(0.45 + CAPITALIZED_CORROBORATION_BOOST);
+    expect(outFull?.score).toBe(outTail?.score); // la suite courte reste candidate
+    expect(outFull?.explanation.join(" ")).not.toMatch(/Maria|Pereira/u);
+  });
+
+  it("n'aligne pas le score quand le mot de tête n'est pas un nom (« Rapport de … »)", () => {
+    const t = "Rapport de Jean-Pierre de La Fontaine";
+    const full = caps(0, 37, 0.35);
+    const tail = caps(11, 37);
+    const [outFull, outTail] = corroborateCapitalized(t, [full, tail, det(11, 22)], isCaps);
+    expect(outTail?.score).toBe(0.45 + CAPITALIZED_CORROBORATION_BOOST);
+    expect(outFull?.score).toBe(0.35 + CAPITALIZED_CORROBORATION_BOOST);
+    expect(outFull!.score).toBeLessThan(outTail!.score);
   });
 });

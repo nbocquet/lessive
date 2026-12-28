@@ -10,7 +10,15 @@ import { after, before, describe, it } from "node:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { writeBundle } from "../../scripts/bundled-model.ts";
-import { DIST, NEEDLES, SENSITIVE, SKIP_MESSAGE, Session, chromeOrNull } from "./harness.ts";
+import {
+  DIST,
+  NEEDLES,
+  RESULT_PREVIEW,
+  SENSITIVE,
+  SKIP_MESSAGE,
+  Session,
+  chromeOrNull,
+} from "./harness.ts";
 
 const chrome = chromeOrNull();
 const MODEL_DIR = [
@@ -73,6 +81,22 @@ describe("modèle fourni (e2e)", { skip }, () => {
       report.cache.some((c) => c.name === "lessive-models-v1"),
       "modèle conservé dans le cache de l'application",
     );
+    assert.deepEqual(s.foreign, []);
+  });
+
+  it("lit la fin d'un morceau dense qui dépasse la fenêtre de 512 jetons du modèle", async () => {
+    // Données inventées : 900 caractères de références (plus de 512 jetons), puis un nom que seul
+    // le modèle reconnaît. Le pipeline tronquait ce morceau en silence (audit, constat 1).
+    const dense = "a1-b2-c3-d4 ".repeat(80).slice(0, 900);
+    await s.type("#source-text", `${dense}\nVu avec Chinwe Adeyemi ce matin.`);
+    await s.waitFor(
+      `document.querySelector(${JSON.stringify(RESULT_PREVIEW)})?.innerText.includes("ce matin")`,
+      "analyse du texte dense",
+      180_000,
+    );
+    const transformed = await s.text(RESULT_PREVIEW);
+    assert.ok(!transformed.includes("Adeyemi"), "nom en fin de morceau dense laissé en clair");
+    assert.match(transformed, /Vu avec PERSONNE_\d{3} ce matin/);
     assert.deepEqual(s.foreign, []);
   });
 });

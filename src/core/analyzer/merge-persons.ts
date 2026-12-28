@@ -18,7 +18,7 @@ export const ADJACENT_PERSON_BOOST = 0.35;
 /** Identifiant de détecteur d'une fusion dont les éléments viennent de sources différentes. */
 export const MERGED_RECOGNIZER_ID = "core/adjacent-persons";
 
-const GAP = /^[ \u00A0\u202F]{1,2}$/;
+const GAP = /^[ \u00A0\u202F\u2007\u2009\u200A\u3000]{1,2}$/;
 
 export function mergeAdjacentPersons(
   text: string,

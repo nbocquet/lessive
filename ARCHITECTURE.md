@@ -66,7 +66,7 @@ Ensuite, hors de l'analyseur :
 
 - **Transformation** (`core/transform`) : applique un plan (mode, opérateur par défaut, exceptions par détection). Quatre opérateurs : `pseudonymize` (`PERSONNE_001`), `categorize` (`[PERSONNE]`), `mask` (astérisques), `suppress`. Le texte est reconstruit à partir des positions de l'original.
 - **Session** (`core/mapping`) : table de correspondance. La résolution d'entités rattache les variantes d'un nom (titre, initiale, prénom seul) à une même entité, marque les cas incertains « à vérifier », et permet fusion et scission manuelles. Le format des pseudonymes n'est défini qu'à un endroit, `mapping/pseudonym.ts`.
-- **Réidentification** (`core/reidentify`) : analyseur tolérant des repères (casse, séparateur, zéros, type traduit, possessif, repère coupé) ; les repères inconnus sont laissés tels quels et signalés.
+- **Réidentification** (`core/reidentify`) : analyseur tolérant des repères (casse, séparateur, zéros, type traduit, possessif, repère coupé) ; les repères inconnus sont laissés tels quels et signalés. Un repère déjà écrit dans le texte d'origine est réservé par `transform` (jamais attribué, jamais remplacé au retour) ; une forme déformée non reconnue est signalée sans être remplacée.
 - **Export chiffré** (`core/crypto`) : PBKDF2-SHA-256 puis AES-256-GCM par WebCrypto, format versionné `lessive-mapping`.
 
 ## Rôle des dossiers
@@ -98,6 +98,8 @@ Ensuite, hors de l'analyseur :
 - **CSP** : définie dans `src/web/index.html`, détaillée dans [SECURITY.md](SECURITY.md).
 
 ## Contrats
+
+Les motifs peuvent réserver la capture nommée `lessiveDetection` pour délimiter la détection dans une correspondance plus large. Une branche où cette capture ne participe pas consomme le candidat sans produire de détection. Les règles d'identifiants URL utilisent cette possibilité pour parcourir aussi les URL ordinaires sans recommencer sur leurs schémas imbriqués. Après retour aux positions originales, l'analyseur écarte les faux courriels qui chevauchent un segment `global/url-credentials` effectivement reconnu ; les ajouts manuels gardent leur priorité. Cela évite une assertion arrière de longueur croissante dans la règle courriel.
 
 Les types publics sont dans `src/core/types/` (`Detection`, `Recognizer`, `NerEngine`, `Rule`, `PackManifest`, `Session`, `Operator`, `TransformPlan`…). [docs/contrats.md](docs/contrats.md) en donne la carte et les principes ; en cas d'écart, le code fait foi. Points à retenir :
 

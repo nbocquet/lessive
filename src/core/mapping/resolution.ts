@@ -239,6 +239,9 @@ function unorderedPersonKey(form: string): string | undefined {
   return tokens.sort().join(" ");
 }
 
+const IDENTIFIER_SEPARATORS =
+  /[\s.\-\u2010-\u2015\u2212\ufe58\ufe63\uff0d\u00ad\u200b-\u200d\u2060\ufeff]+/gu;
+
 /**
  * Forme normalisée servant de clé de comparaison exacte.
  *  - PERSON : sans titres ; ORGANIZATION, LOCATION : casse, accents, espaces,
@@ -247,6 +250,7 @@ function unorderedPersonKey(form: string): string | undefined {
  *  - téléphone, AVS, IDE, NIR, SIREN, SIRET, carte : sans espaces, points ni tirets,
  *    majuscules ;
  *  - autres types : espaces normalisés, casse conservée (un secret est sensible à la casse).
+ * Espaces, tirets Unicode et caractères invisibles d'un identifiant ne le distinguent pas.
  */
 export function normalizeForm(form: string, entityType: EntityType): string {
   switch (entityType) {
@@ -258,10 +262,10 @@ export function normalizeForm(form: string, entityType: EntityType): string {
     case "EMAIL":
       return form.trim().toLowerCase();
     case "IBAN":
-      return form.replace(/\s+/gu, "").toUpperCase();
+      return form.replace(IDENTIFIER_SEPARATORS, "").toUpperCase();
     default:
       return SEPARATED_IDENTIFIERS.has(entityType)
-        ? form.replace(/[\s.-]+/gu, "").toUpperCase()
+        ? form.replace(IDENTIFIER_SEPARATORS, "").toUpperCase()
         : form.trim().replace(/\s+/gu, " ");
   }
 }
