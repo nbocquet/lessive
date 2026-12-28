@@ -15,8 +15,8 @@
       // L'absence de modèle est déjà annoncée en tête de page : pas de doublon (#38).
       analysisWarnings: app.newWarnings,
       transformErrors: app.transformed?.errors ?? [],
-      existingTokens: app.existingTokens.count,
-      contestedTokens: app.existingTokens.contested,
+      existingTokens: app.existingTokens.kept,
+      reusedTokens: app.existingTokens.reused,
     }),
   );
 

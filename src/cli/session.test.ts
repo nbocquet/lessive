@@ -110,14 +110,30 @@ describe("session compacte de clean", () => {
 });
 
 describe("repères déjà présents dans l'entrée (constat 2)", () => {
-  it("saute les numéros réservés, pour les types exacts comme pour les noms", () => {
+  const note = (canonical: string, underscore = true) => ({ canonical, underscore });
+
+  it("réserve les numéros libres, pour les types exacts comme pour les noms", () => {
     const session = createCleanSession();
-    session.reservePseudonyms(["IP_001", "IP_003", "PERSONNE_001"]);
+    session.noteOriginalPseudonyms([note("IP_001"), note("IP_003"), note("PERSONNE_001")]);
     expect(session.resolve("192.0.2.1", "IP_ADDRESS").pseudonym).toBe("IP_002");
     expect(session.resolve("192.0.2.2", "IP_ADDRESS").pseudonym).toBe("IP_004");
     expect(session.resolve("192.0.2.1", "IP_ADDRESS").pseudonym).toBe("IP_002");
     expect(session.resolve("Paul Favre", "PERSON").pseudonym).toBe("PERSONNE_002");
     // Autre type : numérotation inchangée.
     expect(session.resolve("a@example.org", "EMAIL").pseudonym).toBe("EMAIL_001");
+    expect(session.isReservedPseudonym("IP_003")).toBe(true);
+    expect(session.isReservedPseudonym("IP_002")).toBe(false);
+  });
+
+  it("un numéro déjà attribué plus haut garde sa valeur et n'est pas réservé", () => {
+    const session = createCleanSession();
+    session.resolve("192.0.2.1", "IP_ADDRESS");
+    session.resolve("Paul Favre", "PERSON");
+    session.noteOriginalPseudonyms([note("IP_001"), note("PERSONNE_001"), note("IP_002")]);
+    expect(session.isReservedPseudonym("IP_001")).toBe(false);
+    expect(session.isReservedPseudonym("PERSONNE_001")).toBe(false);
+    expect(session.isReservedPseudonym("IP_002")).toBe(true);
+    expect(session.resolve("192.0.2.1", "IP_ADDRESS").pseudonym).toBe("IP_001");
+    expect(session.resolve("192.0.2.9", "IP_ADDRESS").pseudonym).toBe("IP_003");
   });
 });

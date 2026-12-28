@@ -131,10 +131,10 @@ export interface WarningInput {
   analysisWarnings: readonly string[];
   /** Erreurs non bloquantes de la transformation. */
   transformErrors: readonly string[];
-  /** Repères déjà présents dans le texte d'origine (`PERSONNE_001`…). */
+  /** Repères déjà présents dans le texte d'origine, laissés tels quels au retour. */
   existingTokens?: number;
-  /** Parmi eux, ceux dont le numéro désignait déjà une entité de la session. */
-  contestedTokens?: number;
+  /** Repères déjà attribués par la session, recollés dans le texte : remplacés au retour, à vérifier. */
+  reusedTokens?: number;
 }
 
 function plural(n: number, one: string, many: string): string {
@@ -180,14 +180,14 @@ export function buildWarnings(input: WarningInput): ResultWarning[] {
   if (existing > 0) {
     out.push({
       kind: "analysis",
-      text: `Le texte contient déjà ${existing} ${plural(existing, "repère de la forme PERSONNE_001 : son numéro n'est pas attribué et il restera tel quel", "repères de la forme PERSONNE_001 : leurs numéros ne sont pas attribués et ils resteront tels quels")} au retour de la réponse.`,
+      text: `Le texte contient déjà ${existing} ${plural(existing, "repère de la forme PERSONNE_001 qui ne vient pas de cette session : il restera tel quel", "repères de la forme PERSONNE_001 qui ne viennent pas de cette session : ils resteront tels quels")} au retour de la réponse, et ${plural(existing, "son numéro ne sera pas attribué", "leurs numéros ne seront pas attribués")}.`,
     });
   }
-  const contested = input.contestedTokens ?? 0;
-  if (contested > 0) {
+  const reused = input.reusedTokens ?? 0;
+  if (reused > 0) {
     out.push({
       kind: "analysis",
-      text: `${contested} ${plural(contested, "de ces repères désignait", "de ces repères désignaient")} déjà une donnée de la session : au retour, ${plural(contested, "il ne sera pas remplacé", "ils ne seront pas remplacés")}, même là où l'assistant parle de cette donnée. Vérifiez la réponse à la main.`,
+      text: `${reused} ${plural(reused, "repère déjà attribué par cette session est", "repères déjà attribués par cette session sont")} déjà ${plural(reused, "présent", "présents")} dans le texte collé (une réponse ou un texte déjà passé dans Lessive) : ${plural(reused, "il désigne", "ils désignent")} la même donnée et ${plural(reused, "sera remplacé", "seront remplacés")} au retour. À vérifier.`,
     });
   }
   for (const w of input.analysisWarnings) out.push({ kind: "analysis", text: w });

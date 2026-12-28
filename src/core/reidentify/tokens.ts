@@ -18,8 +18,9 @@ import { typeOfWord, WORD_ALTERNATION } from "./words.ts";
  * pas un jeton).
  *
  * Un repère trouvé dans un texte d'origine (voir `findPseudonymsInOriginal`)
- * est réservé dans la session : à la réidentification, il a le statut
- * `original` et n'est jamais remplacé, même si une entité porte ce numéro.
+ * sans être attribué est réservé dans la session : à la réidentification, il a
+ * le statut `original` et n'est jamais remplacé. Un repère déjà attribué garde
+ * sa personne (voir `PseudonymReserver`).
  */
 
 export type TokenStatus = "known" | "unknown" | "ambiguous" | "original";
@@ -106,12 +107,18 @@ function isReserved(session: Session, pseudonym: string): boolean {
   return session instanceof InMemorySession && session.isReservedPseudonym(pseudonym);
 }
 
+function isStrictOnly(session: Session, pseudonym: string): boolean {
+  return session instanceof InMemorySession && session.isStrictOnlyPseudonym(pseudonym);
+}
+
 /** Forme de repère repérée dans un texte, sans statut (positions UTF-16). */
 export interface TokenCandidate {
   start: number;
   end: number;
   /** Repère canonique désigné (`PERSONNE_001`). */
   canonical: string;
+  /** Vrai si la forme écrite contient un tiret bas (`PERSONNE_001`, `PERSON_1`). */
+  underscore: boolean;
 }
 
 /**
@@ -157,7 +164,7 @@ function scanTokens(
     }
     if (start < cursor) continue; // chevauchement avec le jeton précédent
     cursor = end;
-    found.push({ start, end, canonical });
+    found.push({ start, end, canonical, underscore: hasUnderscore });
   }
   return found;
 }
@@ -184,17 +191,23 @@ export function findTokens(text: string, session: Session): TokenMatch[] {
   // réservé admet les variantes tolérantes.
   return scanTokens(text, (canonical, strict, tolerant) =>
     lookup(canonical).status === "unknown" ? strict : tolerant,
-  ).map((c) => {
-    const { status, entityId } = lookup(c.canonical);
+  ).map(({ underscore, ...c }) => {
+    const hit = lookup(c.canonical);
+    // Repère déjà attribué, retrouvé sans tiret bas dans un texte collé (`URL 2`) : cette
+    // forme peut être du texte ordinaire, elle n'est plus remplacée.
+    if (hit.status === "known" && !underscore && isStrictOnly(session, c.canonical)) {
+      return { ...c, status: "original" as const };
+    }
+    const { status, entityId } = hit;
     return entityId === undefined ? { ...c, status } : { ...c, entityId, status };
   });
 }
 
 /**
  * Repères (formes stricte et tolérantes) déjà écrits dans un texte d'origine,
- * avant toute transformation. Leur numéro doit être réservé : sinon une entité
- * le recevrait, et la réidentification remplacerait le repère d'origine par une
- * vraie valeur. Les formes recouvertes par une des `detections` (elles seront
+ * avant toute transformation. Un numéro non attribué doit être réservé : sinon
+ * une entité le recevrait, et la réidentification remplacerait le repère
+ * d'origine par une vraie valeur. Les formes recouvertes par une des `detections` (elles seront
  * remplacées) sont omises. Positions UTF-16 dans `text` (R7).
  */
 export function findPseudonymsInOriginal(
@@ -238,7 +251,7 @@ export function findSuspectTokens(
     if (!entityType || word === word.toLowerCase() || !Number.isSafeInteger(n)) continue;
     const canonical = formatPseudonym(entityType, n);
     if (!session.byPseudonym(canonical) && !isAmbiguous(session, canonical)) continue;
-    found.push({ start, end, canonical });
+    found.push({ start, end, canonical, underscore: false });
   }
   return found;
 }

@@ -36,15 +36,43 @@ const OUTPUT_BUFFER_LIMIT = 1024;
 /** Nombre de lignes citées dans l'avertissement sur les repères déjà présents. */
 const LISTED_LINES = 5;
 
-/** Avertissement (sans valeur, R5) : l'entrée contenait déjà des repères. */
-export function existingTokensWarning(lines: readonly number[], total: number): string {
-  const listed = lines.slice(0, LISTED_LINES).join(", ") + (total > LISTED_LINES ? "…" : "");
-  return (
-    `Attention : ${total === 1 ? "une ligne contient" : `${total} lignes contiennent`} déjà des ` +
-    `repères de la forme IP_001 (${total === 1 ? "ligne" : "lignes"} ${listed}). Ils restent ` +
-    "tels quels dans la sortie et peuvent se confondre avec ceux de Lessive ; les numéros déjà vus " +
-    "ne sont plus attribués."
-  );
+/** Lignes où figure un type de repère : les premières, et leur nombre. */
+interface LineTally {
+  lines: number[];
+  total: number;
+}
+
+function tally(t: LineTally, lineNumber: number): void {
+  t.total += 1;
+  if (t.lines.length < LISTED_LINES) t.lines.push(lineNumber);
+}
+
+function linesLabel({ lines, total }: LineTally): string {
+  const listed = lines.join(", ") + (total > LISTED_LINES ? "…" : "");
+  return `${total === 1 ? "une ligne contient" : `${total} lignes contiennent`} déjà des repères de la forme IP_001 (${total === 1 ? "ligne" : "lignes"} ${listed})`;
+}
+
+/**
+ * Avertissements (sans valeur, R5) : l'entrée contenait déjà des repères, de numéro libre
+ * (réservés, laissés tels quels) ou déjà attribué plus haut dans l'exécution (repères de
+ * Lessive recollés : ils gardent leur valeur).
+ */
+export function existingTokensWarnings(reserved: LineTally, reused: LineTally): string[] {
+  const out: string[] = [];
+  if (reserved.total > 0) {
+    out.push(
+      `Attention : ${linesLabel(reserved)} dont le numéro n'était pas attribué. Ils restent ` +
+        "tels quels dans la sortie et ce numéro ne sera plus attribué ; ne les confondez pas avec " +
+        "ceux de Lessive.",
+    );
+  }
+  if (reused.total > 0) {
+    out.push(
+      `Attention : ${linesLabel(reused)} déjà attribués plus haut dans l'entrée. Ils sont ` +
+        "considérés comme des repères de Lessive recollés et gardent la même valeur : à vérifier.",
+    );
+  }
+  return out;
 }
 
 interface RunOptions {
@@ -109,8 +137,8 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
       const profile = profileFor(args.command, args.maskDates);
       const session = profile.mode === "pseudonymization" ? createCleanSession() : undefined;
       const analyzer = createAnalyzer(await loadRules(profile.maskDates));
-      const tokenLines: number[] = [];
-      let tokenLineCount = 0;
+      const reservedLines: LineTally = { lines: [], total: 0 };
+      const reusedLines: LineTally = { lines: [], total: 0 };
       if (args.ner) {
         phase = "MODELE";
         const { guardNer, loadNer } = await import("./ner.ts");
@@ -151,10 +179,7 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
         const detections = profile.keep.size
           ? result.detections.filter((d) => !profile.keep.has(d.entityType))
           : result.detections;
-        if (session && findPseudonymsInOriginal(line.text, detections).length > 0) {
-          tokenLineCount += 1;
-          if (tokenLines.length < LISTED_LINES) tokenLines.push(line.lineNumber);
-        }
+        const found = session ? findPseudonymsInOriginal(line.text, detections) : [];
         const masked = transform(
           line.text,
           detections,
@@ -165,6 +190,13 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
           },
           session,
         );
+        // Après la transformation : chaque repère de la ligne est soit réservé, soit déjà attribué.
+        if (found.some((c) => session!.isReservedPseudonym(c.canonical))) {
+          tally(reservedLines, line.lineNumber);
+        }
+        if (found.some((c) => !session!.isReservedPseudonym(c.canonical))) {
+          tally(reusedLines, line.lineNumber);
+        }
         checkAbort();
         pending += line.bom + masked.text + line.separator;
         if (pending.length >= OUTPUT_BUFFER_LIMIT) await flush();
@@ -172,7 +204,9 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
       }
       checkAbort();
       await flush();
-      if (tokenLineCount > 0) await diagnostic(existingTokensWarning(tokenLines, tokenLineCount));
+      for (const warning of existingTokensWarnings(reservedLines, reusedLines)) {
+        await diagnostic(warning);
+      }
       checkAbort();
       phase = "LIBERATION_MODELE";
       const loadedNer = ner;

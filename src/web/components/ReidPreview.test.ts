@@ -58,7 +58,9 @@ describe("prepareReidentifyPreview", () => {
 
   it("signale les repères du texte d'origine et les repères déformés, sans les remplacer", () => {
     const { session, person } = setup();
-    (session as InMemorySession).reservePseudonyms(["PERSONNE_099"]);
+    (session as InMemorySession).noteOriginalPseudonyms([
+      { canonical: "PERSONNE_099", underscore: true },
+    ]);
     const text = `PERSONNE_099, ${person.pseudonym}s et ${person.pseudonym}e.`;
     const preview = prepareReidentifyPreview(reidentify(text, session));
     expect(preview.originalCount).toBe(1);
@@ -68,6 +70,18 @@ describe("prepareReidentifyPreview", () => {
     expect(preview.unknownCount).toBe(0);
     // Le pluriel accolé reste un repère reconnu ; seule la forme à lettre accolée est suspecte.
     expect(preview.replacedCount).toBe(1);
+  });
+
+  it("signale un repère de la session recollé dans un texte suivant, remplacé (à vérifier)", () => {
+    const { session, person } = setup();
+    (session as InMemorySession).noteOriginalPseudonyms([
+      { canonical: person.pseudonym, underscore: true },
+    ]);
+    const preview = prepareReidentifyPreview(reidentify(`${person.pseudonym} écrit.`, session));
+    expect(preview.replacedCount).toBe(1);
+    expect(preview.pastedCount).toBe(1);
+    expect(preview.pasted).toEqual([{ pseudonym: person.pseudonym, occurrences: 1 }]);
+    expect(preview.originalCount).toBe(0);
   });
 
   it("renvoie un seul segment sans jeton, et aucun pour un texte vide", () => {

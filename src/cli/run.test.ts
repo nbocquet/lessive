@@ -93,6 +93,16 @@ describe("clean : repères déjà présents dans l'entrée (constat 2)", () => {
     expect(result.stderr).not.toContain("192.0.2.7");
   });
 
+  it("un repère déjà attribué plus haut garde sa valeur, avec un avertissement distinct", async () => {
+    const result = await clean(["clean"], "192.0.2.7 ok\nIP_001 revient, IP_005 aussi\n");
+    expect(result.stdout).toBe("IP_001 ok\nIP_001 revient, IP_005 aussi\n");
+    expect(result.stderr).toContain(
+      "une ligne contient déjà des repères de la forme IP_001 (ligne 2) déjà attribués plus haut",
+    );
+    expect(result.stderr).toContain("dont le numéro n'était pas attribué");
+    expect(result.stderr).not.toContain("192.0.2.7");
+  });
+
   it("n'avertit pas sans repère dans l'entrée, ni hors de clean", async () => {
     expect((await clean(["clean"], "192.0.2.7 ok\n")).stderr).not.toContain("repères");
     const washed = await clean(["wash"], "voir IP_001 et 192.0.2.7\n");

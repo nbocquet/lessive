@@ -51,9 +51,10 @@ function chooseOperator(d: Detection, plan: TransformPlan): OperatorId {
  * 1. Validation : toute détection hors du texte, vide, chevauchante ou dont
  *    une borne coupe une paire de substitution UTF-16 (R7) fait échouer l'appel (`TransformError`) avant tout remplacement.
  * 2. Réservation : les repères déjà écrits dans le texte (`PERSONNE_001`,
- *    `URL 2`…, voir `findPseudonymsInOriginal`) sont réservés dans la session
- *    quand elle le permet : aucune entité ne reçoit leur numéro, et la
- *    réidentification les laisse tels quels.
+ *    `URL 2`…, voir `findPseudonymsInOriginal`) sont transmis à la session
+ *    quand elle le permet (`PseudonymReserver`) : un numéro non attribué est
+ *    réservé et laissé tel quel au retour ; un numéro déjà attribué garde sa
+ *    personne, signalé au retour.
  * 3. Résolution : les noms complets de personnes sont résolus d'abord (dans l'ordre du texte), puis
  *    les remplacements sont calculés dans l'ORDRE DU TEXTE, de
  *    sorte que la première personne citée reçoive `PERSONNE_001`.
@@ -102,10 +103,10 @@ export function transform(
   // aucune entité créée dans la session.
   const operators = sorted.map((d) => chooseOperator(d, plan));
 
-  // Repères déjà écrits dans le texte : réservés avant toute résolution, aucune entité ne
-  // reçoit leur numéro.
+  // Repères déjà écrits dans le texte, pris en compte avant toute résolution : un numéro non
+  // attribué est réservé (aucune entité ne le reçoit) ; un numéro déjà attribué garde sa personne.
   if (session && canReservePseudonyms(session)) {
-    session.reservePseudonyms(findPseudonymsInOriginal(text, sorted).map((c) => c.canonical));
+    session.noteOriginalPseudonyms(findPseudonymsInOriginal(text, sorted));
   }
 
   // Les noms complets (« Sophie Bernard ») sont résolus avant les formes partielles : sinon un

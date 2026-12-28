@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { EntityType } from "../types/index.ts";
+import type { EntityType, Session } from "../types/index.ts";
 import { createSession as createPublicSession, InMemorySession } from "../mapping/session.ts";
+import { restoreSession, serializeSession } from "../mapping/snapshot.ts";
 import { run } from "../mapping/test-helpers.ts";
 import { buildPromptNotice } from "./notice.ts";
 import { reidentify } from "./reidentify.ts";
@@ -398,15 +399,6 @@ describe("repères déjà présents dans le texte d'origine (constat 2)", () => 
     expect(back.original.map((t) => t.pseudonym)).toEqual(["URL_002", "IP_001"]);
   });
 
-  it("numéro déjà attribué dans la session : laissé tel quel et signalé, jamais remplacé", () => {
-    const s = createSession();
-    run(s, "Paul Favre a appelé.", [["Paul Favre", "PERSON"]]);
-    run(s, "Le gabarit mentionne PERSONNE_001. Anne Roux aussi.", [["Anne Roux", "PERSON"]]);
-    const back = reidentify("PERSONNE_001 et PERSONNE_002.", s);
-    expect(back.text).toBe("PERSONNE_001 et Anne Roux.");
-    expect(back.original.map((t) => t.pseudonym)).toEqual(["PERSONNE_001"]);
-  });
-
   it("cas négatifs : texte ordinaire non réservé, numérotation inchangée", () => {
     const { out, back } = roundTrip(
       "La personne 1 et le lieu 2 : Paul Favre, Morges.",
@@ -451,5 +443,57 @@ describe("repères déformés non reconnus (constat 11)", () => {
     ["Le lieu 3 et la date 1", "minuscules"],
   ])("ne signale pas : %s (%s)", (text) => {
     expect(reidentify(text, fixture()).suspect).toEqual([]);
+  });
+});
+
+describe("conversation à plusieurs tours : repère de la session recollé (constat 2)", () => {
+  const viaFile = (s: Session) =>
+    restoreSession(JSON.parse(JSON.stringify(serializeSession(s)))) as InMemorySession;
+
+  it.each([
+    ["même session", (s: InMemorySession) => s],
+    ["export puis import entre les deux tours", viaFile],
+  ])("%s : le repère recollé garde sa personne et reste remplacé, à vérifier", (_n, between) => {
+    const s1 = createSession();
+    expect(run(s1, "Paul Favre est absent.", [["Paul Favre", "PERSON"]])).toBe(
+      "PERSONNE_001 est absent.",
+    );
+    const s = between(s1);
+    expect(
+      run(s, "Suite : PERSONNE_001 revient lundi avec Anne Rochat et PERSONNE_007.", [
+        ["Anne Rochat", "PERSON"],
+      ]),
+    ).toBe("Suite : PERSONNE_001 revient lundi avec PERSONNE_002 et PERSONNE_007.");
+    // Ancienne réponse, puis nouvelle réponse, éventuellement après un nouvel export et import.
+    for (const session of [s, viaFile(s)]) {
+      const old = reidentify("PERSONNE_001 est absent.", session);
+      expect(old.text).toBe("Paul Favre est absent.");
+      expect(old.pasted.map((t) => t.pseudonym)).toEqual(["PERSONNE_001"]);
+      const fresh = reidentify("PERSONNE_001 revient avec PERSONNE_002 ; PERSONNE_007 ?", session);
+      expect(fresh.text).toBe("Paul Favre revient avec Anne Rochat ; PERSONNE_007 ?");
+      // Numéro inconnu de la session au moment du collage : réservé, jamais remplacé.
+      expect(fresh.original.map((t) => t.pseudonym)).toEqual(["PERSONNE_007"]);
+      expect(session.isReservedPseudonym("PERSONNE_001")).toBe(false);
+    }
+  });
+
+  it("formes tolérantes sans tiret bas : texte ordinaire jamais remplacé, repère à tiret bas toujours", () => {
+    const s = createSession();
+    run(s, "Lien https://example.org/a et https://example.org/b ; Paul Favre.", [
+      ["https://example.org/a", "URL"],
+      ["https://example.org/b", "URL"],
+      ["Paul Favre", "PERSON"],
+    ]);
+    // Texte suivant : « URL 2 » et « PERSONNE 1 » peuvent être du texte ordinaire.
+    run(s, "Voir URL 2 et PERSONNE 1 du gabarit.", []);
+    const back = reidentify("URL 2, PERSONNE 1, URL_002, PERSONNE_001, URL-2.", s);
+    expect(back.text).toBe("URL 2, PERSONNE 1, https://example.org/b, Paul Favre, URL-2.");
+    expect(back.original.map((t) => t.pseudonym)).toEqual(["URL_002", "PERSONNE_001", "URL_002"]);
+    expect(back.pasted.map((t) => t.pseudonym)).toEqual(["URL_002", "PERSONNE_001"]);
+    // « Personne 1 » (casse mixte, espace) n'est pas une forme de repère : sans effet.
+    const t = createSession();
+    run(t, "Paul Favre.", [["Paul Favre", "PERSON"]]);
+    run(t, "La Personne 1 du schéma.", []);
+    expect(reidentify("PERSONNE_001 et PERSONNE 001", t).text).toBe("Paul Favre et Paul Favre");
   });
 });

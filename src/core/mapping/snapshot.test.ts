@@ -118,6 +118,16 @@ describe("validation stricte du snapshot", () => {
     ["repères réservés absents en version 3", (s) => delete s.reserved],
     ["repère réservé mal formé", (s) => (s.reserved = ["PERSONNE_1"])],
     ["repère réservé d'un type inconnu", (s) => (s.reserved = ["INCONNU_001"])],
+    ["repères recollés absents en version 3", (s) => delete s.pasted],
+    ["repère recollé mal formé", (s) => (s.pasted = ["PERSONNE_1"])],
+    [
+      "repère à la fois réservé et recollé",
+      (s) => {
+        s.reserved = ["PERSONNE_001"];
+        s.pasted = ["PERSONNE_001"];
+      },
+    ],
+    ["repère strict hors des repères recollés", (s) => (s.strictOnly = ["PERSONNE_001"])],
     ["repères réservés qui ne sont pas une liste", (s) => (s.reserved = "PERSONNE_001")],
     ["format inconnu", (s) => (s.format = "autre")],
     ["champ en trop", (s) => (s.extra = 1)],
@@ -234,6 +244,8 @@ describe("fusion puis scission à travers un instantané (B1)", () => {
     const s = mergedSession();
     const snap = JSON.parse(JSON.stringify(serializeSession(s)));
     delete snap.reserved;
+    delete snap.pasted;
+    delete snap.strictOnly;
     const v1 = {
       ...snap,
       version: 1,
@@ -251,6 +263,8 @@ describe("fusion puis scission à travers un instantané (B1)", () => {
   it("refuse un instantané v1 mal formé", () => {
     const snap = JSON.parse(JSON.stringify(serializeSession(mergedSession())));
     delete snap.reserved;
+    delete snap.pasted;
+    delete snap.strictOnly;
     const v1 = { ...snap, version: 1, aliases: { PERSONNE_002: "entity-99" } };
     expect(() => validateSnapshot(v1)).toThrow(SnapshotError);
   });

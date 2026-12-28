@@ -288,18 +288,21 @@ export class AppState {
   );
 
   /**
-   * Repères déjà écrits dans le texte d'origine (`PERSONNE_001`…), réservés par la transformation :
-   * `contested` compte ceux dont le numéro désignait déjà une entité de la session.
+   * Repères déjà écrits dans le texte d'origine (`PERSONNE_001`…). `kept` : laissés tels quels au
+   * retour (numéro libre, réservé ; ou forme sans tiret bas). `reused` : numéro déjà attribué par
+   * cette session, écrit avec un tiret bas (repère recollé) : remplacé au retour, à vérifier.
    */
-  existingTokens = $derived.by<{ count: number; contested: number }>(() => {
+  existingTokens = $derived.by<{ kept: number; reused: number }>(() => {
     void this.sessionRevision;
     const session = this.session;
     if (this.mode !== "pseudonymization" || !this.transformed || !session) {
-      return { count: 0, contested: 0 };
+      return { kept: 0, reused: 0 };
     }
     const found = findPseudonymsInOriginal(this.text, this.detections);
-    const contested = found.filter((c) => session.byPseudonym(c.canonical) !== undefined).length;
-    return { count: found.length, contested };
+    const reused = found.filter(
+      (c) => c.underscore && session.byPseudonym(c.canonical) !== undefined,
+    ).length;
+    return { kept: found.length - reused, reused };
   });
 
   /**

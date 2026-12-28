@@ -147,15 +147,18 @@ describe("avertissements", () => {
     );
   });
 
-  it("signale les repères déjà présents dans le texte, et ceux qui désignaient une donnée", () => {
+  it("signale les repères déjà présents dans le texte, et les repères de la session recollés", () => {
     expect(texts(base).join(" ")).not.toContain("repère");
     const one = texts({ ...base, existingTokens: 1 }).join(" | ");
     expect(one).toContain("Le texte contient déjà 1 repère de la forme PERSONNE_001");
     expect(one).toContain("il restera tel quel");
-    expect(one).not.toContain("désignait");
-    const many = texts({ ...base, existingTokens: 3, contestedTokens: 2 }).join(" | ");
+    expect(one).not.toContain("déjà attribué");
+    const many = texts({ ...base, existingTokens: 3, reusedTokens: 2 }).join(" | ");
     expect(many).toContain("3 repères de la forme PERSONNE_001");
-    expect(many).toContain("2 de ces repères désignaient déjà une donnée de la session");
+    expect(many).toContain(
+      "2 repères déjà attribués par cette session sont déjà présents dans le texte collé",
+    );
+    expect(many).toContain("seront remplacés au retour. À vérifier.");
   });
 
   it("précise l'absence de réidentification en masquage et l'absence de détection", () => {

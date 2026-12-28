@@ -27,7 +27,7 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ### Corrigé
 
-- Retour : un repère déjà écrit dans le texte d'origine (`PERSONNE_001`, `PERSON_1`, `URL 2`…) n'est plus jamais remplacé par une vraie valeur ; son numéro n'est pas attribué et un avertissement s'affiche (web et CLI `clean`). Les repères déformés non reconnus (`PERSONNES_001`, `Person 1`) sont signalés sans être remplacés. **Format des exports chiffrés** : l'instantané passe en version 3 (repères réservés) ; les tables des versions 1 et 2 restent importables, mais une table exportée par cette version ne s'ouvre pas dans Lessive 0.2.0.
+- Retour : un repère déjà écrit dans le texte d'origine (`PERSONNE_001`, `PERSON_1`, `URL 2`…) dont le numéro n'est pas attribué n'est plus jamais remplacé par une vraie valeur, et ce numéro n'est plus attribué ; s'il est déjà attribué par la session (réponse ou texte déjà traité recollé dans un tour suivant), il garde sa personne et reste remplacé, avec un avis à vérifier. Avertissements dans le web et la CLI `clean`. Les repères déformés non reconnus (`PERSONNES_001`, `Person 1`) sont signalés sans être remplacés. **Format des exports chiffrés** : l'instantané passe en version 3 (repères réservés et recollés) ; les tables des versions 1 et 2 restent importables, mais une table exportée par cette version ne s'ouvre pas dans Lessive 0.2.0.
 
 ## [0.2.0] — 2026-12-02
 

@@ -70,6 +70,8 @@ describe("export chiffré : aller-retour", () => {
   it("importe un fichier d'une version antérieure (instantané version 2)", async () => {
     const v2: Record<string, unknown> = { ...sampleSnapshot(), version: 2 };
     delete v2.reserved;
+    delete v2.pasted;
+    delete v2.strictOnly;
     const text = await encryptSnapshotWithIterations(v2, PASS, FAST, { raw: true });
     const restored = restoreSession(await decryptSnapshot(text, PASS));
     expect(restored.byPseudonym("PERSONNE_002")?.surfaceForms).toEqual(["Paul Dupont"]);

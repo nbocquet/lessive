@@ -18,8 +18,9 @@ import type { AliasRecord } from "./session.ts";
 
 export const SNAPSHOT_FORMAT = "lessive-session";
 /**
- * Version 3 : liste `reserved` des repères trouvés dans un texte d'origine
- * (voir `PseudonymReserver`). Version 2 : les alias portent les formes
+ * Version 3 : listes `reserved` (repères trouvés dans un texte d'origine sans
+ * être attribués), `pasted` et `strictOnly` (repères déjà attribués retrouvés
+ * dans un texte collé ensuite ; voir `PseudonymReserver`). Version 2 : les alias portent les formes
  * normalisées de l'entité absorbée et un indicateur d'ambiguïté (voir
  * `AliasRecord`). Les versions 2 et 1 (alias = simple id de la cible) restent
  * lisibles : aucun repère réservé, et les alias v1 sont migrés avec des formes
@@ -40,6 +41,10 @@ export interface SessionSnapshot {
   sequence: number;
   /** Repères trouvés dans un texte d'origine, jamais attribués. */
   reserved: string[];
+  /** Repères déjà attribués, retrouvés dans un texte collé ensuite. */
+  pasted: string[];
+  /** Parmi eux, ceux dont seule la forme à tiret bas est remplacée. */
+  strictOnly: string[];
 }
 
 export class SnapshotError extends Error {
@@ -79,6 +84,8 @@ const snapshotSchema = z.strictObject({
   version: z.literal(SNAPSHOT_VERSION),
   aliases: z.record(z.string(), aliasSchema),
   reserved: z.array(z.string().min(1)),
+  pasted: z.array(z.string().min(1)),
+  strictOnly: z.array(z.string().min(1)),
 });
 
 const snapshotSchemaV2 = z.strictObject({
@@ -97,9 +104,9 @@ function fail(reason: string): never {
   throw new SnapshotError(`Instantané de session invalide : ${reason}.`);
 }
 
-/** Version 2 → 3 : aucun repère réservé. */
+/** Version 2 → 3 : aucun repère réservé ni recollé. */
 function migrateV2(v2: z.infer<typeof snapshotSchemaV2>): SessionSnapshot {
-  return { ...v2, version: SNAPSHOT_VERSION, reserved: [] };
+  return { ...v2, version: SNAPSHOT_VERSION, reserved: [], pasted: [], strictOnly: [] };
 }
 
 /** Version 1 → 3 : formes d'alias inconnues (vide), donc non ambiguës a priori. */
@@ -111,6 +118,8 @@ function migrateV1(v1: z.infer<typeof snapshotSchemaV1>): SessionSnapshot {
       Object.entries(v1.aliases).map(([p, target]) => [p, { target, forms: [], ambiguous: false }]),
     ),
     reserved: [],
+    pasted: [],
+    strictOnly: [],
   };
 }
 
@@ -149,7 +158,13 @@ export function validateSnapshot(input: unknown): SessionSnapshot {
         : (parsed.data as SessionSnapshot)
   ) satisfies SessionSnapshot;
 
-  if (!snap.reserved.every(isCanonicalPseudonym)) fail("repère réservé mal formé");
+  if (![...snap.reserved, ...snap.pasted, ...snap.strictOnly].every(isCanonicalPseudonym)) {
+    fail("repère réservé mal formé");
+  }
+  const reserved = new Set(snap.reserved);
+  const pasted = new Set(snap.pasted);
+  if (snap.pasted.some((p) => reserved.has(p))) fail("repère à la fois réservé et attribué");
+  if (!snap.strictOnly.every((p) => pasted.has(p))) fail("repère strict hors des repères recollés");
 
   const ids = new Set<string>();
   const pseudonyms = new Set<string>();
@@ -212,6 +227,8 @@ export function serializeSession(session: Session): SessionSnapshot {
     aliases: state.aliases,
     sequence: state.sequence,
     reserved: state.reserved,
+    pasted: state.pasted,
+    strictOnly: state.strictOnly,
   });
 }
 
@@ -225,5 +242,7 @@ export function restoreSession(snapshot: unknown): Session {
     aliases: snap.aliases,
     sequence: snap.sequence,
     reserved: snap.reserved,
+    pasted: snap.pasted,
+    strictOnly: snap.strictOnly,
   });
 }

@@ -1,4 +1,5 @@
 import type { Entity, Session } from "../types/index.ts";
+import { InMemorySession } from "../mapping/session.ts";
 import { findSuspectTokens, findTokens } from "./tokens.ts";
 
 /** Forme d'origine à restituer : la plus longue (par défaut), la première enregistrée, ou un choix libre. */
@@ -41,6 +42,12 @@ export interface ReidentifyResult {
    */
   original: LeftToken[];
   /**
+   * Repères déjà attribués par la session puis retrouvés dans un texte collé
+   * ensuite (une réponse ou un texte déjà passé dans Lessive) : remplacés comme
+   * les autres (voir `replacements`), mais listés ici, à vérifier.
+   */
+  pasted: LeftToken[];
+  /**
    * Formes qui ressemblent à un repère de la session sans être reconnues
    * (`PERSONNES_001`, `Person 1`…) : laissées telles quelles, à vérifier.
    * `pseudonym` est le repère qu'elles semblent désigner.
@@ -73,6 +80,7 @@ export function reidentify(
   const unknown: LeftToken[] = [];
   const ambiguous: LeftToken[] = [];
   const original: LeftToken[] = [];
+  const pasted: LeftToken[] = [];
   let out = "";
   let cursor = 0;
 
@@ -87,6 +95,9 @@ export function reidentify(
         m.status === "ambiguous" ? ambiguous : m.status === "original" ? original : unknown;
       list.push(left);
       continue;
+    }
+    if (session instanceof InMemorySession && session.isPastedPseudonym(m.canonical)) {
+      pasted.push(left);
     }
     out += text.slice(cursor, m.start);
     const outputStart = out.length;
@@ -105,5 +116,5 @@ export function reidentify(
     end: c.end,
     pseudonym: c.canonical,
   }));
-  return { text: out, replacements, unknown, ambiguous, original, suspect };
+  return { text: out, replacements, unknown, ambiguous, original, pasted, suspect };
 }
