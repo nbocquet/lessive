@@ -18,6 +18,7 @@ import {
   MAX_INPUT_LENGTH,
   type AnalysisResult,
   type Detection,
+  type EntityType,
   type Language,
   type NerEngine,
   type Recognizer,
@@ -34,9 +35,27 @@ import { corroborateCapitalized } from "./corroborate-capitalized.ts";
 import { mergeAdjacentPersons } from "./merge-persons.ts";
 import { collectAmbiguousNames, createPersonNamePropagator } from "./propagate-names.ts";
 import { urlQueryView } from "./url-query-view.ts";
+import { separatorView } from "./separator-view.ts";
+import type { TextRange } from "./url-query-view.ts";
+
+/** Identifiants lus aussi sur la vue aux séparateurs normalisés (constat 6 de l'audit). */
+const SEPARATOR_ENTITY_TYPES: ReadonlySet<EntityType> = new Set<EntityType>([
+  "IBAN",
+  "CREDIT_CARD",
+  "PHONE",
+  "CH_AVS",
+  "CH_UID",
+  "FR_NIR",
+  "FR_SIREN",
+  "FR_SIRET",
+]);
+const SEPARATOR_EXPLANATION =
+  "lu en ignorant les séparateurs Unicode, les caractères invisibles et un saut de ligne entre chiffres";
 
 /** Seuil par défaut de l'analyse (aligné sur la résolution des conflits). */
 const DEFAULT_MIN_SCORE = 0.5;
+/** Segment défensif défini par le pack global, à distinguer d'un courriel dans ce segment. */
+const URL_CREDENTIALS_ID = "global/url-credentials";
 
 export const NER_INACTIVE_WARNING =
   "Analyse sans modèle de reconnaissance des noms : seules les règles intégrées ont été utilisées. Des noms de personnes, de lieux ou d’organisations peuvent rester en clair. Vérifiez-les avant de copier le résultat.";
@@ -90,6 +109,11 @@ export function buildRecognizer(active: ActiveRule): Recognizer {
 
 function appliesTo(r: Recognizer, language: Language | undefined): boolean {
   return language === undefined || r.languages === "any" || r.languages.includes(language);
+}
+
+/** Vrai si `a` chevauche `b` sans le contenir entièrement. */
+function partiallyOverlaps(a: { start: number; end: number }, b: { start: number; end: number }) {
+  return a.start < b.end && b.start < a.end && !(a.start <= b.start && a.end >= b.end);
 }
 
 /** Test d'inclusion en O(log n), sans comparer chaque détection à chaque URL du document. */
@@ -146,6 +170,59 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
     recognizers.filter((r) => r instanceof CapitalizedRecognizer).map((r) => r.id),
   );
 
+  const separatorRecognizers = recognizers.filter(
+    (r): r is PatternRecognizer =>
+      r instanceof PatternRecognizer &&
+      r.supportedEntities.some((type) => SEPARATOR_ENTITY_TYPES.has(type)),
+  );
+
+  /**
+   * Identifiants écrits avec des séparateurs Unicode, des caractères invisibles ou coupés par un
+   * saut de ligne : lus sur deux copies normalisées (sauts de ligne gardés, puis joints), rendus
+   * sur le texte analysé. Seules les détections qui traversent un caractère normalisé s'ajoutent :
+   * les autres sont déjà trouvées. Une détection d'une copie qui chevauche en partie une détection
+   * sûre (texte d'origine ou première copie) est écartée : validée, elle l'évincerait et laisserait
+   * des chiffres en clair. Une détection dont la règle exige un contexte n'est jamais sûre ici (le
+   * contexte n'est appliqué qu'ensuite et peut manquer). Sinon, est sûre une détection validée par
+   * sa clé, et pour une lecture non validée, aussi une détection au-dessus du seuil. Une détection
+   * non validée n'écarte jamais une lecture validée.
+   */
+  async function separatorPass(
+    text: string,
+    ctx: DictionaryAnalysisContext,
+    language: Language | undefined,
+    signal: AbortSignal | undefined,
+    found: readonly Detection[],
+    minScore: number,
+  ): Promise<Detection[]> {
+    if (separatorRecognizers.length === 0) return [];
+    const kept = found.filter((d) => SEPARATOR_ENTITY_TYPES.has(d.entityType));
+    const blocks = (k: Detection, d: Detection, range: TextRange): boolean =>
+      partiallyOverlaps(range, k) &&
+      rulesById.get(k.recognizerId)?.context?.required !== true &&
+      (k.validated === true || (d.validated !== true && k.score >= minScore));
+    const out: Detection[] = [];
+    for (const joinLines of [false, true]) {
+      const view = separatorView(text, signal, { joinLines });
+      if (!view) continue;
+      const prefilters = new Map<string, boolean>();
+      const added: Detection[] = [];
+      for (const r of separatorRecognizers) {
+        if (signal?.aborted) throw new AbortError();
+        if (!appliesTo(r, language)) continue;
+        for (const d of await r.analyze(view.text, ctx, prefilters)) {
+          if (!view.crossesChange(d)) continue;
+          const range = view.originalRange(d);
+          if (kept.some((k) => blocks(k, d, range))) continue;
+          added.push({ ...d, ...range, explanation: [...d.explanation, SEPARATOR_EXPLANATION] });
+        }
+      }
+      out.push(...added);
+      kept.push(...added);
+    }
+    return out;
+  }
+
   return {
     recognizers,
     async analyze(text, options = {}) {
@@ -186,6 +263,17 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
             : r.analyze(input, ctx))),
         );
       }
+
+      raw.push(
+        ...(await separatorPass(
+          text,
+          ctx,
+          language,
+          signal,
+          raw,
+          options.minScore ?? DEFAULT_MIN_SCORE,
+        )),
+      );
 
       let nerAnswered = false;
       if (ner) {
@@ -257,7 +345,7 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
           if (signal?.aborted) throw new AbortError();
           if (
             appliesTo(r, language) &&
-            r.supportedEntities.includes("URL") &&
+            (r.supportedEntities.includes("URL") || r.id === URL_CREDENTIALS_ID) &&
             !(r instanceof CapitalizedRecognizer)
           ) {
             urls.push(...(await r.analyze(original, ctx)));
@@ -275,6 +363,26 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
         candidates = candidates.filter((d) => d.source === "manual" || !covered(d));
         candidates.push(...urls);
       }
+      // Le dernier @ des identifiants n'est pas celui d'un courriel. Une exclusion dans le
+      // motif EMAIL devrait remonter sans borne jusqu'au schéma, avec des rescans quadratiques.
+      // On s'appuie plutôt sur les segments réellement reconnus, en positions originales :
+      // leur hôte ne doit pas faire rogner un mot de passe par la protection des adresses entières.
+      const inCredentials = coveredBy(
+        candidates.filter((d) => d.recognizerId === URL_CREDENTIALS_ID && d.score >= minScore),
+        true,
+      );
+      const credentialEmails: Detection[] = [];
+      candidates = candidates.filter((d) => {
+        if (d.source === "manual" || d.entityType !== "EMAIL" || !inCredentials(d)) return true;
+        credentialEmails.push({
+          ...d,
+          explanation: [
+            ...d.explanation,
+            "écartée : chevauche les identifiants d'une URL de connexion",
+          ],
+        });
+        return false;
+      });
       const { kept, discarded } = resolveConflicts(candidates, { minScore, text: original });
       if (view) {
         // La résolution peut rogner une détection autour d'une adresse protégée. Cette dernière
@@ -287,11 +395,20 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
         const safe = resolveConflicts(kept.map(snap), { minScore });
         return {
           detections: safe.kept,
-          discarded: [...dropped.map(toOriginal), ...discarded.map(snap), ...safe.discarded],
+          discarded: [
+            ...dropped.map(toOriginal),
+            ...credentialEmails,
+            ...discarded.map(snap),
+            ...safe.discarded,
+          ],
           warnings,
         };
       }
-      return { detections: kept, discarded: [...dropped, ...discarded], warnings };
+      return {
+        detections: kept,
+        discarded: [...dropped, ...credentialEmails, ...discarded],
+        warnings,
+      };
     },
   };
 }

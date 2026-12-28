@@ -16,6 +16,8 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ### Modifié
 
+- URL de connexion : suppression des limites de longueur du login et du mot de passe ; les mots de passe vides et les segments ambigus avec slash sont également masqués jusqu'au dernier `@`. Les candidats ordinaires sont parcourus en entier pour éviter les recherches répétées sur leurs schémas imbriqués (#72).
+- Règles de détection du pack global : mot de passe d'une URL de connexion (`postgres://u:p@hôte`) remplacé en entier, y compris avec `@`, `:`, `%40` et `/` (#72) ; `Re:` d'un objet de courriel ou un `[1]` quelconque n'est plus pris pour un login de journal d'accès, qui exige la date `[03/Dec/2026:06:31:07 +0100]` (#73) ; `PWD=/chemin` et `OLDPWD=…` ne sont plus des mots de passe, et le compte d'un chemin `/home/<x>`, `/Users/<x>`, `C:\Users\<x>` ou d'une ligne `sudo` est remplacé (#74) ; courriels avec lettres accentuées ou domaine international ; IBAN en minuscules ; `USER=root`, `www-data` et `nobody` laissés lisibles. Ajoute des cas négatifs ; mesures du corpus d'évaluation inchangées avec et sans modèle.
 - Règles personnalisées : état actif et modifications en attente visibles, enregistrement et activation explicites sur « Texte à protéger », contexte reformulé avec exemple. Le formulaire guidé reconnaît aussi les logins externes à deux segments alphanumériques séparés par un point (40 caractères par segment), avec frontières strictes et validation ReDoS partagée ; les JSON numériques existants restent importables. Guide et régressions du parcours principal après activation et réimport, en Masquage et Pseudonymisation (#77).
 
 - Règles personnalisées : l'aperçu est invalidé au chargement, remplacement ou oubli du modèle NER, même si la reconnaissance des noms reste cochée ; les réponses d'un ancien calcul sont écartées. Dans le worker, un moteur dont le chargement se termine après un changement de modèle est libéré et ne peut plus écraser le moteur courant. Les initialisations Transformers.js sont sérialisées, leur cache global restauré à leur sortie et les sources ont des identités techniques distinctes pour empêcher le mélange des fichiers de modèles, y compris lors d'une erreur ou annulation. Le guide distingue le chargement des ressources statiques depuis l'origine du traitement local des règles et des textes (#77).
@@ -28,6 +30,8 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 ### Corrigé
 
 - Reconnaissance des noms : un morceau de texte dense (journaux, identifiants, empreintes, emojis) qui dépasse la fenêtre de 512 jetons du modèle est redécoupé avant analyse. Auparavant, sa fin était ignorée sans avertissement et un nom placé là restait en clair. Navigateur, application de bureau et CLI.
+
+- IBAN, numéros AVS, IDE, NIR, SIREN, SIRET, cartes et téléphones sont détectés aussi quand ils sont coupés par un saut de ligne entre deux groupes de chiffres, écrits avec des tirets ou espaces typographiques (U+2011, U+2013, U+2009…) ou contiennent un trait d'union conditionnel ou une espace sans chasse. Lecture sur une copie normalisée, positions et texte d'origine inchangés ; un même numéro écrit de deux façons garde le même repère.
 
 ## [0.2.0] — 2026-12-02
 

@@ -454,6 +454,8 @@ Les cas de l'exemple suivent la grille à reprendre pour un vrai pack :
 
 ## 11. Contrôle ReDoS
 
+Une capture nommée `lessiveDetection` réserve la partie à détecter : ses indices UTF-16 et sa valeur sont utilisés pour la détection et le validateur. Une branche où elle est absente, ou une capture vide, ne produit rien mais avance sur toute la correspondance. Sans cette capture réservée, le motif conserve son comportement habituel. Cette forme permet notamment de consommer un candidat ordinaire sans réessayer tous ses préfixes ; elle ne dispense pas des contrôles de durée.
+
 Une expression régulière mal écrite peut mettre des secondes, voire des minutes, à échouer sur un texte adverse : c'est un déni de service dans le navigateur de l'utilisateur. Le banc commun (`packs/_tools/packs.test.ts`) fait deux contrôles sur **chaque règle motif** :
 
 1. **Contrôle statique sur le motif ancré.** Le motif est testé sous la forme `^(?:motif)` par `redos-detector`. On ancre parce que, sans ancre, l'outil compte les redémarrages du balayage et rejette des motifs bornés inoffensifs ; l'ancre isole le vrai danger, le retour arrière explosif dans une seule tentative.
