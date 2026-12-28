@@ -475,15 +475,22 @@ export function fitSegments(
   }
   const target = Math.floor((length * maxTokens * 0.9) / tokens);
   const maxChars = Math.max(MIN_SEGMENT_CHARS, Math.min(length - 1, target));
-  return segmentText(segment.text, maxChars, Math.min(overlap, Math.floor(maxChars / 3))).flatMap(
-    (part) =>
-      fitSegments(
-        { offset: segment.offset + part.offset, text: part.text },
+  // Recouvrement dense : ne pas avancer au mot suivant, qui pourrait être au milieu du nom.
+  const stride = Math.max(1, Math.min(Math.floor(maxChars / 3), maxChars - overlap));
+  const parts: Segment[] = [];
+  for (let start = 0; start < length; start += stride) {
+    const end = Math.min(length, start + maxChars);
+    parts.push(
+      ...fitSegments(
+        { offset: segment.offset + start, text: segment.text.slice(start, end) },
         countTokens,
         maxTokens,
         overlap,
       ),
-  );
+    );
+    if (end === length) break;
+  }
+  return parts;
 }
 
 /**
