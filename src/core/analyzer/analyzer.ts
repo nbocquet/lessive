@@ -18,6 +18,7 @@ import {
   MAX_INPUT_LENGTH,
   type AnalysisResult,
   type Detection,
+  type EntityType,
   type Language,
   type NerEngine,
   type Recognizer,
@@ -34,6 +35,22 @@ import { corroborateCapitalized } from "./corroborate-capitalized.ts";
 import { mergeAdjacentPersons } from "./merge-persons.ts";
 import { collectAmbiguousNames, createPersonNamePropagator } from "./propagate-names.ts";
 import { urlQueryView } from "./url-query-view.ts";
+import { separatorView } from "./separator-view.ts";
+import type { TextRange } from "./url-query-view.ts";
+
+/** Identifiants lus aussi sur la vue aux séparateurs normalisés (constat 6 de l'audit). */
+const SEPARATOR_ENTITY_TYPES: ReadonlySet<EntityType> = new Set<EntityType>([
+  "IBAN",
+  "CREDIT_CARD",
+  "PHONE",
+  "CH_AVS",
+  "CH_UID",
+  "FR_NIR",
+  "FR_SIREN",
+  "FR_SIRET",
+]);
+const SEPARATOR_EXPLANATION =
+  "lu en ignorant les séparateurs Unicode, les caractères invisibles et un saut de ligne entre chiffres";
 
 /** Seuil par défaut de l'analyse (aligné sur la résolution des conflits). */
 const DEFAULT_MIN_SCORE = 0.5;
@@ -94,6 +111,11 @@ function appliesTo(r: Recognizer, language: Language | undefined): boolean {
   return language === undefined || r.languages === "any" || r.languages.includes(language);
 }
 
+/** Vrai si `a` chevauche `b` sans le contenir entièrement. */
+function partiallyOverlaps(a: { start: number; end: number }, b: { start: number; end: number }) {
+  return a.start < b.end && b.start < a.end && !(a.start <= b.start && a.end >= b.end);
+}
+
 /** Test d'inclusion en O(log n), sans comparer chaque détection à chaque URL du document. */
 function coveredBy(urls: readonly Detection[], overlap = false): (d: Detection) => boolean {
   const sorted = [...urls].sort((a, b) => a.start - b.start);
@@ -148,6 +170,59 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
     recognizers.filter((r) => r instanceof CapitalizedRecognizer).map((r) => r.id),
   );
 
+  const separatorRecognizers = recognizers.filter(
+    (r): r is PatternRecognizer =>
+      r instanceof PatternRecognizer &&
+      r.supportedEntities.some((type) => SEPARATOR_ENTITY_TYPES.has(type)),
+  );
+
+  /**
+   * Identifiants écrits avec des séparateurs Unicode, des caractères invisibles ou coupés par un
+   * saut de ligne : lus sur deux copies normalisées (sauts de ligne gardés, puis joints), rendus
+   * sur le texte analysé. Seules les détections qui traversent un caractère normalisé s'ajoutent :
+   * les autres sont déjà trouvées. Une détection d'une copie qui chevauche en partie une détection
+   * sûre (texte d'origine ou première copie) est écartée : validée, elle l'évincerait et laisserait
+   * des chiffres en clair. Une détection dont la règle exige un contexte n'est jamais sûre ici (le
+   * contexte n'est appliqué qu'ensuite et peut manquer). Sinon, est sûre une détection validée par
+   * sa clé, et pour une lecture non validée, aussi une détection au-dessus du seuil. Une détection
+   * non validée n'écarte jamais une lecture validée.
+   */
+  async function separatorPass(
+    text: string,
+    ctx: DictionaryAnalysisContext,
+    language: Language | undefined,
+    signal: AbortSignal | undefined,
+    found: readonly Detection[],
+    minScore: number,
+  ): Promise<Detection[]> {
+    if (separatorRecognizers.length === 0) return [];
+    const kept = found.filter((d) => SEPARATOR_ENTITY_TYPES.has(d.entityType));
+    const blocks = (k: Detection, d: Detection, range: TextRange): boolean =>
+      partiallyOverlaps(range, k) &&
+      rulesById.get(k.recognizerId)?.context?.required !== true &&
+      (k.validated === true || (d.validated !== true && k.score >= minScore));
+    const out: Detection[] = [];
+    for (const joinLines of [false, true]) {
+      const view = separatorView(text, signal, { joinLines });
+      if (!view) continue;
+      const prefilters = new Map<string, boolean>();
+      const added: Detection[] = [];
+      for (const r of separatorRecognizers) {
+        if (signal?.aborted) throw new AbortError();
+        if (!appliesTo(r, language)) continue;
+        for (const d of await r.analyze(view.text, ctx, prefilters)) {
+          if (!view.crossesChange(d)) continue;
+          const range = view.originalRange(d);
+          if (kept.some((k) => blocks(k, d, range))) continue;
+          added.push({ ...d, ...range, explanation: [...d.explanation, SEPARATOR_EXPLANATION] });
+        }
+      }
+      out.push(...added);
+      kept.push(...added);
+    }
+    return out;
+  }
+
   return {
     recognizers,
     async analyze(text, options = {}) {
@@ -188,6 +263,17 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
             : r.analyze(input, ctx))),
         );
       }
+
+      raw.push(
+        ...(await separatorPass(
+          text,
+          ctx,
+          language,
+          signal,
+          raw,
+          options.minScore ?? DEFAULT_MIN_SCORE,
+        )),
+      );
 
       let nerAnswered = false;
       if (ner) {
