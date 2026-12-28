@@ -337,7 +337,7 @@ describe("civilités (#75)", () => {
     ]);
     expect(out).toBe("Mme PERSONNE_001 a appelé. M. PERSONNE_002 a répondu.");
     expect(s.entities().map((e) => [e.surfaceForms, e.needsReview])).toEqual([
-      [["Mme Marchiset"], false],
+      [["Mme Marchiset"], true],
       [["M. Marchiset"], true],
     ]);
   });
@@ -362,17 +362,51 @@ describe("civilités (#75)", () => {
     expect(s.entities()).toHaveLength(1);
   });
 
-  it("constat 7 : « Mme », « M. » puis « Claire Marchiset » ; le retour respecte les civilités", () => {
-    const { s, out } = people(
-      "Mme Marchiset a appelé. M. Marchiset a répondu. Claire Marchiset a rappelé.",
-      ["Marchiset", "Marchiset", "Claire Marchiset"],
-    );
-    expect(out).toBe(
-      "Mme PERSONNE_001 a appelé. M. PERSONNE_002 a répondu. PERSONNE_001 a rappelé.",
-    );
-    expect(reidentify(out, s).text).toBe(
-      "Mme Claire Marchiset a appelé. M. Marchiset a répondu. Claire Marchiset a rappelé.",
-    );
+  it("constat 7 : « Mme », « M. » et « Claire Marchiset » : trois repères à vérifier, quel que soit l'ordre", () => {
+    const sentences = [
+      ["Mme Marchiset a appelé.", "Marchiset"],
+      ["M. Marchiset a répondu.", "Marchiset"],
+      ["Claire Marchiset a rappelé.", "Claire Marchiset"],
+    ] as const;
+    const orders = [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ];
+    for (const order of orders) {
+      const parts = order.map((i) => sentences[i]!);
+      const text = parts.map(([t]) => t).join(" ");
+      const { s, out } = people(
+        text,
+        parts.map(([, v]) => v),
+      );
+      const forms = s
+        .entities()
+        .map((e) => [e.surfaceForms.join(" | "), e.needsReview])
+        .sort();
+      expect(forms).toEqual([
+        ["Claire Marchiset", true],
+        ["M. Marchiset", true],
+        ["Mme Marchiset", true],
+      ]);
+      // Le retour du texte transformé redonne exactement le texte d'origine.
+      expect(reidentify(out, s).text).toBe(text);
+    }
+  });
+
+  it.each([
+    ["MME Marchiset a appelé. M. Marchiset a répondu."],
+    ["Mme Marchiset a appelé. MONSIEUR Marchiset a répondu."],
+    ["mme Marchiset a appelé. mr Marchiset a répondu."],
+    ["Mme\nMarchiset a appelé. M.\nMarchiset a répondu."],
+    ["Mme **Marchiset** a appelé. M.Marchiset a répondu."],
+  ])("titre en toute casse, sur la ligne précédente, habillé ou collé : %j", (text) => {
+    const { s, out } = people(text, ["Marchiset", "Marchiset"]);
+    expect(out).toMatch(/PERSONNE_001[^]*PERSONNE_002/u);
+    expect(s.entities().every((e) => e.needsReview)).toBe(true);
   });
 
   it("même forme sans titre après Mme et M. : une entité à vérifier, réutilisée ensuite", () => {
@@ -403,8 +437,14 @@ describe("civilités (#75)", () => {
     expect(titleBefore("Voir LMme Martin", 10)).toBeUndefined();
     expect(titleBefore("Voir P.M. Martin", 10)).toBeUndefined();
     expect(titleBefore("le film M Martin", 10)).toBeUndefined();
+    expect(titleBefore("MME Martin", 4)).toBe("MME");
+    expect(titleBefore("Mme\nMartin", 4)).toBe("Mme");
+    expect(titleBefore("Mme\n\nMartin", 5)).toBeUndefined();
+    expect(titleBefore("M.Martin", 2)).toBe("M.");
+    expect(titleBefore("MmeMartin", 3)).toBeUndefined();
     expect(withoutTitles("Mme Claire Martin")).toBe("Claire Martin");
-    expect(familyNameOf("Mme Claire de La Tour")).toBe("de La Tour");
+    expect(familyNameOf("Mme Claire de La Tour")).toBeUndefined();
+    expect(familyNameOf("Claire García López")).toBeUndefined();
     expect(familyNameOf("Claire Martin")).toBe("Martin");
     expect(familyNameOf("Martin")).toBe("Martin");
   });
@@ -434,6 +474,17 @@ describe("retour et civilités (#75)", () => {
     expect(r.civility).toEqual([]);
   });
 
+  it("civilité inconnue et nom de famille incertain : le repère reste, signalé", () => {
+    const s = createSession();
+    run(s, "Claire García López et Anne de La Tour.", [
+      ["Claire García López", "PERSON"],
+      ["Anne de La Tour", "PERSON"],
+    ]);
+    const r = reidentify("Mme PERSONNE_001 et Mme PERSONNE_002 ; PERSONNE_001.", s);
+    expect(r.text).toBe("Mme PERSONNE_001 et Mme PERSONNE_002 ; Claire García López.");
+    expect(r.civility.map((t) => t.pseudonym)).toEqual(["PERSONNE_001", "PERSONNE_002"]);
+  });
+
   it("civilité inconnue de la personne : seul le nom de famille suit le titre", () => {
     const r = reidentify("M. PERSONNE_003 et PERSONNE_003.", session());
     expect(r.text).toBe("M. Roux et Anne Roux.");
@@ -446,5 +497,65 @@ describe("retour et civilités (#75)", () => {
     const r = reidentify("Mme PERSONNE_001 et PERSONNE_001.", s);
     expect(r.civility.map((t) => t.pseudonym)).toEqual(["PERSONNE_001"]);
     expect(r.text.startsWith("Mme PERSONNE_001 et ")).toBe(true);
+  });
+});
+
+describe("retour : titres croisés avec l'habillage Markdown (#75)", () => {
+  // PERSONNE_001 : vue avec « Mme ». Réponses avec un titre masculin, sous toutes ses formes.
+  const session = () => {
+    const s = createSession();
+    run(s, "Mme Claire Marchiset a écrit.", [["Claire Marchiset", "PERSON"]]);
+    return s;
+  };
+  const male = ["M.", "m.", "M", "Monsieur", "MONSIEUR", "monsieur", "Mr", "mr", "MR.", "Mr."];
+  const female = ["Mme", "MME", "mme", "Madame", "MADAME", "Mrs", "mrs", "Mlle", "Ms"];
+  const wraps = [
+    (t: string) => t,
+    (t: string) => `**${t}**`,
+    (t: string) => `*${t}*`,
+    (t: string) => `_${t}_`,
+    (t: string) => `\`${t}\``,
+    (t: string) => `[${t}]`,
+    (t: string) => `«${t}»`,
+    (t: string) => `« ${t} »`,
+    (t: string) => `"${t}"`,
+    (t: string) => `${t}'s`,
+  ];
+  const separators = [" ", "\u00a0", "\n", ""];
+
+  it("une civilité masculine ne précède jamais le nom d'une personne vue avec « Mme »", () => {
+    const s = session();
+    for (const title of male) {
+      for (const sep of separators) {
+        // Collé : seulement après un titre abrégé par un point.
+        if (sep === "" && !title.endsWith(".")) continue;
+        for (const wrap of wraps) {
+          const response = `${title}${sep}${wrap("PERSONNE_001")} a répondu.`;
+          const out = reidentify(response, s).text;
+          // « M » sans point n'est pas lu comme un titre : le nom complet est rendu sans civilité lue.
+          if (title === "M") continue;
+          expect(out, response).not.toContain("Claire");
+          expect(out, response).toContain("PERSONNE_001");
+        }
+      }
+    }
+  });
+
+  it("une civilité féminine précède le nom complet, sans double titre", () => {
+    const s = session();
+    for (const title of female) {
+      for (const wrap of wraps) {
+        const response = `${title} ${wrap("PERSONNE_001")} a répondu.`;
+        const out = reidentify(response, s).text;
+        expect(out, response).toContain("Claire Marchiset");
+        // Les crochets ajoutés autour d'un repère sont avalés (voir tokens.ts).
+        expect(out, response).toBe(
+          response
+            .replace("[PERSONNE_001]", "Claire Marchiset")
+            .replace("PERSONNE_001", "Claire Marchiset"),
+        );
+        expect(out, response).not.toMatch(/(?:Mme|Madame)\W+(?:Mme|Madame)/iu);
+      }
+    }
   });
 });

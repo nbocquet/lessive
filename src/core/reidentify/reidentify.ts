@@ -43,9 +43,11 @@ export interface ReidentifyResult {
   unknown: LeftToken[];
   ambiguous: LeftToken[];
   /**
-   * Repères précédés dans la réponse d'une civilité incompatible avec celle
-   * relevée pour la personne (« M. » devant une personne vue avec « Mme »),
-   * ou d'une personne vue avec les deux : laissés tels quels, à vérifier.
+   * Repères précédés dans la réponse d'une civilité que Lessive ne peut pas
+   * compléter sans risque : civilité contraire à celle relevée pour la
+   * personne (« M. » devant une personne vue avec « Mme »), personne vue avec
+   * les deux, ou personne de civilité inconnue dont le nom de famille n'est
+   * pas certain (« Claire García López »). Laissés tels quels, à vérifier.
    */
   civility: LeftToken[];
 }
@@ -55,7 +57,8 @@ export interface ReidentifyResult {
  * si la civilité contredit celle de la personne (jamais « M. Claire Martin »
  * pour une personne vue avec « Mme »). Le titre de la forme est retiré (pas de
  * « Mme Mme Martin ») ; si la civilité de la personne n'est pas connue, seul le
- * nom de famille est rendu, le genre d'un prénom n'étant pas connu.
+ * nom de famille est rendu, le genre d'un prénom n'étant pas connu, et
+ * seulement s'il est certain (sinon undefined : le repère reste, signalé).
  */
 function formAfterTitle(entity: Entity, value: string, title: string): string | undefined {
   if (entity.entityType !== "PERSON") return value;
@@ -63,6 +66,7 @@ function formAfterTitle(entity: Entity, value: string, title: string): string | 
   if (wanted === undefined) return withoutTitles(value); // « Dr », « Me » : pas de civilité.
   const known = entityCivilities(entity);
   if (known.size > 1 || (known.size === 1 && !known.has(wanted))) return undefined;
+  // Civilité inconnue : nom de famille seul, s'il est certain ; sinon le repère reste.
   return known.size === 0 ? familyNameOf(value) : withoutTitles(value);
 }
 

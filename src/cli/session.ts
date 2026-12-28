@@ -6,7 +6,11 @@
  * les entités à chaque valeur.
  */
 import { formatPseudonym, normalizeForm } from "../core/mapping/index.ts";
-import { createSession } from "../core/mapping/index.ts";
+import {
+  InMemorySession,
+  type DocumentContextual,
+  type ResolutionContext,
+} from "../core/mapping/index.ts";
 import type { Entity, EntityType, Session } from "../core/types/index.ts";
 
 const NAME_TYPES: ReadonlySet<EntityType> = new Set(["PERSON", "ORGANIZATION", "LOCATION"]);
@@ -22,8 +26,8 @@ export function canonicalIp(value: string): string {
   }
 }
 
-export function createCleanSession(): Session {
-  const names = createSession();
+export function createCleanSession(): Session & DocumentContextual {
+  const names = new InMemorySession();
   // Seuls la clé et le numéro sont retenus : les objets Entity, tableaux de formes et
   // chaînes de repère sont reconstruits à la demande, sans grossir avec la cardinalité.
   const tables = new Map<EntityType, Map<string, number>>();
@@ -57,5 +61,6 @@ export function createCleanSession(): Session {
       throw new Error("Non pris en charge par le CLI.");
     },
     byPseudonym: (pseudonym) => names.byPseudonym(pseudonym),
+    setDocumentContext: (context: ResolutionContext) => names.setDocumentContext(context),
   };
 }

@@ -27,7 +27,7 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ### Corrigé
 
-- Civilités : « Mme Marchiset » et « M. Marchiset » ne reçoivent plus le même repère ; la seconde forme a son propre repère, à vérifier. « Claire Marchiset » puis « Mme Marchiset » restent rattachées. Au retour, Lessive n'écrit jamais une civilité contraire à celle de la personne (« M. Claire Marchiset ») : le repère est laissé tel quel et signalé (#75).
+- Civilités : « Mme Marchiset » et « M. Marchiset » ne reçoivent plus le même repère (titre lu en toute casse, collé ou sur la ligne précédente), et le résultat ne dépend pas de l'ordre des mentions. « Claire Marchiset » puis « Mme Marchiset » restent rattachées. Au retour, Lessive n'écrit jamais une civilité contraire à celle de la personne (« M. Claire Marchiset »), même à travers le Markdown, ni un nom de famille incertain (« Mme López ») : le repère est laissé tel quel et signalé (#75).
 
 ## [0.2.0] — 2026-12-02
 

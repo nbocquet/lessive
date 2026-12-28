@@ -36,6 +36,9 @@
  * si l'une d'elles aurait convenu, la nouvelle entité est marquée needsReview.
  * Sans civilité, une forme identique à celles de plusieurs entités (« Martin »
  * après « Mme Martin » et « M. Martin ») crée une entité needsReview.
+ * Si le document porte un nom avec les deux civilités (`ResolutionContext`),
+ * une forme titrée ne rejoint qu'une entité de même civilité et toute nouvelle
+ * entité de ce nom est needsReview : le résultat ne dépend pas de l'ordre.
  *
  * Limites connues
  *  - Un prénom composé (« Jean-Pierre ») est un seul mot : « Jean » ne s'y
@@ -167,16 +170,33 @@ export function entityCivilities(entity: Entity): Set<Civility> {
 
 /**
  * Titre de civilité écrit juste avant `index` dans `text` (« Mme », « M. »,
- * « Madame »…), séparé par des espaces, ou undefined. Sert à relire la
- * civilité qu'un pack laisse hors de l'intervalle détecté.
+ * « Madame », « mr »…), ou undefined. Toutes les casses, comme la
+ * normalisation des titres. Entre le titre et `index` : espaces avec au plus
+ * un saut de ligne, et habillage Markdown ou typographique (`**`, `_`, `` ` ``,
+ * `[`, guillemets) ; rien du tout après un titre abrégé par un point
+ * (« M.Martin »). Sert à relire la civilité qu'un pack laisse hors de
+ * l'intervalle détecté, et celle qu'un assistant écrit devant un repère.
  */
 export function titleBefore(text: string, index: number): string | undefined {
-  const m = TITLE_BEFORE_RE.exec(text.slice(Math.max(0, index - 24), index));
-  return m?.[1];
+  const before = text.slice(Math.max(0, index - 40), index);
+  const decoration = DECORATION_RE.exec(before)?.[0] ?? "";
+  if ((decoration.match(/\n/gu)?.length ?? 0) > 1) return undefined;
+  const m = TITLE_AT_END_RE.exec(before.slice(0, before.length - decoration.length));
+  const title = m?.[1];
+  if (title === undefined) return undefined;
+  // Collé au nom : seulement après un point (« M.Martin », pas « MmeMartin »).
+  if (decoration === "" && !title.endsWith(".")) return undefined;
+  // « M » sans point n'est pas lu comme un titre (« le film M », « 5 m »).
+  if (title.toLowerCase() === "m") return undefined;
+  return title;
 }
 
-const TITLE_BEFORE_RE =
-  /(?:^|[^\p{L}\p{N}.])(M\.|Mr\.?|Mrs\.?|Ms\.?|Mme\.?|Mlle\.?|[Mm]onsieur|[Mm]adame|[Mm]ademoiselle|MONSIEUR|MADAME|MADEMOISELLE|Dr\.?|Pr\.?|Docteur|Professeur|Ma[iî]tre)[ \t\u00a0\u202f]+$/u;
+/** Espaces (un saut de ligne au plus, vérifié à part) et habillage entre un titre et un nom. */
+const DECORATION_RE = /[\s*_`~[(«»“”„"'‘’‹›]*$/u;
+
+/** Titres de `TITLES`, sauf « Me » (aussi un mot anglais), en fin de chaîne, toutes casses. */
+const TITLE_AT_END_RE =
+  /(?:^|[^\p{L}\p{N}.])(m\.?|mr\.?|mrs\.?|ms\.?|mme\.?|mlle\.?|monsieur|madame|mademoiselle|dr\.?|pr\.?|docteur|professeur|ma[iî]tre)$/iu;
 
 /** Forme sans ses titres de tête, dans son écriture d'origine : « Mme Claire Martin » → « Claire Martin ». */
 export function withoutTitles(form: string): string {
@@ -188,14 +208,18 @@ export function withoutTitles(form: string): string {
 
 /**
  * Nom de famille d'une forme, dans son écriture d'origine, sans titre ni
- * prénom : « Mme Claire de La Tour » → « de La Tour », « Claire Martin » →
- * « Martin ». Une forme d'un seul mot est rendue telle quelle.
+ * prénom, seulement s'il est certain : un mot (« Martin »), ou deux mots sans
+ * particule (« Claire Martin » → « Martin »). Sinon undefined : dans « Claire
+ * García López » ou « Claire de La Tour », la limite entre prénoms et nom ne se
+ * devine pas.
  */
-export function familyNameOf(form: string): string {
+export function familyNameOf(form: string): string | undefined {
   const rest = withoutTitles(form).split(" ");
-  if (rest.length <= 1) return rest.join(" ");
-  const p = rest.findIndex((w, j) => j > 0 && isPersonNameParticle(words(w)[0] ?? ""));
-  return (p > 0 ? rest.slice(p) : rest.slice(-1)).join(" ");
+  if (rest.length === 1) return rest[0];
+  if (rest.length === 2 && !rest.some((w) => isPersonNameParticle(words(w)[0] ?? ""))) {
+    return rest[1];
+  }
+  return undefined;
 }
 
 /** Même ensemble de mots complets, doublons conservés ; jamais une simple initiale. */
@@ -299,6 +323,7 @@ export function matchSurfaceForm(
   form: string,
   entityType: EntityType,
   entities: readonly Entity[],
+  context: ResolutionContext = {},
 ): ResolutionMatch {
   const candidates = entities.filter((e) => e.entityType === entityType);
   if (entityType !== "PERSON") {
@@ -309,19 +334,41 @@ export function matchSurfaceForm(
     return exact ? { outcome: "exact", entity: exact } : { outcome: "new", needsReview: false };
   }
   // Civilités incompatibles (« Mme » contre « M. ») : jamais le même repère sans vérification.
+  // Nom porté avec les deux civilités dans le document : une forme titrée ne rejoint qu'une
+  // entité de même civilité, quel que soit l'ordre des mentions.
+  const contested = context.contestedCores?.has(personCore(form)) ?? false;
   const civility = civilityOf(form);
   const opposite: Civility | undefined =
     civility === undefined ? undefined : civility === "f" ? "m" : "f";
-  const conflicting = (e: Entity) => opposite !== undefined && entityCivilities(e).has(opposite);
+  const conflicting = (e: Entity) => {
+    if (opposite === undefined) return false;
+    const known = entityCivilities(e);
+    return known.has(opposite) || (contested && known.size === 0);
+  };
   const match = matchPerson(
     form,
     candidates.filter((e) => !conflicting(e)),
   );
   if (match.outcome === "new" && !match.needsReview) {
+    if (contested) return { outcome: "new", needsReview: true };
     const other = matchPerson(form, candidates.filter(conflicting));
     if (other.outcome !== "new" || other.needsReview) return { outcome: "new", needsReview: true };
   }
   return match;
+}
+
+/** Ce que le document entier dit des personnes, lu par `transform` avant la résolution. */
+export interface ResolutionContext {
+  /**
+   * Cœurs de nom de famille (voir `personCore`) portés dans le document avec
+   * les deux civilités (« M. Marchiset » et « Mme Marchiset »).
+   */
+  contestedCores?: ReadonlySet<string>;
+}
+
+/** Cœur du nom de famille d'une forme de personne (« Mme Claire de La Tour » → « tour »). */
+export function personCore(form: string): string {
+  return parseName(form).core;
 }
 
 function matchPerson(form: string, candidates: readonly Entity[]): ResolutionMatch {

@@ -1,6 +1,6 @@
 import type { Entity, EntityType, Session } from "../types/index.ts";
 import { formatPseudonym } from "./pseudonym.ts";
-import { matchSurfaceForm, normalizeForm } from "./resolution.ts";
+import { matchSurfaceForm, normalizeForm, type ResolutionContext } from "./resolution.ts";
 
 export interface SessionOptions {
   /** Identifiant de session ; généré si absent. */
@@ -32,6 +32,15 @@ export interface SessionState {
   /** Pseudonymes d'entités fusionnées → entité qui les a absorbées. */
   aliases: Record<string, AliasRecord>;
   sequence: number;
+}
+
+/**
+ * Session qui accepte le contexte du document en cours de transformation
+ * (civilités lues dans tout le texte). Capacité facultative, hors du contrat
+ * `Session` (R11) : `transform` l'utilise quand elle existe.
+ */
+export interface DocumentContextual {
+  setDocumentContext(context: ResolutionContext): void;
 }
 
 function generateId(): string {
@@ -69,13 +78,15 @@ function copyAlias(a: AliasRecord): AliasRecord {
  *   signale (à afficher à la réidentification plutôt que de deviner).
  * - `merge` confirme le regroupement : `needsReview` de la cible passe à faux.
  */
-export class InMemorySession implements Session {
+export class InMemorySession implements Session, DocumentContextual {
   readonly id: string;
   readonly #entities = new Map<string, Entity>();
   readonly #counters = new Map<EntityType, number>();
   /** Pseudonymes d'entités fusionnées → id de l'entité qui les a absorbées. */
   readonly #retired = new Map<string, AliasRecord>();
   #sequence = 0;
+  /** Contexte du document en cours de transformation (voir `setDocumentContext`), jamais persisté. */
+  #documentContext: ResolutionContext = {};
 
   constructor(options: SessionOptions = {}) {
     this.id = options.id ?? generateId();
@@ -116,7 +127,12 @@ export class InMemorySession implements Session {
     if (normalizeForm(form, entityType) === "") {
       throw new Error("Forme vide : impossible de résoudre une entité.");
     }
-    const match = matchSurfaceForm(form, entityType, [...this.#entities.values()]);
+    const match = matchSurfaceForm(
+      form,
+      entityType,
+      [...this.#entities.values()],
+      this.#documentContext,
+    );
     if (match.outcome === "new") {
       return snapshot(this.#create(entityType, [form], match.needsReview));
     }
@@ -124,6 +140,14 @@ export class InMemorySession implements Session {
     if (!entity.surfaceForms.includes(form)) entity.surfaceForms.push(form);
     if (match.outcome === "attached") entity.needsReview = true;
     return snapshot(entity);
+  }
+
+  /**
+   * Contexte du document en cours de transformation, posé par `transform`
+   * avant la résolution et retiré après (`{}`). Hors du contrat `Session`.
+   */
+  setDocumentContext(context: ResolutionContext): void {
+    this.#documentContext = context;
   }
 
   entities(): readonly Entity[] {

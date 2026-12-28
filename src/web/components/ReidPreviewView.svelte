@@ -78,7 +78,8 @@
         )}.</strong
       >
       La civilité écrite devant ces repères (« M. », « Mme »…) ne correspond pas à celle de la personne
-      dans le texte d'origine : vérifiez de qui parle l'assistant.
+      dans le texte d'origine, ou son nom de famille n'est pas certain : vérifiez de qui parle l'assistant
+      et complétez à la main.
     </p>
     <ul>
       {#each preview.civility as g (g.pseudonym)}
