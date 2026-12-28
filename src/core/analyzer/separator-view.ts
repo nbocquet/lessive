@@ -50,7 +50,10 @@ export function separatorView(
   { joinLines = true }: { joinLines?: boolean } = {},
 ): SeparatorView | null {
   if (signal?.aborted) throw new AbortError();
-  const split = joinLines && SPLIT.test(original);
+  const normalized = original
+    .replace(new RegExp(DASH_OR_SPACE.source, "g"), " ")
+    .replace(new RegExp(INVISIBLE.source, "g"), "");
+  const split = joinLines && SPLIT.test(normalized);
   if (!split && !UNUSUAL.test(original)) return null;
 
   const parts: string[] = [];
@@ -84,11 +87,12 @@ export function separatorView(
       continue;
     }
     // Saut de ligne unique entre deux groupes de chiffres (après un chiffre, un point ou un tiret).
-    const previous = parts[parts.length - 1];
+    const previous = parts.findLast((part) => !HSPACE.test(part));
     if (split && (HSPACE.test(char) || char === "\n" || char === "\r") && previous !== undefined) {
       const end = /[0-9.-]/.test(previous) ? lineBreakEnd(original, i) : -1;
       if (end > 0) {
-        if (isDigit(previous)) push(" ", i, end, true);
+        if (isDigit(previous) && !HSPACE.test(parts[parts.length - 1] ?? ""))
+          push(" ", i, end, true);
         else pendingRemoval = true;
         i = end;
         continue;

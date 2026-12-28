@@ -162,7 +162,7 @@ export function normalizeForm(form: string, entityType: EntityType): string {
     case "EMAIL":
       return form.trim().toLowerCase();
     case "IBAN":
-      return form.replace(IDENTIFIER_GAPS, "").toUpperCase();
+      return form.replace(IDENTIFIER_SEPARATORS, "").toUpperCase();
     default:
       return SEPARATED_IDENTIFIERS.has(entityType)
         ? form.replace(IDENTIFIER_SEPARATORS, "").toUpperCase()

@@ -21,6 +21,24 @@ async function clean(text: string) {
 
 // Données fictives : IBAN d'exemple de la norme, AVS et téléphones inventés à clé valide.
 describe("identifiants aux séparateurs inhabituels avec les packs livrés (constat 6)", () => {
+  it("joint les séparateurs Unicode et les lignes en positions UTF-16", async () => {
+    const text = "😀 Tél. 079‑123‑\n45‑67.";
+    const result = await analyzer.analyze(text);
+    expect(result.detections.map((d) => [d.start, d.end, text.slice(d.start, d.end)])).toEqual([
+      [8, 22, "079‑123‑\n45‑67"],
+    ]);
+    const session = createSession();
+    const out = transform(text, result.detections, pseudo, session);
+    expect(out.text).toBe("😀 Tél. TELEPHONE_001.");
+    expect(reidentify(out.text, session).text).toBe(text);
+  });
+  it("partage le repère IBAN entre espaces et tirets Unicode", async () => {
+    const text = "CH93–0076–2011–6238–5295–7 ; CH93 0076 2011 6238 5295 7";
+    const result = await analyzer.analyze(text);
+    expect(transform(text, result.detections, pseudo, createSession()).text).toBe(
+      "IBAN_001 ; IBAN_001",
+    );
+  });
   it.each([
     ["IBAN CH93 0076 2011\n6238 5295 7.", "IBAN [IBAN]."],
     ["IBAN CH93 0076 2011 \r\n 6238 5295 7.", "IBAN [IBAN]."],
