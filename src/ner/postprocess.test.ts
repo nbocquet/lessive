@@ -721,7 +721,7 @@ describe("recognizeSegments : fenêtre du modèle en jetons (audit, constat 1)",
 it("présente un nom entier au classifieur dense sans dépasser son budget", async () => {
   const name = "Ana Maria de la Fontaine y Jean-Baptiste de Montclar Pereira";
   const text = "a".repeat(92) + " " + name + " " + "b".repeat(510);
-  const classify = (part: string) => {
+  const classify = async (part: string) => {
     expect(3 * part.length + 2).toBeLessThanOrEqual(512);
     const visible = part.slice(0, 170);
     return visible.includes(name) ? [{ entity: "B-PER", word: name, index: 1, score: 0.99 }] : [];
