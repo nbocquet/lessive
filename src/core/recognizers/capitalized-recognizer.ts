@@ -39,7 +39,7 @@ const WORD = /[\p{L}\p{M}]+(?:['’\-‐‑][\p{L}\p{M}]+)*/gu;
 /** Article ou pronom élidé collé au mot qui suit : « d'Ormesson », « l'Europe ». */
 const ELISION = /^([Qq]u|[Jj]usqu|[Ll]orsqu|[Pp]uisqu|[CcDdJjLlMmNnSsTt])['’](?=[\p{Lu}\p{Lt}])/u;
 /** Seuls des espaces (deux au plus) séparent deux mots d'un même nom. */
-const NAME_GAP = /^[ \u00A0\u202F]{1,2}$/;
+const NAME_GAP = /^[ \u00A0\u202F\u2007\u2009\u200A\u3000]{1,2}$/;
 /** Ponctuation ouvrante ou puce, ignorée pour décider d'un début de phrase. */
 const OPENING = /[\s"'«“‘„‹([{\-‐‑–—•·*>]/u;
 const LOWER = /\p{Ll}/u;
@@ -172,16 +172,9 @@ export class CapitalizedRecognizer implements Recognizer {
       if (++steps % ABORT_CHECK_INTERVAL === 0) throwIfAborted(ctx.signal);
     };
 
-    let i = 0;
-    while (i < tokens.length) {
-      tick();
-      const first = tokens[i] as Token;
-      if (!this.isNameWord(first)) {
-        i++;
-        continue;
-      }
-      // Suite : mots à majuscule, et particules entre un premier mot et la suite du nom.
-      const words: Token[] = [first];
+    /** Suite qui commence au jeton `i` : mots à majuscule, et particules après le premier mot. */
+    const scan = (i: number): { end: number; words: Token[] } => {
+      const words: Token[] = [tokens[i] as Token];
       let j = i + 1;
       while (j < tokens.length) {
         tick();
@@ -214,9 +207,38 @@ export class CapitalizedRecognizer implements Recognizer {
         words.push(after);
         j = k + 1;
       }
+      return { end: j, words };
+    };
+
+    let i = 0;
+    while (i < tokens.length) {
+      tick();
+      const first = tokens[i] as Token;
+      if (!this.isNameWord(first)) {
+        i++;
+        continue;
+      }
+      const { end: j, words } = scan(i);
       const detection = this.score(text, tokens, i, j, words, ctx);
       if (detection) out.push(detection);
-      i = j;
+      let next = j;
+      // « Rapport de Jean-Pierre de La Fontaine » : en début de phrase, un premier mot suivi d'une
+      // particule est souvent un nom commun. La suite qui commence après la particule est aussi
+      // proposée ; la résolution des conflits garde la mieux notée (corroborée, hors début de phrase).
+      const second = words[1];
+      if (
+        second !== undefined &&
+        first.elision === null &&
+        atSentenceStart(text, first.start) &&
+        tokens[i + 1] !== second
+      ) {
+        const k = tokens.indexOf(second, i + 1);
+        const alt = scan(k);
+        const other = this.score(text, tokens, k, alt.end, alt.words, ctx);
+        if (other) out.push(other);
+        next = Math.max(next, alt.end);
+      }
+      i = next;
     }
     return out;
   }

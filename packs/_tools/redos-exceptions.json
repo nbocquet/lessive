@@ -2,12 +2,24 @@
   "comment": "Règles dispensées du contrôle statique ReDoS après relecture humaine. Chaque exception reste soumise au test de durée sur entrées adverses. Ajouter une exception exige une justification et une relecture.",
   "exceptions": [
     {
+      "rule": "global/email",
+      "reason": "Classes Unicode volumineuses : le détecteur abandonne sans prouver de risque, comme avant cette correction. Bornes inchangées : partie locale 64 caractères, étiquettes 63. Le point sépare les étiquettes. L’assertion arrière relative aux URL a été supprimée ; aucun nouveau quantificateur non borné. Le contrôle dynamique reste actif."
+    },
+    {
       "rule": "global/ipv4",
       "reason": "Alternatives d'octets toutes bornées (au plus 3 chiffres), répétition {3} fixe, aucun quantificateur non borné. Le détecteur abandonne (hitMaxSteps) sans prouver de risque."
     },
     {
       "rule": "global/ipv6",
       "reason": "Alternatives de groupes hexadécimaux bornés ({1,4}, {1,7}), aucun quantificateur non borné hors de l'assertion finale. Le détecteur abandonne (hitMaxScore) sans prouver de risque."
+    },
+    {
+      "rule": "global/url-credentials",
+      "reason": "Balayage par URL entière : la branche sans capture consomme aussi les candidats ordinaires, ce qui empêche les redémarrages sur les schémas imbriqués. Le préfixe avant le premier deux-points exclut les deux-points ; les alternatives du corps sont disjointes. Le retour arrière vers le dernier @ est linéaire par candidat. Le début du schéma interdit un départ au milieu de ses caractères. Les tests de durée couvrent les répétitions de schémas sans @, les séparateurs et les entrées longues. Exception à relire humainement ; le contrôle dynamique reste obligatoire."
+    },
+    {
+      "rule": "global/url-credentials-http",
+      "reason": "Balayage par URL entière : la branche sans capture consomme aussi les candidats ordinaires, ce qui empêche les redémarrages sur les schémas imbriqués. Le préfixe avant le premier deux-points exclut les deux-points ; les alternatives du corps sont disjointes. Le retour arrière vers le dernier @ est linéaire par candidat. Le début du schéma interdit un départ au milieu de ses caractères. Les tests de durée couvrent les répétitions de schémas sans @, les séparateurs et les entrées longues. Exception à relire humainement ; le contrôle dynamique reste obligatoire."
     }
   ]
 }

@@ -48,6 +48,8 @@ export class PatternRecognizer implements Recognizer {
   private readonly prefilterKey: string | undefined;
   /** Instance réutilisée d'un appel à l'autre : la construire à chaque analyse coûtait plus que la recherche. */
   private readonly regex: RegExp;
+  /** Une capture réservée peut délimiter la détection dans une correspondance plus large. */
+  private readonly capturesDetection: boolean;
   /** Vrai pendant la boucle de correspondance, synchrone : un appel réentrant prend une instance propre. */
   private scanning = false;
 
@@ -69,7 +71,8 @@ export class PatternRecognizer implements Recognizer {
       );
     }
     this.source = rule.pattern;
-    this.flags = (rule.flags ?? "") + "g";
+    this.capturesDetection = this.source.includes("(?<lessiveDetection>");
+    this.flags = (rule.flags ?? "") + (this.capturesDetection ? "gd" : "g");
     try {
       this.regex = new RegExp(this.source, this.flags);
     } catch {
@@ -113,19 +116,27 @@ export class PatternRecognizer implements Recognizer {
           re.lastIndex = nextIndex(text, re.lastIndex);
           continue;
         }
+        // Une branche sans capture consomme un candidat sans produire de détection. Cela permet
+        // notamment de dépasser une URL ordinaire en une fois, sans réessayer ses schémas imbriqués.
+        const range: [number, number] | undefined =
+          m.indices?.groups && Object.hasOwn(m.indices.groups, "lessiveDetection")
+            ? m.indices.groups.lessiveDetection
+            : [m.index, m.index + m[0].length];
+        if (!range || range[0] === range[1]) continue;
+        const [start, end] = range;
         const explanation = [`motif « ${rule.id} » (score ${formatScore(rule.score)})`];
         let score = rule.score;
         let validated: boolean | undefined;
         if (this.validator) {
-          if (!this.validator(m[0])) continue;
+          if (!this.validator(text.slice(start, end))) continue;
           score = 1;
           validated = true;
           explanation.push(`validateur ${rule.validator} réussi → 1,0`);
         }
         const d: Detection = {
           id: ctx.nextId(),
-          start: m.index,
-          end: m.index + m[0].length,
+          start,
+          end,
           entityType: rule.entityType,
           score,
           recognizerId: this.id,

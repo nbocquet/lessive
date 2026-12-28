@@ -40,12 +40,22 @@ describe("filtre contextuel du NER (#15, #32)", () => {
     expect(filterContextualFalsePositives(standalone, [org])).toEqual([org]);
   });
 
+  it.each([
+    "| Membre | Montant (CHF) | IBAN | Numéro AVS |",
+    "les membres qui n'ont pas communiqué leur numéro AVS à la comptabilité",
+    "N° AVS manquant",
+  ])("écarte le libellé « numéro AVS » hors d'une ligne de valeur : %j", (text) => {
+    expect(filterContextualFalsePositives(text, [span(text, "AVS")])).toEqual([]);
+  });
+
   it("préserve les organisations sigles suivies de ponctuation ou de chiffres", () => {
     for (const text of [
       "Partenaire AVS : bureau principal",
       "AVS : bureau principal",
       "Partenaire AVS : 2026",
       "AVS 2026",
+      "Casino AVS : bureau principal",
+      "Le Casino AVS ouvre.",
     ]) {
       const organization = span(text, "AVS");
       expect(filterContextualFalsePositives(text, [organization])).toEqual([organization]);
@@ -92,12 +102,44 @@ describe("filtre contextuel du NER (#15, #32)", () => {
     expect(filterContextualFalsePositives(text, [span(text, value), org])).toEqual([org]);
   });
 
-  it("préserve IT dans une raison sociale, RH et les noms de salle ou de bâtiment", () => {
+  it.each([
+    ["Réunion dans la salle Rhône du bâtiment B.", "Rhône"],
+    ["Salle  Léman, 2e étage", "Léman"],
+    ["Meeting in room Everest", "Everest"],
+  ])("écarte le nom de salle de %j", (text, value) => {
+    expect(filterContextualFalsePositives(text, [span(text, value, "LOCATION")])).toEqual([]);
+  });
+
+  it("reclasse en organisation un établissement pris pour un lieu", () => {
+    const text = "Banque : Banque Cantonale fictive, Neuchâtel";
+    const bank = span(text, "Banque Cantonale fictive", "LOCATION");
+    const city = span(text, "Neuchâtel", "LOCATION");
+    expect(filterContextualFalsePositives(text, [bank, city])).toEqual([
+      { ...bank, entityType: "ORGANIZATION" },
+      city,
+    ]);
+  });
+
+  it("garde un lieu qui n'est ni une salle ni un établissement", () => {
+    for (const [text, value] of [
+      ["Rendez-vous à la Banque, Neuchâtel", "Banque"],
+      ["Il loue une salle à Lausanne.", "Lausanne"],
+      ["La salle de Rhône-Alpes", "Rhône-Alpes"],
+      ["Grandsalle Genève", "Genève"],
+      ["salle\nGenève", "Genève"],
+      ["salle Rive Droite", "Rive Droite"],
+      ["Caisse Genève", "Caisse"],
+    ] as const) {
+      const detection = span(text, value, "LOCATION");
+      expect(filterContextualFalsePositives(text, [detection]), text).toEqual([detection]);
+    }
+  });
+
+  it("préserve IT dans une raison sociale, RH et les repères de bâtiment", () => {
     for (const [text, value, type] of [
       ["IT support SA", "IT", "ORGANIZATION"],
       ["L’entreprise IT support recrute.", "IT", "ORGANIZATION"],
       ["RH, HexaTech Conseil SAS", "RH", "ORGANIZATION"],
-      ["salle Rhône", "Rhône", "LOCATION"],
       ["bâtiment B", "B", "LOCATION"],
     ] as const) {
       const detection = span(text, value, type);

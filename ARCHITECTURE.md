@@ -99,6 +99,8 @@ Ensuite, hors de l'analyseur :
 
 ## Contrats
 
+Les motifs peuvent réserver la capture nommée `lessiveDetection` pour délimiter la détection dans une correspondance plus large. Une branche où cette capture ne participe pas consomme le candidat sans produire de détection. Les règles d'identifiants URL utilisent cette possibilité pour parcourir aussi les URL ordinaires sans recommencer sur leurs schémas imbriqués. Après retour aux positions originales, l'analyseur écarte les faux courriels qui chevauchent un segment `global/url-credentials` effectivement reconnu ; les ajouts manuels gardent leur priorité. Cela évite une assertion arrière de longueur croissante dans la règle courriel.
+
 Les types publics sont dans `src/core/types/` (`Detection`, `Recognizer`, `NerEngine`, `Rule`, `PackManifest`, `Session`, `Operator`, `TransformPlan`…). [docs/contrats.md](docs/contrats.md) en donne la carte et les principes ; en cas d'écart, le code fait foi. Points à retenir :
 
 - les positions sont des indices UTF-16 sur le **texte original non modifié** (R7) ;

@@ -22,6 +22,7 @@ import {
   type Classifier,
   type LoadProgressEvent,
   type RawToken,
+  type SegmentedOptions,
 } from "./postprocess.ts";
 
 export { DEFAULT_NER_MODEL } from "./options.ts";
@@ -60,6 +61,29 @@ function blockLocalModelRequests(env: {
 interface TokenClassificationPipeline {
   (text: string): Promise<RawToken[]>;
   dispose?: () => Promise<void>;
+  /** Tokeniseur du modèle : sert à ne jamais dépasser sa fenêtre (le pipeline tronque en silence). */
+  tokenizer?: {
+    (text: string): { input_ids: { dims: readonly number[] } };
+    model_max_length?: number;
+  };
+}
+
+/**
+ * Fenêtre du modèle en jetons, jetons spéciaux compris, si le tokeniseur la déclare. Une valeur
+ * démesurée (sentinelle des tokeniseurs sans limite) revient à ne pas redécouper.
+ */
+function tokenWindow(
+  pipe: TokenClassificationPipeline,
+): Pick<SegmentedOptions, "countTokens" | "maxTokens"> {
+  const tokenizer = pipe.tokenizer;
+  const max = tokenizer?.model_max_length;
+  if (!tokenizer || typeof max !== "number" || !Number.isFinite(max) || max < 8 || max > 1e6) {
+    return {};
+  }
+  return {
+    countTokens: (text) => tokenizer(text).input_ids.dims.at(-1) ?? 0,
+    maxTokens: max,
+  };
 }
 
 /** Fichiers WASM servis par l'origine courante, si on tourne dans un navigateur ou un worker. */
@@ -181,6 +205,7 @@ export class TransformersNerEngine implements NerEngine {
       overlap: this.options.segmentOverlap,
       minScore: this.options.minScore ?? DEFAULT_MIN_SCORE,
       signal: ctx.signal,
+      ...tokenWindow(pipe),
     });
     return buildDetections(spans, this.options.modelLabel ?? this.modelId, ctx.nextId);
   }

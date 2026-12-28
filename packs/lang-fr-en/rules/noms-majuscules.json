@@ -525,7 +525,14 @@
         "wifi",
         "email",
         "e-mail",
-        "courriel"
+        "courriel",
+        "salle",
+        "bâtiment",
+        "numéro",
+        "numero",
+        "room",
+        "building",
+        "number"
       ],
       "particles": [
         "de",

@@ -12,8 +12,10 @@ const SALUTATION =
   /^(?:madame|monsieur|mesdames|messieurs)(?:\s*,\s*(?:madame|monsieur|mesdames|messieurs))*\s*,?$/iu;
 const SALUTATION_END = new RegExp(`^${SPACE}*(?:[,;]|[${BREAK}]|$)`, "u");
 const IDENTIFIER_LABEL = /^(?:AVS|NIR|IBAN|IDE)$/u;
-const LABEL_END = new RegExp(`^${SPACE}*(?::|[0-9])`, "u");
-const NUMBER_LABEL = new RegExp(`(?:numéro|numero|number|n[°ºo]\\.?|no\\.?)${SPACE}*$`, "iu");
+const NUMBER_LABEL = new RegExp(
+  `(?<![\\p{L}\\p{M}])(?:numéro|numero|number|n[°ºo]\\.?|no\\.?)${SPACE}*$`,
+  "iu",
+);
 const IDENTIFIER_VALUE = new RegExp(`^${SPACE}*:${SPACE}*(?:[0-9]|[A-Z]{2,3}[- ]?[0-9])`, "u");
 const ENGINEERING_ROLE = /^ingénieure?(?:\s+systèmes)?$/iu;
 const LINE_END = new RegExp(`^${SPACE}*(?:[${BREAK}]|$)`, "u");
@@ -26,6 +28,13 @@ const ROLE_END = new RegExp(`^${SPACE}+systèmes${SPACE}*(?:[${BREAK}]|$)`, "iu"
 const IT_SUPPORT = /^IT(?:\s+support)?$/u;
 const SUPPORT_END = new RegExp(`^${SPACE}*(?:,|[${BREAK}]|$)`, "u");
 const SUPPORT_WORD = new RegExp(`^${SPACE}+support(?=${SPACE}*(?:,|[${BREAK}]|$))`, "u");
+/** Nom de salle : « la salle Rhône », « room Everest » (le nom d'une salle n'est pas un lieu). */
+const ROOM_BEFORE = new RegExp(`(?<![\\p{L}\\p{M}])(?:salle|room)${SPACE}+$`, "iu");
+const SINGLE_WORD = /^[\p{L}\p{M}][\p{L}\p{M}'’-]*$/u;
+
+/** Établissement que le modèle classe parfois en lieu : « Banque Cantonale fictive ». */
+const ORGANIZATION_HEAD =
+  /^(?:[Bb]anque|[Cc]aisse|[Aa]ssurances?|[Ss]ociété|[Ff]ondation|[Aa]ssociation|[Bb]ank|[Ii]nsurance)[^\S\n\r]+\p{Lu}/u;
 
 /** Contexte borné : ne pas rescanner un long document pour chaque libellé. */
 function surroundings(text: string, span: NerSpan): { before: string; after: string } {
@@ -39,7 +48,7 @@ function surroundings(text: string, span: NerSpan): { before: string; after: str
 }
 
 export function filterContextualFalsePositives(text: string, spans: readonly NerSpan[]): NerSpan[] {
-  return spans.filter((span) => {
+  const kept = spans.filter((span) => {
     const value = text.slice(span.start, span.end);
     if (span.entityType === "PERSON" && SALUTATION.test(value)) {
       const { before, after } = surroundings(text, span);
@@ -52,9 +61,12 @@ export function filterContextualFalsePositives(text: string, spans: readonly Ner
     }
     if (IDENTIFIER_LABEL.test(value)) {
       const { before, after } = surroundings(text, span);
-      const label =
-        NUMBER_LABEL.test(before) || (LINE_START.test(before) && IDENTIFIER_VALUE.test(after));
-      return !(label && LABEL_END.test(after));
+      // « numéro AVS » est un libellé où qu'il soit : en-tête de tableau, milieu de phrase.
+      if (NUMBER_LABEL.test(before)) return false;
+      return !(LINE_START.test(before) && IDENTIFIER_VALUE.test(after));
+    }
+    if (span.entityType === "LOCATION" && SINGLE_WORD.test(value)) {
+      return !ROOM_BEFORE.test(surroundings(text, span).before);
     }
     if (span.entityType !== "ORGANIZATION") return true;
     if (ENGINEERING_ROLE.test(value)) {
@@ -73,4 +85,13 @@ export function filterContextualFalsePositives(text: string, spans: readonly Ner
     }
     return true;
   });
+  return kept.map((span) => reclassify(text, span));
+}
+
+/** Un « lieu » qui commence par un nom d'établissement est une organisation (#32). */
+function reclassify(text: string, span: NerSpan): NerSpan {
+  if (span.entityType !== "LOCATION") return span;
+  return ORGANIZATION_HEAD.test(text.slice(span.start, span.end))
+    ? { ...span, entityType: "ORGANIZATION" }
+    : span;
 }
