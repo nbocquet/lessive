@@ -3,7 +3,7 @@
   "exceptions": [
     {
       "rule": "global/email",
-      "reason": "Mêmes bornes que la version ASCII (partie locale {0,63}, étiquettes {0,61}) ; seules les classes passent à \\p{L}\\p{M}\\p{N} pour les adresses accentuées. Le détecteur abandonne sur la répétition d'étiquettes avec ces classes Unicode volumineuses, sans prouver de risque. Le point sépare les étiquettes (aucune ambiguïté de découpage). La condition arrière (?<!schéma://utilisateur:mot-de-passe) est bornée ({1,19}, {0,64}, {0,1024}), à classe unique pour le mot de passe et sans répétition imbriquée non bornée : elle s'arrête à la première espace. Le test de durée sur entrées adverses reste actif."
+      "reason": "Mêmes bornes que la version ASCII (partie locale {0,63}, étiquettes {0,61}) ; seules les classes passent à \\p{L}\\p{M}\\p{N} pour les adresses accentuées. Le détecteur abandonne sur la répétition d'étiquettes avec ces classes Unicode volumineuses, sans prouver de risque. Le point sépare les étiquettes (aucune ambiguïté de découpage). La condition arrière (?<!schéma://utilisateur:mot-de-passe), placée après le @ pour ne coûter qu'aux candidats réels, est bornée ({1,19}, {0,64}, {0,1024}), à classe unique pour le mot de passe et sans répétition imbriquée non bornée : elle s'arrête à la première espace. Le test de durée sur entrées adverses reste actif."
     },
     {
       "rule": "global/ipv4",

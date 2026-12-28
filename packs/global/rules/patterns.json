@@ -5,7 +5,7 @@
       "id": "email",
       "entityType": "EMAIL",
       "score": 0.9,
-      "pattern": "(?<![\\p{L}\\p{M}\\p{N}_.%+-])(?<!\\b[a-z][a-z0-9+.-]{1,19}://[^\\s:/?#@\"'<>,;]{0,64}:(?:[^\\s\"'<>,;]|[,;](?![a-z][a-z0-9+.-]{1,19}://)){0,1024})[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]{0,63}@[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?(?:\\.[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?)*\\.[\\p{L}\\p{M}]{2,24}(?![\\p{L}\\p{M}\\p{N}_-])",
+      "pattern": "(?<![\\p{L}\\p{M}\\p{N}_.%+-])[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]{0,63}@(?<!\\b[a-z][a-z0-9+.-]{1,19}://[^\\s:/?#@\"'<>,;]{0,64}:(?:[^\\s\"'<>,;]|[,;](?![a-z][a-z0-9+.-]{1,19}://)){0,1024})[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?(?:\\.[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?)*\\.[\\p{L}\\p{M}]{2,24}(?![\\p{L}\\p{M}\\p{N}_-])",
       "flags": "u",
       "description": "Adresse électronique (forme usuelle de la RFC 5322, sans les formes exotiques), lettres accentuées et domaines internationalisés admis. Ne s'applique pas à ce qui suit « schéma://utilisateur: » (mot de passe d'une URL de connexion) : même condition que url-credentials et url-credentials-http, qui couvrent cette valeur ; sans schéma valide devant, un courriel reste un courriel."
     },
@@ -266,16 +266,9 @@
       "kind": "pattern",
       "id": "password-assignment-pwd",
       "entityType": "SECRET",
-      "score": 0.4,
-      "pattern": "(?<=(?:(?!PWD=)[Pp][Ww][Dd][ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\"']?|PWD=[\"']?(?!(?:~|/[\\w.-]+)(?:/[\\w.-]*)+(?=[\\s\"',;]|$))))(?=[^\\s\"',;]{0,63}[\\d!@#$%^&*_+=/-])[^\\s\"',;]{6,64}",
-      "context": {
-        "words": {
-          "fr": ["mot de passe", "mdp", "password", "passwd", "pwd", "oldpwd"],
-          "en": ["password", "passwd", "pwd", "oldpwd"]
-        },
-        "required": true
-      },
-      "description": "Valeur affectée à pwd (6 à 64 caractères dont un chiffre ou un symbole), clé insensible à la casse (pwd, Pwd, pWd, PWD…), avec ou sans préfixe (DB_PWD, userpwd). Seules les variables de répertoire courant en capitales, PWD=/chemin/… et OLDPWD=/chemin/… ou ~/… (« = » collé, valeur en forme de chemin), sont écartées ; « pwd: /Alpha9/Beta7 », « PWD: … » et « oldpwd=… » restent des mots de passe."
+      "score": 0.5,
+      "pattern": "(?<=(?:(?!(?<![A-Za-z0-9_])PWD=[^\\s\"']|(?<=(?<![A-Za-z0-9_])OLD)PWD=[^\\s\"'])[Pp][Ww][Dd][ \\u00a0\\u202f\\t]{0,3}[:=][ \\u00a0\\u202f\\t]{0,3}[\"']?|(?<![A-Za-z0-9_])PWD=(?!(?:~|/[\\w.-]+)(?:/[\\w.-]*)+(?=[\\s\"',;]|$))|(?<=(?<![A-Za-z0-9_])OLD)PWD=(?!(?:~|/[\\w.-]+)(?:/[\\w.-]*)+(?=[\\s\"',;]|$))))(?=[^\\s\"',;]{0,63}[\\d!@#$%^&*_+=/-])[^\\s\"',;]{6,64}",
+      "description": "Valeur affectée à une clé pwd (6 à 64 caractères dont un chiffre ou un symbole), insensible à la casse (pwd, Pwd, pWd, PWD…), avec ou sans préfixe (DB_PWD, userpwd, MYSQLPWD). La clé suffit : pas de contexte requis, score au seuil. Seules les variables de répertoire courant PWD= et OLDPWD= en capitales, « = » collé, sans guillemets, suivies d'un chemin (/chemin/… ou ~/…), sont écartées ; « pwd: /Alpha9/Beta7 », « DB_PWD=/Alpha9/Beta7 », « PWD=\"/x/y\" », « PWD= Faux9!abc » et « OLDPWD=Faux9!abc » restent des mots de passe."
     },
     {
       "kind": "pattern",

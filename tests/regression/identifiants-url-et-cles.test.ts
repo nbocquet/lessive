@@ -128,7 +128,21 @@ describe("URL de connexion : aucun morceau du login ni du mot de passe ne ressor
 });
 
 describe("clés de mot de passe pwd : casse et exception de chemin", () => {
-  const KEYS = ["pwd", "Pwd", "pWd", "pwD", "PWd", "PWD", "DB_PWD", "db_pwd", "oldpwd", "OldPwd"];
+  const KEYS = [
+    "pwd",
+    "Pwd",
+    "pWd",
+    "pwD",
+    "PWd",
+    "PWD",
+    "DB_PWD",
+    "db_pwd",
+    "oldpwd",
+    "OldPwd",
+    "userpwd",
+    "MYSQLPWD",
+    "MYSQL_PWD",
+  ];
   it.each(KEYS)("%s=Faux9!abc est un mot de passe (sauf variables de répertoire)", async (key) => {
     const { wash, clean } = await outputs(`export ${key}=Faux9!abc`);
     expect(wash).not.toContain("Faux9");
@@ -144,6 +158,20 @@ describe("clés de mot de passe pwd : casse et exception de chemin", () => {
       expect(wash).toBe(`${key}=/srv/alpha9/beta7`);
     }
   });
+  it.each(["DB_PWD=/Alpha9/Beta7", 'PWD="/Alpha9/Beta7"', "MYSQL_PWD=/Alpha9/Beta7"])(
+    "%s : l'exception de chemin ne vaut que pour PWD= et OLDPWD= nus",
+    async (text) => {
+      const { wash } = await outputs(text);
+      expect(wash).not.toContain("Alpha9");
+    },
+  );
+  it.each(["DB_PWD= Faux9!abc", "PWD= Faux9!abc", 'DB_PWD= "Faux9!abc"'])(
+    "%s : espace après le signe égal",
+    async (text) => {
+      const { wash } = await outputs(text);
+      expect(wash).not.toContain("Faux9");
+    },
+  );
   it("OLDPWD=valeur non chemin reste un mot de passe", async () => {
     const { wash } = await outputs("OLDPWD=Faux9!abc");
     expect(wash).not.toContain("Faux9");
