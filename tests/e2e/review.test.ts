@@ -136,8 +136,8 @@ describe(
 
     it("permet de distinguer les deux mêmes surfaces et de restituer deux noms complets", async () => {
       await s.waitFor(
-        `document.querySelectorAll('.occurrence select').length === 2`,
-        "deux occurrences ambiguës",
+        `document.querySelectorAll('.occurrence select').length === 4`,
+        "quatre mentions à vérifier dans le groupe aux civilités contradictoires",
       );
       const targets = await s.evaluate<string[]>(`(() => {
         const options = [...document.querySelector('.occurrence select').options];
@@ -145,8 +145,9 @@ describe(
       })()`);
       assert.notEqual(targets[0], targets[1]);
       const occurrenceIds = await s.evaluate<string[]>(
-        `[...document.querySelectorAll('.occurrence select')].map(s => s.id)`,
+        `[...document.querySelectorAll('.occurrence')].filter(o => o.querySelector('strong').textContent === 'Bernard').map(o => o.querySelector('select').id)`,
       );
+      assert.equal(occurrenceIds.length, 2);
       await s.evaluate(`document.querySelector('.validate input').click()`);
       for (let i = 0; i < 2; i++) {
         await s.evaluate(`(() => {

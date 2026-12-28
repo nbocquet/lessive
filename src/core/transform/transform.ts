@@ -8,6 +8,14 @@ import type {
 } from "../types/index.ts";
 import { canReservePseudonyms } from "../mapping/session.ts";
 import { findPseudonymsInOriginal } from "../reidentify/tokens.ts";
+import {
+  civilityOf,
+  personCore,
+  titleBefore,
+  type Civility,
+  type ResolutionContext,
+} from "../mapping/resolution.ts";
+import type { DocumentContextual } from "../mapping/session.ts";
 import { OPERATORS } from "./operators/index.ts";
 
 /**
@@ -108,51 +116,91 @@ export function transform(
   if (session && canReservePseudonyms(session)) {
     session.noteOriginalPseudonyms(findPseudonymsInOriginal(text, sorted));
   }
+  // Une personne est résolue avec le titre de civilité qui la précède (« Mme » devant
+  // « Martin ») quand le pack l'a laissé hors de l'intervalle : la session ne rattache pas
+  // « M. Martin » à « Mme Martin ». Le texte remplacé reste l'intervalle détecté.
+  const resolvedValue = (d: Detection, i: number): string => {
+    const value = text.slice(d.start, d.end);
+    if (operators[i] !== "pseudonymize" || d.entityType !== "PERSON") return value;
+    if (civilityOf(value) !== undefined) return value;
+    const title = titleBefore(text, d.start);
+    return title === undefined ? value : `${title} ${value}`;
+  };
 
-  // Les noms complets (« Sophie Bernard ») sont résolus avant les formes partielles : sinon un
-  // « Bonjour Sophie » placé avant le nom complet recevrait son propre pseudonyme, la session ne
-  // rattachant une forme partielle qu'à une entité déjà connue. La résolution est idempotente :
-  // l'opérateur retrouvera ensuite la même entité.
-  if (session) {
-    sorted.forEach((d, i) => {
-      if (operators[i] !== "pseudonymize" || d.entityType !== "PERSON") return;
-      const value = text.slice(d.start, d.end);
-      if (/\S\s+\S/u.test(value.trim())) session.resolve(value, d.entityType);
-    });
+  // Noms portés avec les deux civilités dans ce document (« M. » et « Mme Marchiset ») : lus
+  // avant toute résolution, pour que le rattachement ne dépende pas de l'ordre des mentions.
+  const civilitiesByCore = new Map<string, Set<Civility>>();
+  sorted.forEach((d, i) => {
+    if (operators[i] !== "pseudonymize" || d.entityType !== "PERSON") return;
+    const value = resolvedValue(d, i);
+    const core = personCore(value);
+    const civility = civilityOf(value);
+    if (civility === undefined) return;
+    let set = civilitiesByCore.get(core);
+    if (!set) civilitiesByCore.set(core, (set = new Set()));
+    set.add(civility);
+  });
+  const context: ResolutionContext = {
+    contestedCores: new Set(
+      [...civilitiesByCore].filter(([, set]) => set.size > 1).map(([core]) => core),
+    ),
+  };
+  const contextual = session as (Session & DocumentContextual) | undefined;
+  const withContext = typeof contextual?.setDocumentContext === "function";
+  if (withContext) contextual!.setDocumentContext(context);
+  try {
+    return assemble();
+  } finally {
+    if (withContext) contextual!.setDocumentContext({});
   }
 
-  const replacements = sorted.map((d, i) => {
-    const operator = OPERATORS[operators[i] as OperatorId];
-    return operator.apply({
-      value: text.slice(d.start, d.end),
-      detection: d,
-      session: operators[i] === "pseudonymize" ? session : undefined,
-    });
-  });
+  /** Résolution puis assemblage, sous le contexte du document. */
+  function assemble(): TransformResult {
+    // Les noms complets (« Sophie Bernard ») sont résolus avant les formes partielles : sinon un
+    // « Bonjour Sophie » placé avant le nom complet recevrait son propre pseudonyme, la session ne
+    // rattachant une forme partielle qu'à une entité déjà connue. La résolution est idempotente :
+    // l'opérateur retrouvera ensuite la même entité.
+    if (session) {
+      sorted.forEach((d, i) => {
+        if (operators[i] !== "pseudonymize" || d.entityType !== "PERSON") return;
+        const value = text.slice(d.start, d.end);
+        if (/\S\s+\S/u.test(value.trim())) session.resolve(resolvedValue(d, i), d.entityType);
+      });
+    }
 
-  const pieces: string[] = [];
-  const applied: AppliedTransformation[] = [];
-  let cursor = 0;
-  let outputLength = 0;
-  sorted.forEach((d, i) => {
-    const replacement = replacements[i] as string;
-    const gap = text.slice(cursor, d.start);
-    pieces.push(gap, replacement);
-    outputLength += gap.length;
-    applied.push({
-      detectionId: d.id,
-      entityType: d.entityType,
-      operator: operators[i] as OperatorId,
-      originalStart: d.start,
-      originalEnd: d.end,
-      outputStart: outputLength,
-      outputEnd: outputLength + replacement.length,
-      replacement,
+    const replacements = sorted.map((d, i) => {
+      const operator = OPERATORS[operators[i] as OperatorId];
+      return operator.apply({
+        value: resolvedValue(d, i),
+        detection: d,
+        session: operators[i] === "pseudonymize" ? session : undefined,
+      });
     });
-    outputLength += replacement.length;
-    cursor = d.end;
-  });
-  pieces.push(text.slice(cursor));
 
-  return { text: pieces.join(""), applied, errors: [] };
+    const pieces: string[] = [];
+    const applied: AppliedTransformation[] = [];
+    let cursor = 0;
+    let outputLength = 0;
+    sorted.forEach((d, i) => {
+      const replacement = replacements[i] as string;
+      const gap = text.slice(cursor, d.start);
+      pieces.push(gap, replacement);
+      outputLength += gap.length;
+      applied.push({
+        detectionId: d.id,
+        entityType: d.entityType,
+        operator: operators[i] as OperatorId,
+        originalStart: d.start,
+        originalEnd: d.end,
+        outputStart: outputLength,
+        outputEnd: outputLength + replacement.length,
+        replacement,
+      });
+      outputLength += replacement.length;
+      cursor = d.end;
+    });
+    pieces.push(text.slice(cursor));
+
+    return { text: pieces.join(""), applied, errors: [] };
+  }
 }

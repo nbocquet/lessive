@@ -114,7 +114,13 @@ describe("AppState : homonymes par occurrence (#12)", () => {
     const herve = people.find((e) => e.surfaceForms.includes("Hervé Bernard"))!;
     const christine = people.find((e) => e.surfaceForms.includes("Christine Bernard"))!;
     expect(herve.id).not.toBe(christine.id);
-    expect(people.find((e) => e.surfaceForms.includes("Bernard"))!.needsReview).toBe(true);
+    // Dans ce groupe contradictoire, les noms complets neutres restent aussi à vérifier (#75).
+    expect(people.filter((e) => e.needsReview).map((e) => e.surfaceForms)).toEqual([
+      ["Hervé Bernard"],
+      ["Christine Bernard"],
+      ["M. Bernard"],
+      ["Mme Bernard"],
+    ]);
     expect(app.validate()).toBe(true);
     app.assignOccurrence("d1", herve.pseudonym);
     app.assignOccurrence("d2", christine.pseudonym);

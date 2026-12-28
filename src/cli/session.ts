@@ -8,6 +8,7 @@
 import { formatPseudonym, normalizeForm, pseudonymNumber } from "../core/mapping/index.ts";
 import { InMemorySession, type PseudonymReserver } from "../core/mapping/index.ts";
 import { ENTITY_TYPES } from "../core/types/index.ts";
+import { type DocumentContextual, type ResolutionContext } from "../core/mapping/index.ts";
 import type { Entity, EntityType, Session } from "../core/types/index.ts";
 
 /** Session de `clean`, qui dit aussi si un repère de l'entrée a été réservé. */
@@ -27,7 +28,7 @@ export function canonicalIp(value: string): string {
   }
 }
 
-export function createCleanSession(): CleanSession {
+export function createCleanSession(): CleanSession & DocumentContextual {
   const names = new InMemorySession();
   // Seuls la clé et le numéro sont retenus : les objets Entity, tableaux de formes et
   // chaînes de repère sont reconstruits à la demande, sans grossir avec la cardinalité.
@@ -84,5 +85,6 @@ export function createCleanSession(): CleanSession {
     },
     isReservedPseudonym: (pseudonym) =>
       reserved.has(pseudonym) || names.isReservedPseudonym(pseudonym),
+    setDocumentContext: (context: ResolutionContext) => names.setDocumentContext(context),
   };
 }

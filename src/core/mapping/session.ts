@@ -1,6 +1,6 @@
 import type { Entity, EntityType, Session } from "../types/index.ts";
 import { formatPseudonym, isCanonicalPseudonym } from "./pseudonym.ts";
-import { matchSurfaceForm, normalizeForm } from "./resolution.ts";
+import { matchSurfaceForm, normalizeForm, type ResolutionContext } from "./resolution.ts";
 
 export interface SessionOptions {
   /** Identifiant de session ; généré si absent. */
@@ -72,6 +72,15 @@ export function canReservePseudonyms(session: Session): session is Session & Pse
   return typeof (session as Partial<PseudonymReserver>).noteOriginalPseudonyms === "function";
 }
 
+/**
+ * Session qui accepte le contexte du document en cours de transformation
+ * (civilités lues dans tout le texte). Capacité facultative, hors du contrat
+ * `Session` (R11) : `transform` l'utilise quand elle existe.
+ */
+export interface DocumentContextual {
+  setDocumentContext(context: ResolutionContext): void;
+}
+
 function generateId(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
   return c?.randomUUID
@@ -110,7 +119,7 @@ function copyAlias(a: AliasRecord): AliasRecord {
  *   attribué est réservé (jamais attribué, la numérotation le saute) ; un
  *   numéro déjà attribué garde sa personne et est signalé au retour.
  */
-export class InMemorySession implements Session, PseudonymReserver {
+export class InMemorySession implements Session, PseudonymReserver, DocumentContextual {
   readonly id: string;
   readonly #entities = new Map<string, Entity>();
   readonly #counters = new Map<EntityType, number>();
@@ -123,6 +132,8 @@ export class InMemorySession implements Session, PseudonymReserver {
   /** Parmi eux, ceux retrouvés sans tiret bas : forme à tiret bas seule remplacée. */
   readonly #strictOnly = new Set<string>();
   #sequence = 0;
+  /** Contexte du document en cours de transformation (voir `setDocumentContext`), jamais persisté. */
+  #documentContext: ResolutionContext = {};
 
   constructor(options: SessionOptions = {}) {
     this.id = options.id ?? generateId();
@@ -169,7 +180,12 @@ export class InMemorySession implements Session, PseudonymReserver {
     if (normalizeForm(form, entityType) === "") {
       throw new Error("Forme vide : impossible de résoudre une entité.");
     }
-    const match = matchSurfaceForm(form, entityType, [...this.#entities.values()]);
+    const match = matchSurfaceForm(
+      form,
+      entityType,
+      [...this.#entities.values()],
+      this.#documentContext,
+    );
     if (match.outcome === "new") {
       return snapshot(this.#create(entityType, [form], match.needsReview));
     }
@@ -177,6 +193,14 @@ export class InMemorySession implements Session, PseudonymReserver {
     if (!entity.surfaceForms.includes(form)) entity.surfaceForms.push(form);
     if (match.outcome === "attached") entity.needsReview = true;
     return snapshot(entity);
+  }
+
+  /**
+   * Contexte du document en cours de transformation, posé par `transform`
+   * avant la résolution et retiré après (`{}`). Hors du contrat `Session`.
+   */
+  setDocumentContext(context: ResolutionContext): void {
+    this.#documentContext = context;
   }
 
   entities(): readonly Entity[] {

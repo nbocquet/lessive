@@ -1,6 +1,13 @@
 import type { Entity, Session } from "../types/index.ts";
 import { InMemorySession } from "../mapping/session.ts";
 import { findSuspectTokens, findTokens } from "./tokens.ts";
+import {
+  civilityOf,
+  entityCivilities,
+  familyNameOf,
+  titleBefore,
+  withoutTitles,
+} from "../mapping/resolution.ts";
 
 /** Forme d'origine à restituer : la plus longue (par défaut), la première enregistrée, ou un choix libre. */
 export type SurfaceFormChoice = "longest" | "first" | ((entity: Entity) => string);
@@ -53,6 +60,41 @@ export interface ReidentifyResult {
    * `pseudonym` est le repère qu'elles semblent désigner.
    */
   suspect: LeftToken[];
+  /**
+   * Repères précédés dans la réponse d'une civilité que Lessive ne peut pas
+   * compléter sans risque : civilité contraire à celle relevée pour la
+   * personne (« M. » devant une personne vue avec « Mme »), personne vue avec
+   * les deux, ou personne de civilité inconnue dont le nom de famille n'est
+   * pas certain (« Claire García López »). Laissés tels quels, à vérifier.
+   */
+  civility: LeftToken[];
+}
+
+/**
+ * Forme à écrire après le titre de civilité `title` de la réponse, ou undefined
+ * si la civilité contredit celle de la personne (jamais « M. Claire Martin »
+ * pour une personne vue avec « Mme »). Le titre de la forme est retiré (pas de
+ * « Mme Mme Martin ») ; si la civilité de la personne n'est pas connue, seul le
+ * nom de famille est rendu, le genre d'un prénom n'étant pas connu, et
+ * seulement s'il est certain (sinon undefined : le repère reste, signalé).
+ */
+function formAfterTitle(entity: Entity, value: string, title: string): string | undefined {
+  if (entity.entityType !== "PERSON") return value;
+  const wanted = civilityOf(`${title} x`);
+  if (wanted === undefined) return withoutTitles(value); // « Dr », « Me » : pas de civilité.
+  const known = entityCivilities(entity);
+  if (known.size > 1 || (known.size === 1 && !known.has(wanted))) return undefined;
+  // Civilité inconnue : nom de famille seul, s'il est certain ; sinon le repère reste.
+  return known.size === 0 ? familyNameOf(value) : withoutTitles(value);
+}
+
+/** Forme choisie (la plus longue ou la première) parmi les formes sans titre de l'entité. */
+function untitledForm(entity: Entity, choice: "longest" | "first"): string | undefined {
+  const forms = entity.surfaceForms.map(withoutTitles);
+  if (choice === "first") return forms[0];
+  let best: string | undefined;
+  for (const f of forms) if (best === undefined || f.length > best.length) best = f;
+  return best;
 }
 
 function pickForm(entity: Entity, choice: SurfaceFormChoice): string | undefined {
@@ -81,6 +123,7 @@ export function reidentify(
   const ambiguous: LeftToken[] = [];
   const original: LeftToken[] = [];
   const pasted: LeftToken[] = [];
+  const civility: LeftToken[] = [];
   let out = "";
   let cursor = 0;
 
@@ -88,7 +131,19 @@ export function reidentify(
   for (const m of matches) {
     const left = { start: m.start, end: m.end, pseudonym: m.canonical };
     const entity = m.status === "known" ? session.byPseudonym(m.canonical) : undefined;
-    const value = entity ? pickForm(entity, choice) : undefined;
+    let value = entity ? pickForm(entity, choice) : undefined;
+    const title = titleBefore(text, m.start);
+    if (entity && value && title !== undefined) {
+      value = formAfterTitle(entity, value, title);
+      if (value === undefined) {
+        civility.push(left);
+        continue;
+      }
+    } else if (entity?.entityType === "PERSON" && value && typeof choice !== "function") {
+      // Sans titre devant le repère, la forme est rendue sans titre : la session garde le titre
+      // lu devant une personne (« Mme Martin »), qui ne doit pas s'ajouter à la réponse.
+      value = untitledForm(entity, choice);
+    }
     if (!entity || !value) {
       // Ambigu, inconnu, réservé, ou entité sans forme exploitable : laissé tel quel.
       const list =
@@ -116,5 +171,5 @@ export function reidentify(
     end: c.end,
     pseudonym: c.canonical,
   }));
-  return { text: out, replacements, unknown, ambiguous, original, pasted, suspect };
+  return { text: out, replacements, unknown, ambiguous, original, pasted, suspect, civility };
 }

@@ -37,6 +37,9 @@ export interface ReidPreview {
   /** Formes qui ressemblent à un repère sans être reconnues, laissées telles quelles. */
   suspect: LeftTokenGroup[];
   suspectCount: number;
+  /** Repères précédés d'une civilité incompatible avec la personne, laissés tels quels. */
+  civility: LeftTokenGroup[];
+  civilityCount: number;
 }
 
 function group(tokens: readonly { pseudonym: string }[]): LeftTokenGroup[] {
@@ -71,6 +74,8 @@ export function prepareReidentifyPreview(result: ReidentifyResult): ReidPreview 
     pastedCount: result.pasted.length,
     suspect: group(result.suspect),
     suspectCount: result.suspect.length,
+    civility: group(result.civility),
+    civilityCount: result.civility.length,
   };
 }
 
