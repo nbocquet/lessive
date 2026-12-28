@@ -5,7 +5,9 @@
  * des clés de mot de passe et des chemins de profil. Données entièrement inventées (R10).
  */
 import { describe, expect, it } from "vitest";
-import { createAnalyzer, createSession, PackRegistry, transform } from "../../src/core/index.ts";
+import { createAnalyzer, PackRegistry, transform } from "../../src/core/index.ts";
+import { profileFor } from "../../src/cli/profiles.ts";
+import { createCleanSession } from "../../src/cli/session.ts";
 import { bundledPackDirs, loadPackDir } from "../../packs/_tools/load.ts";
 
 const registry = new PackRegistry();
@@ -14,13 +16,8 @@ const analyzer = createAnalyzer(registry.activeRules());
 
 async function outputs(text: string): Promise<{ wash: string; clean: string }> {
   const { detections } = await analyzer.analyze(text, {});
-  const wash = transform(text, detections, { mode: "masking", defaultOperator: "mask" }, undefined);
-  const clean = transform(
-    text,
-    detections,
-    { mode: "pseudonymization", defaultOperator: "pseudonymize" },
-    createSession(),
-  );
+  const wash = transform(text, detections, profileFor("wash", false), undefined);
+  const clean = transform(text, detections, profileFor("clean", false), createCleanSession());
   return { wash: wash.text, clean: clean.text };
 }
 
@@ -120,6 +117,10 @@ describe("URL de connexion : aucun morceau du login ni du mot de passe ne ressor
       `${"s://u:".repeat(4000)}`,
       `postgres://u:${"a,".repeat(10000)}`,
       `postgres://u:${"x".repeat(30000)}@h`,
+      `postgres://u:${"http://a:".repeat(20000)}`,
+      `https://u:${"http://a:".repeat(20000)}`,
+      `${"a.".repeat(80000)}!://`,
+      `postgres://u:${"x".repeat(180000)}@h`,
     ];
     const start = performance.now();
     for (const input of inputs) await analyzer.analyze(input, {});

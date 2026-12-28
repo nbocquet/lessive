@@ -3,7 +3,7 @@
   "exceptions": [
     {
       "rule": "global/email",
-      "reason": "Mêmes bornes que la version ASCII (partie locale {0,63}, étiquettes {0,61}) ; seules les classes passent à \\p{L}\\p{M}\\p{N} pour les adresses accentuées. Le détecteur abandonne sur la répétition d'étiquettes avec ces classes Unicode volumineuses, sans prouver de risque. Le point sépare les étiquettes (aucune ambiguïté de découpage). La condition arrière (?<!schéma://utilisateur:mot-de-passe), placée après le @ pour ne coûter qu'aux candidats réels, est bornée ({1,19}, {0,64}, {0,1024}), à classe unique pour le mot de passe et sans répétition imbriquée non bornée : elle s'arrête à la première espace. Le test de durée sur entrées adverses reste actif."
+      "reason": "Classes Unicode volumineuses : le détecteur abandonne sans prouver de risque, comme avant cette correction. Bornes inchangées : partie locale 64 caractères, étiquettes 63. Le point sépare les étiquettes. L’assertion arrière relative aux URL a été supprimée ; aucun nouveau quantificateur non borné. Le contrôle dynamique reste actif."
     },
     {
       "rule": "global/ipv4",
@@ -15,11 +15,11 @@
     },
     {
       "rule": "global/url-credentials",
-      "reason": "Toutes les répétitions sont bornées ({1,19}, {0,64}, {1,4096}, {1,255}). Le mot de passe est une classe unique (ou une virgule non suivie d'un schéma) ; le dernier @ est trouvé par retour arrière limité à 4096 caractères et la recherche s'arrête à la première espace. Le détecteur abandonne sans prouver de risque. Le test de durée sur entrées adverses (tests/regression/identifiants-url-et-cles.test.ts, et le banc des packs) reste actif."
+      "reason": "Balayage par URL entière : la branche sans capture consomme aussi les candidats ordinaires, ce qui empêche les redémarrages sur les schémas imbriqués. Le préfixe avant le premier deux-points exclut les deux-points ; les alternatives du corps sont disjointes. Le retour arrière vers le dernier @ est linéaire par candidat. Le début du schéma interdit un départ au milieu de ses caractères. Les tests de durée couvrent les répétitions de schémas sans @, les séparateurs et les entrées longues. Exception à relire humainement ; le contrôle dynamique reste obligatoire."
     },
     {
       "rule": "global/url-credentials-http",
-      "reason": "Mêmes bornes que global/url-credentials ; la suite de l'URL ({0,8192}) est une classe unique sans recouvrement avec ce qui précède (séparée par @ puis /, ? ou #). Le détecteur abandonne sans prouver de risque. Le test de durée sur entrées adverses reste actif."
+      "reason": "Balayage par URL entière : la branche sans capture consomme aussi les candidats ordinaires, ce qui empêche les redémarrages sur les schémas imbriqués. Le préfixe avant le premier deux-points exclut les deux-points ; les alternatives du corps sont disjointes. Le retour arrière vers le dernier @ est linéaire par candidat. Le début du schéma interdit un départ au milieu de ses caractères. Les tests de durée couvrent les répétitions de schémas sans @, les séparateurs et les entrées longues. Exception à relire humainement ; le contrôle dynamique reste obligatoire."
     }
   ]
 }

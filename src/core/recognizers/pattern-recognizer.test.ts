@@ -56,6 +56,36 @@ describe("PatternRecognizer", () => {
     expect(new Set(ds.map((d) => d.id)).size).toBe(2);
   });
 
+  it("détecte seulement la capture réservée, saute les autres branches et garde les indices UTF-16", async () => {
+    const r = new PatternRecognizer(
+      rule({ pattern: "(?:ouvrir:(?<lessiveDetection>[^;]+);|ignorer:[^;]+;)", flags: "u" }),
+      "pk",
+    );
+    const text = "😀 ignorer:ordinaire; ouvrir:Zöé😀; ouvrir:fiction;";
+    const ds = await r.analyze(text, makeCtx());
+    expect(ds.map((d) => text.slice(d.start, d.end))).toEqual(["Zöé😀", "fiction"]);
+    expect(ds[0]?.start).toBe(text.indexOf("Zöé"));
+    expect(ds[0]?.explanation.join(" ")).not.toContain("Zöé");
+  });
+
+  it("valide la capture, ignore les captures vides et conserve les règles sans capture", async () => {
+    const values: string[] = [];
+    const r = new PatternRecognizer(
+      rule({ pattern: "x(?<lessiveDetection>\\d*)y", validator: "luhn" }),
+      "pk",
+      (value) => {
+        values.push(value);
+        return value === "12";
+      },
+    );
+    expect(await r.analyze("xy x12y x34y", makeCtx())).toMatchObject([
+      { start: 4, end: 6, validated: true },
+    ]);
+    expect(values).toEqual(["12", "34"]);
+    const literal = new PatternRecognizer(rule({ pattern: "[(?<lessiveDetection>]+" }), "pk");
+    expect(await literal.analyze("<<<", makeCtx())).toMatchObject([{ start: 0, end: 3 }]);
+  });
+
   it("applique les drapeaux autorisés", async () => {
     const r = new PatternRecognizer(rule({ pattern: "abc", flags: "i" }), "pk");
     expect(await r.analyze("xABCx", makeCtx())).toHaveLength(1);

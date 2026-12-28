@@ -83,6 +83,8 @@ IBAN d'exemple publiés dans le registre IBAN de SWIFT et par les banques centra
 
 ## Limites connues
 
+- URL de connexion hors http(s) : dès qu'un deux-points précède un `@` dans le même candidat, le segment après le schéma est masqué jusqu'au dernier `@`, sans limite de longueur propre au login ou au mot de passe. Un mot de passe vide et un slash avant le deux-points sont admis. Bornes : espace, guillemet, chevron, virgule ou point-virgule suivi d'un nouveau schéma. Les URL http(s) avec identifiants sont remplacées en entier. Une adresse placée plus loin dans le chemin peut donc faire élargir le masquage : l'ambiguïté se règle vers la protection. Les limites générales du moteur et de taille de ligne du CLI restent applicables.
+
 - **Contrôle ReDoS du banc : 8 motifs signalés** (`email`, `ipv4`, `ipv6`, `google-api-key`, `anthropic-api-key`, `openai-api-key`, `jwt`, `pem-private-key`). Cause : `redos-detector` préfixe tout motif non ancré par `[^]*` et compte comme ambiguïté les départs possibles à chaque position d'une série de caractères de classe (par exemple le préfixe `AIza` est lui-même composé de caractères de la classe du corps). Avec un `^` devant, les motifs sauf `ipv4` passent, et `ipv6` passe par morceaux. Mesure réelle : au plus 14 ms sur des entrées adverses de 100 000 caractères, motifs à bornes finies, aucun quantificateur imbriqué.
 - IBAN groupé : un mot de 1 à 3 caractères en majuscules juste après un IBAN dont le dernier groupe est plein peut être avalé ; le validateur échoue alors et l'IBAN n'est pas détecté. IBAN en minuscules non détecté.
 - IBAN avec un autre séparateur que l'espace (point, tiret) : non détecté.

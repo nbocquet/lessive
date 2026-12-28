@@ -1933,6 +1933,26 @@
           "value": "fiction"
         }
       ]
+    },
+    {
+      "id": "url-secret-vide-defensif",
+      "text": "postgres://zorgubl:@db.example.org/db",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "zorgubl:"
+        }
+      ]
+    },
+    {
+      "id": "url-secret-slash-avant-deux-points",
+      "text": "postgres://team/zorgubl:Qx7zorp9@db.example.org/db",
+      "expect": [
+        {
+          "type": "SECRET",
+          "value": "team/zorgubl:Qx7zorp9"
+        }
+      ]
     }
   ]
 }

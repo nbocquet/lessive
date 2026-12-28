@@ -5,9 +5,9 @@
       "id": "email",
       "entityType": "EMAIL",
       "score": 0.9,
-      "pattern": "(?<![\\p{L}\\p{M}\\p{N}_.%+-])[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]{0,63}@(?<!\\b[a-z][a-z0-9+.-]{1,19}://[^\\s:/?#@\"'<>,;]{0,64}:(?:[^\\s\"'<>,;]|[,;](?![a-z][a-z0-9+.-]{1,19}://)){0,1024})[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?(?:\\.[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?)*\\.[\\p{L}\\p{M}]{2,24}(?![\\p{L}\\p{M}\\p{N}_-])",
+      "pattern": "(?<![\\p{L}\\p{M}\\p{N}_.%+-])[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]{0,63}@[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?(?:\\.[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?)*\\.[\\p{L}\\p{M}]{2,24}(?![\\p{L}\\p{M}\\p{N}_-])",
       "flags": "u",
-      "description": "Adresse électronique (forme usuelle de la RFC 5322, sans les formes exotiques), lettres accentuées et domaines internationalisés admis. Ne s'applique pas à ce qui suit « schéma://utilisateur: » (mot de passe d'une URL de connexion) : même condition que url-credentials et url-credentials-http, qui couvrent cette valeur ; sans schéma valide devant, un courriel reste un courriel."
+      "description": "Adresse électronique usuelle, lettres accentuées et domaines internationalisés admis. Les faux courriels chevauchant les identifiants URL réellement reconnus sont écartés par l’analyseur avant les conflits, sans assertion arrière de longueur croissante."
     },
     {
       "kind": "pattern",
@@ -216,7 +216,7 @@
       "id": "url-credentials",
       "entityType": "SECRET",
       "score": 0.95,
-      "pattern": "(?<=\\b[a-z][a-z0-9+.-]{1,19}://)(?<!\\bhttps?://)[^\\s:/?#@\"'<>,;]{0,64}:(?:[^\\s\"'<>,;]|[,;](?![a-z][a-z0-9+.-]{1,19}://)){1,4096}(?=@[^\\s/?#@\"'<>,;]{1,255})",
+      "pattern": "(?<![a-z0-9+.-])(?!https?://)[a-z][a-z0-9+.-]*://(?:(?<lessiveDetection>(?:[^\\s:\\\"\\x27<>,;]|[,;](?![a-z][a-z0-9+.-]*://))*:(?:[^\\s\\\"\\x27<>,;]|[,;](?![a-z][a-z0-9+.-]*://))*)(?=@)(?:[^\\s\\\"\\x27<>,;]|[,;](?![a-z][a-z0-9+.-]*://))*|(?:[^\\s\\\"\\x27<>,;]|[,;](?![a-z][a-z0-9+.-]*://))*)",
       "flags": "i",
       "description": "Segment « utilisateur:mot de passe » d'une URL de connexion hors http(s) (postgres://, mysql://, redis://, amqp://…). Dès qu'un « : » est suivi d'un « @ » dans la même URL, tout est remplacé jusqu'au dernier « @ » (hôte:port/chemin compris : l'ambiguïté se règle vers le masquage). Bornes : espace, guillemet, chevron, ou une virgule ou un point-virgule suivi d'un nouveau schéma. L'hôte reste lisible. Les URL http(s) sont couvertes par url-credentials-http."
     },
@@ -233,7 +233,7 @@
       "id": "url-credentials-http",
       "entityType": "URL",
       "score": 0.95,
-      "pattern": "\\bhttps?://[^\\s:/?#@\"'<>,;]{0,64}:(?:[^\\s\"'<>,;]|[,;](?![a-z][a-z0-9+.-]{1,19}://)){1,4096}@[^\\s/?#@\"'<>,;]{1,255}(?:[/?#](?:[^\\s<>\"'`,;]|[,;](?![a-z][a-z0-9+.-]{1,19}://)){0,8192})?(?<![.,;:!?)\\]}])",
+      "pattern": "(?<![a-z0-9+.-])(?:(?<lessiveDetection>https?://(?:[^\\s:\\\"\\x27<>,;]|[,;](?![a-z][a-z0-9+.-]*://))*:(?:[^\\s\\\"\\x27<>,;]|[,;](?![a-z][a-z0-9+.-]*://))*@(?:[^\\s\\\"\\x27<>,;]|[,;](?![a-z][a-z0-9+.-]*://))*(?<![.,;:!?)\\]}]))(?:[^\\s\\\"\\x27<>,;]|[,;](?![a-z][a-z0-9+.-]*://))*|https?://(?:[^\\s\\\"\\x27<>,;]|[,;](?![a-z][a-z0-9+.-]*://))*)",
       "flags": "i",
       "description": "URL http(s) avec identifiants (https://u:mot-de-passe@hôte/…) prise en entier jusqu'au dernier « @ » du jeton, même si le mot de passe contient des parenthèses, # ou ? que la règle url n'accepte pas ou une URL imbriquée ; mêmes bornes que url-credentials. Complémentaire de url-credentials (hors http(s))."
     },
