@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import type { Readable, Writable } from "node:stream";
 import { createAnalyzer } from "../core/analyzer/index.ts";
+import { findPseudonymsInOriginal } from "../core/reidentify/index.ts";
 import { transform } from "../core/transform/index.ts";
 import type { NerEngine } from "../core/types/index.ts";
 import { parseArgs, ArgumentError, HELP } from "./args.ts";
@@ -31,6 +32,48 @@ import { ENGINE_VERSION } from "../core/index.ts";
  * 1 Kio est le seuil retenu, un tampon plus gros ne fait qu'allonger les rafales d'allocation.
  */
 const OUTPUT_BUFFER_LIMIT = 1024;
+
+/** Nombre de lignes citées dans l'avertissement sur les repères déjà présents. */
+const LISTED_LINES = 5;
+
+/** Lignes où figure un type de repère : les premières, et leur nombre. */
+interface LineTally {
+  lines: number[];
+  total: number;
+}
+
+function tally(t: LineTally, lineNumber: number): void {
+  t.total += 1;
+  if (t.lines.length < LISTED_LINES) t.lines.push(lineNumber);
+}
+
+function linesLabel({ lines, total }: LineTally): string {
+  const listed = lines.join(", ") + (total > LISTED_LINES ? "…" : "");
+  return `${total === 1 ? "une ligne contient" : `${total} lignes contiennent`} déjà des repères de la forme IP_001 (${total === 1 ? "ligne" : "lignes"} ${listed})`;
+}
+
+/**
+ * Avertissements (sans valeur, R5) : l'entrée contenait déjà des repères, de numéro libre
+ * (réservés, laissés tels quels) ou déjà attribué plus haut dans l'exécution (repères de
+ * Lessive recollés : ils gardent leur valeur).
+ */
+export function existingTokensWarnings(reserved: LineTally, reused: LineTally): string[] {
+  const out: string[] = [];
+  if (reserved.total > 0) {
+    out.push(
+      `Attention : ${linesLabel(reserved)} dont le numéro n'était pas attribué. Ils restent ` +
+        "tels quels dans la sortie et ce numéro ne sera plus attribué ; ne les confondez pas avec " +
+        "ceux de Lessive.",
+    );
+  }
+  if (reused.total > 0) {
+    out.push(
+      `Attention : ${linesLabel(reused)} déjà attribués plus haut dans l'entrée. Ils sont ` +
+        "considérés comme des repères de Lessive recollés et gardent la même valeur : à vérifier.",
+    );
+  }
+  return out;
+}
 
 interface RunOptions {
   stdin: Readable;
@@ -94,6 +137,8 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
       const profile = profileFor(args.command, args.maskDates);
       const session = profile.mode === "pseudonymization" ? createCleanSession() : undefined;
       const analyzer = createAnalyzer(await loadRules(profile.maskDates));
+      const reservedLines: LineTally = { lines: [], total: 0 };
+      const reusedLines: LineTally = { lines: [], total: 0 };
       if (args.ner) {
         phase = "MODELE";
         const { guardNer, loadNer } = await import("./ner.ts");
@@ -131,11 +176,13 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
           signal: io.signal,
         });
         if (ner && (ner as NerEngine & { failed: boolean }).failed) throw new Error("NER_FAILED");
+        const detections = profile.keep.size
+          ? result.detections.filter((d) => !profile.keep.has(d.entityType))
+          : result.detections;
+        const found = session ? findPseudonymsInOriginal(line.text, detections) : [];
         const masked = transform(
           line.text,
-          profile.keep.size
-            ? result.detections.filter((d) => !profile.keep.has(d.entityType))
-            : result.detections,
+          detections,
           {
             mode: profile.mode,
             defaultOperator: profile.defaultOperator,
@@ -143,6 +190,13 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
           },
           session,
         );
+        // Après la transformation : chaque repère de la ligne est soit réservé, soit déjà attribué.
+        if (found.some((c) => session!.isReservedPseudonym(c.canonical))) {
+          tally(reservedLines, line.lineNumber);
+        }
+        if (found.some((c) => !session!.isReservedPseudonym(c.canonical))) {
+          tally(reusedLines, line.lineNumber);
+        }
         checkAbort();
         pending += line.bom + masked.text + line.separator;
         if (pending.length >= OUTPUT_BUFFER_LIMIT) await flush();
@@ -150,6 +204,9 @@ export async function run(argv: string[], io: RunOptions): Promise<number> {
       }
       checkAbort();
       await flush();
+      for (const warning of existingTokensWarnings(reservedLines, reusedLines)) {
+        await diagnostic(warning);
+      }
       checkAbort();
       phase = "LIBERATION_MODELE";
       const loadedNer = ner;

@@ -11,20 +11,22 @@
 import { z } from "zod";
 import { ENTITY_TYPES } from "../types/index.ts";
 import type { Entity, EntityType, Session } from "../types/index.ts";
-import { ENTITY_LABELS } from "../transform/labels.ts";
-import { formatPseudonym } from "./pseudonym.ts";
+import { isCanonicalPseudonym, pseudonymNumber } from "./pseudonym.ts";
 import { normalizeForm } from "./resolution.ts";
 import { InMemorySession } from "./session.ts";
 import type { AliasRecord } from "./session.ts";
 
 export const SNAPSHOT_FORMAT = "lessive-session";
 /**
- * Version 2 : les alias portent les formes normalisées de l'entité absorbée
- * et un indicateur d'ambiguïté (voir `AliasRecord`). La version 1 (alias =
- * simple id de la cible) reste lisible : ses alias sont migrés avec des formes
+ * Version 3 : listes `reserved` (repères trouvés dans un texte d'origine sans
+ * être attribués), `pasted` et `strictOnly` (repères déjà attribués retrouvés
+ * dans un texte collé ensuite ; voir `PseudonymReserver`). Version 2 : les alias portent les formes
+ * normalisées de l'entité absorbée et un indicateur d'ambiguïté (voir
+ * `AliasRecord`). Les versions 2 et 1 (alias = simple id de la cible) restent
+ * lisibles : aucun repère réservé, et les alias v1 sont migrés avec des formes
  * inconnues (liste vide).
  */
-export const SNAPSHOT_VERSION = 2;
+export const SNAPSHOT_VERSION = 3;
 
 export interface SessionSnapshot {
   format: typeof SNAPSHOT_FORMAT;
@@ -37,6 +39,12 @@ export interface SessionSnapshot {
   aliases: Record<string, AliasRecord>;
   /** Séquence des identifiants d'entités. */
   sequence: number;
+  /** Repères trouvés dans un texte d'origine, jamais attribués. */
+  reserved: string[];
+  /** Repères déjà attribués, retrouvés dans un texte collé ensuite. */
+  pasted: string[];
+  /** Parmi eux, ceux dont seule la forme à tiret bas est remplacée. */
+  strictOnly: string[];
 }
 
 export class SnapshotError extends Error {
@@ -75,6 +83,15 @@ const snapshotSchema = z.strictObject({
   ...snapshotShape,
   version: z.literal(SNAPSHOT_VERSION),
   aliases: z.record(z.string(), aliasSchema),
+  reserved: z.array(z.string().min(1)),
+  pasted: z.array(z.string().min(1)),
+  strictOnly: z.array(z.string().min(1)),
+});
+
+const snapshotSchemaV2 = z.strictObject({
+  ...snapshotShape,
+  version: z.literal(2),
+  aliases: z.record(z.string(), aliasSchema),
 });
 
 const snapshotSchemaV1 = z.strictObject({
@@ -87,17 +104,12 @@ function fail(reason: string): never {
   throw new SnapshotError(`Instantané de session invalide : ${reason}.`);
 }
 
-/** Numéro d'un pseudonyme `LIBELLE_NNN` du type donné, ou undefined. */
-function pseudonymNumber(pseudonym: string, type: EntityType): number | undefined {
-  const prefix = `${ENTITY_LABELS[type]}_`;
-  if (!pseudonym.startsWith(prefix)) return undefined;
-  const digits = pseudonym.slice(prefix.length);
-  if (!/^\d+$/.test(digits)) return undefined;
-  const n = Number(digits);
-  return formatPseudonym(type, n) === pseudonym ? n : undefined;
+/** Version 2 → 3 : aucun repère réservé ni recollé. */
+function migrateV2(v2: z.infer<typeof snapshotSchemaV2>): SessionSnapshot {
+  return { ...v2, version: SNAPSHOT_VERSION, reserved: [], pasted: [], strictOnly: [] };
 }
 
-/** Version 1 → 2 : formes d'alias inconnues (vide), donc non ambiguës a priori. */
+/** Version 1 → 3 : formes d'alias inconnues (vide), donc non ambiguës a priori. */
 function migrateV1(v1: z.infer<typeof snapshotSchemaV1>): SessionSnapshot {
   return {
     ...v1,
@@ -105,6 +117,9 @@ function migrateV1(v1: z.infer<typeof snapshotSchemaV1>): SessionSnapshot {
     aliases: Object.fromEntries(
       Object.entries(v1.aliases).map(([p, target]) => [p, { target, forms: [], ambiguous: false }]),
     ),
+    reserved: [],
+    pasted: [],
+    strictOnly: [],
   };
 }
 
@@ -113,9 +128,16 @@ function migrateV1(v1: z.infer<typeof snapshotSchemaV1>): SessionSnapshot {
  * renvoie typé. Lève `SnapshotError` sans citer aucune valeur.
  */
 export function validateSnapshot(input: unknown): SessionSnapshot {
-  const isV1 =
-    typeof input === "object" && input !== null && (input as { version?: unknown }).version === 1;
-  const parsed = isV1 ? snapshotSchemaV1.safeParse(input) : snapshotSchema.safeParse(input);
+  const version =
+    typeof input === "object" && input !== null
+      ? (input as { version?: unknown }).version
+      : undefined;
+  const parsed =
+    version === 1
+      ? snapshotSchemaV1.safeParse(input)
+      : version === 2
+        ? snapshotSchemaV2.safeParse(input)
+        : snapshotSchema.safeParse(input);
   if (!parsed.success) {
     const paths = [
       ...new Set(
@@ -129,9 +151,11 @@ export function validateSnapshot(input: unknown): SessionSnapshot {
     fail(`structure ou format non conforme (${paths.slice(0, 5).join(", ")})`);
   }
   const snap = (
-    isV1
+    version === 1
       ? migrateV1(parsed.data as z.infer<typeof snapshotSchemaV1>)
-      : (parsed.data as SessionSnapshot)
+      : version === 2
+        ? migrateV2(parsed.data as z.infer<typeof snapshotSchemaV2>)
+        : (parsed.data as SessionSnapshot)
   ) satisfies SessionSnapshot;
 
   const ids = new Set<string>();
@@ -169,6 +193,27 @@ export function validateSnapshot(input: unknown): SessionSnapshot {
     maxByType.set(type, Math.max(maxByType.get(type) ?? 0, n));
   }
 
+  // Repères d'origine : réservés (jamais attribués) ou recollés (attribués). Les messages ne
+  // citent aucun repère.
+  if (![...snap.reserved, ...snap.pasted, ...snap.strictOnly].every(isCanonicalPseudonym)) {
+    fail("repère réservé mal formé");
+  }
+  const reserved = new Set(snap.reserved);
+  const pasted = new Set(snap.pasted);
+  const strictOnly = new Set(snap.strictOnly);
+  if (
+    reserved.size !== snap.reserved.length ||
+    pasted.size !== snap.pasted.length ||
+    strictOnly.size !== snap.strictOnly.length
+  ) {
+    fail("repère en double dans une liste de repères d'origine");
+  }
+  const attributed = (p: string) => pseudonyms.has(p) || Object.hasOwn(snap.aliases, p);
+  if (snap.reserved.some(attributed)) fail("repère réservé déjà attribué à une entité ou un alias");
+  if (snap.pasted.some((p) => reserved.has(p))) fail("repère à la fois réservé et attribué");
+  if (!snap.pasted.every(attributed)) fail("repère recollé sans entité ni alias");
+  if (!snap.strictOnly.every((p) => pasted.has(p))) fail("repère strict hors des repères recollés");
+
   for (const [type, max] of maxByType) {
     if ((snap.counters[type] ?? 0) < max) {
       fail("compteur inférieur à un numéro déjà attribué (risque de réutilisation)");
@@ -194,6 +239,9 @@ export function serializeSession(session: Session): SessionSnapshot {
     counters: state.counters,
     aliases: state.aliases,
     sequence: state.sequence,
+    reserved: state.reserved,
+    pasted: state.pasted,
+    strictOnly: state.strictOnly,
   });
 }
 
@@ -206,5 +254,8 @@ export function restoreSession(snapshot: unknown): Session {
     counters: snap.counters,
     aliases: snap.aliases,
     sequence: snap.sequence,
+    reserved: snap.reserved,
+    pasted: snap.pasted,
+    strictOnly: snap.strictOnly,
   });
 }

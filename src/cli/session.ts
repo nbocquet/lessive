@@ -5,9 +5,14 @@
  * table exacte en temps constant, car la recherche de la session du moteur parcourt toutes
  * les entités à chaque valeur.
  */
-import { formatPseudonym, normalizeForm } from "../core/mapping/index.ts";
-import { createSession } from "../core/mapping/index.ts";
+import { formatPseudonym, normalizeForm, pseudonymNumber } from "../core/mapping/index.ts";
+import { InMemorySession, type PseudonymReserver } from "../core/mapping/index.ts";
+import { ENTITY_TYPES } from "../core/types/index.ts";
 import type { Entity, EntityType, Session } from "../core/types/index.ts";
+
+/** Session de `clean`, qui dit aussi si un repère de l'entrée a été réservé. */
+export type CleanSession = Session &
+  PseudonymReserver & { isReservedPseudonym(pseudonym: string): boolean };
 
 const NAME_TYPES: ReadonlySet<EntityType> = new Set(["PERSON", "ORGANIZATION", "LOCATION"]);
 
@@ -22,11 +27,15 @@ export function canonicalIp(value: string): string {
   }
 }
 
-export function createCleanSession(): Session {
-  const names = createSession();
+export function createCleanSession(): CleanSession {
+  const names = new InMemorySession();
   // Seuls la clé et le numéro sont retenus : les objets Entity, tableaux de formes et
   // chaînes de repère sont reconstruits à la demande, sans grossir avec la cardinalité.
   const tables = new Map<EntityType, Map<string, number>>();
+  const last = new Map<EntityType, number>();
+  // Repères de l'entrée dont le numéro n'était pas attribué : il ne l'est jamais. Un numéro
+  // déjà attribué plus haut dans l'entrée garde sa valeur (repère de Lessive recollé).
+  const reserved = new Set<string>();
   const key = (form: string, type: EntityType) =>
     type === "IP_ADDRESS" ? canonicalIp(form) : normalizeForm(form, type);
   return {
@@ -38,7 +47,9 @@ export function createCleanSession(): Session {
       const k = key(form, type);
       let number = table.get(k);
       if (number === undefined) {
-        number = table.size + 1;
+        number = (last.get(type) ?? 0) + 1;
+        while (reserved.has(formatPseudonym(type, number))) number += 1;
+        last.set(type, number);
         table.set(k, number);
       }
       return {
@@ -57,5 +68,21 @@ export function createCleanSession(): Session {
       throw new Error("Non pris en charge par le CLI.");
     },
     byPseudonym: (pseudonym) => names.byPseudonym(pseudonym),
+    noteOriginalPseudonyms(found) {
+      const forNames = [];
+      for (const c of found) {
+        const type = ENTITY_TYPES.find((t) => pseudonymNumber(c.canonical, t) !== undefined);
+        if (type === undefined) continue;
+        if (NAME_TYPES.has(type)) {
+          forNames.push(c);
+          continue;
+        }
+        // Numéros attribués : de 1 au dernier, hors réservés.
+        if (pseudonymNumber(c.canonical, type)! > (last.get(type) ?? 0)) reserved.add(c.canonical);
+      }
+      names.noteOriginalPseudonyms(forNames);
+    },
+    isReservedPseudonym: (pseudonym) =>
+      reserved.has(pseudonym) || names.isReservedPseudonym(pseudonym),
   };
 }
