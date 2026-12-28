@@ -36,6 +36,7 @@ import { mergeAdjacentPersons } from "./merge-persons.ts";
 import { collectAmbiguousNames, createPersonNamePropagator } from "./propagate-names.ts";
 import { urlQueryView } from "./url-query-view.ts";
 import { separatorView } from "./separator-view.ts";
+import type { TextRange } from "./url-query-view.ts";
 
 /** Identifiants lus aussi sur la vue aux séparateurs normalisés (constat 6 de l'audit). */
 const SEPARATOR_ENTITY_TYPES: ReadonlySet<EntityType> = new Set<EntityType>([
@@ -178,8 +179,10 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
    * saut de ligne : lus sur deux copies normalisées (sauts de ligne gardés, puis joints), rendus
    * sur le texte analysé. Seules les détections qui traversent un caractère normalisé s'ajoutent :
    * les autres sont déjà trouvées. Une détection d'une copie qui chevauche en partie une détection
-   * déjà retenue (texte d'origine ou première copie) est écartée : validée, elle l'évincerait et
-   * laisserait des chiffres en clair.
+   * sûre (texte d'origine ou première copie) est écartée : validée, elle l'évincerait et laisserait
+   * des chiffres en clair. Est sûre une détection validée par sa clé ; pour une lecture non validée,
+   * aussi une détection au-dessus du seuil dont la règle n'exige pas de contexte (le contexte n'est
+   * appliqué qu'ensuite). Une détection non validée n'écarte jamais une lecture validée.
    */
   async function separatorPass(
     text: string,
@@ -187,11 +190,16 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
     language: Language | undefined,
     signal: AbortSignal | undefined,
     found: readonly Detection[],
+    minScore: number,
   ): Promise<Detection[]> {
     if (separatorRecognizers.length === 0) return [];
-    const kept = found.filter(
-      (d) => SEPARATOR_ENTITY_TYPES.has(d.entityType) && (d.validated === true || d.score >= 0.5),
-    );
+    const kept = found.filter((d) => SEPARATOR_ENTITY_TYPES.has(d.entityType));
+    const blocks = (k: Detection, d: Detection, range: TextRange): boolean =>
+      partiallyOverlaps(range, k) &&
+      (k.validated === true ||
+        (d.validated !== true &&
+          k.score >= minScore &&
+          rulesById.get(k.recognizerId)?.context?.required !== true));
     const out: Detection[] = [];
     for (const joinLines of [false, true]) {
       const view = separatorView(text, signal, { joinLines });
@@ -204,12 +212,12 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
         for (const d of await r.analyze(view.text, ctx, prefilters)) {
           if (!view.crossesChange(d)) continue;
           const range = view.originalRange(d);
-          if (kept.some((k) => partiallyOverlaps(range, k))) continue;
+          if (kept.some((k) => blocks(k, d, range))) continue;
           added.push({ ...d, ...range, explanation: [...d.explanation, SEPARATOR_EXPLANATION] });
         }
       }
       out.push(...added);
-      kept.push(...added.filter((d) => d.validated === true || d.score >= 0.5));
+      kept.push(...added);
     }
     return out;
   }
@@ -255,7 +263,16 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
         );
       }
 
-      raw.push(...(await separatorPass(text, ctx, language, signal, raw)));
+      raw.push(
+        ...(await separatorPass(
+          text,
+          ctx,
+          language,
+          signal,
+          raw,
+          options.minScore ?? DEFAULT_MIN_SCORE,
+        )),
+      );
 
       let nerAnswered = false;
       if (ner) {

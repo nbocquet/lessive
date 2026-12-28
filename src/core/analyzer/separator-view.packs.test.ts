@@ -107,4 +107,38 @@ describe("identifiants aux séparateurs inhabituels avec les packs livrés (cons
     expect(result.detections.map((d) => text.slice(d.start, d.end))).toEqual(["222 333"]);
     expect(result.discarded).toEqual([]);
   });
+
+  it("une détection d'origine non validée n'écarte pas une lecture validée", async () => {
+    const rules: ActiveRule[] = [
+      {
+        globalId: "essai/fin",
+        packId: "essai",
+        rule: {
+          kind: "pattern",
+          id: "fin",
+          entityType: "PHONE",
+          score: 0.9,
+          pattern: "(?<![0-9])[0-9]{4} 99(?![0-9])",
+        },
+      },
+      {
+        globalId: "essai/carte",
+        packId: "essai",
+        rule: {
+          kind: "pattern",
+          id: "carte",
+          entityType: "CREDIT_CARD",
+          score: 0.6,
+          pattern: "(?<![0-9])[0-9]{4}(?: [0-9]{4}){3}(?![0-9])",
+          validator: "luhn",
+        },
+      },
+    ];
+    // Numéro de carte d'essai (Luhn valide), coupé par un saut de ligne.
+    const text = "Carte 4111 1111\n1111 1111 99.";
+    const result = await createAnalyzer(rules).analyze(text);
+    expect(result.detections.map((d) => [d.entityType, text.slice(d.start, d.end)])).toEqual([
+      ["CREDIT_CARD", "4111 1111\n1111 1111"],
+    ]);
+  });
 });
