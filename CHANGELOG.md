@@ -11,16 +11,18 @@ Cette version masque mieux les noms et les identifiants, rend le retour des vrai
 ### Compatibilité avec la 0.2.0
 
 - **Une table de correspondance exportée par la 0.3.0 ne s'ouvre pas dans la 0.2.0** (message « Le fichier déchiffré ne contient pas une session valide. »). Mettez à jour tous les postes qui s'échangent ces fichiers.
-- **Les tables exportées par la 0.2.0 et la 0.1.0 s'ouvrent toujours** dans la 0.3.0, et les anciennes réponses de l'assistant retrouvent leurs valeurs.
+- **Les tables exportées par la 0.2.0 et la 0.1.0 s'ouvrent toujours** dans la 0.3.0.
+- **Une ancienne réponse de l'assistant n'est pas toujours restituée comme avant. C'est voulu.** Quand la réponse écrit « M. » ou « Mme » devant un repère : si la table associe ce repère à une personne vue avec la civilité contraire (avec une personne vue avec « Mme », la 0.2.0 remplaçait « M. PERSONNE_001 »), ou si son nom de famille n'est pas certain, le repère reste en place avec un avis. Si la table ne connaît pas sa civilité, seul le nom de famille est écrit (« M. Marchiset » au lieu de « M. Claire Marchiset »).
 - **Si vous rouvrez une table de la 0.2.0 puis traitez de nouveau un texte, certaines personnes peuvent recevoir un nouveau repère** : nom composé désormais reconnu en entier, « Mme » et « M. » du même nom désormais séparés, nom que la 0.2.0 ne voyait pas. Les anciens repères restent attachés aux mêmes valeurs. Relisez la liste des correspondances avant de copier.
 - En ligne de commande, les sorties peuvent différer de la 0.2.0, puisque davantage de données sont remplacées. Si vous comparez des sorties d'une version à l'autre, attendez-vous à des écarts.
 
 ### Mieux masqué
 
-- **Noms sans le modèle de reconnaissance des noms** : deux mots ou plus à majuscule dont l'un est un prénom ou un nom connu sont remplacés (« Hélène Sträuli »). Les autres suites de ce genre sont proposées dans les passages écartés. Vous pouvez désactiver la règle « noms-majuscules » dans les réglages avancés (#37).
-- **Noms composés** remplacés en entier, avec un seul repère par personne (« MARCHISET-DUBOSSON Solène »). « Numéro AVS » et « salle Rhône » restent lisibles, et une banque est classée comme organisation (#32).
-- **Textes denses avec le modèle** (journaux, identifiants, emojis) : la fin d'un long morceau n'est plus ignorée sans avertissement. Un nom placé là restait en clair.
-- **IBAN, AVS, IDE, NIR, SIREN, SIRET, cartes et téléphones** reconnus aussi quand ils sont coupés par un saut de ligne entre deux groupes de chiffres, ou écrits avec des tirets et espaces typographiques, comme dans un PDF copié.
+- **Noms sans le modèle de reconnaissance des noms** : deux mots ou plus à majuscule dont l'un est un prénom ou un nom connu sont remplacés (« Hélène Sträuli »). D'autres suites de ce genre sont proposées dans les passages écartés. Vous pouvez désactiver la règle « noms-majuscules » dans les réglages avancés (#37).
+- **Noms composés** : certains sont mieux couverts (« MARCHISET-DUBOSSON Solène » est remplacé en entier), mais pas tous, et le rattachement d'une même personne à un seul repère reste à vérifier (#32).
+- « Numéro AVS » et « salle Rhône » restent lisibles. Avec le modèle, dans « Banque : Banque Cantonale fictive, Neuchâtel », la banque est classée comme organisation (#32).
+- **Textes denses avec le modèle** (journaux, identifiants, emojis) : un morceau qui dépasse la fenêtre déclarée par le modèle est redécoupé, au lieu de perdre sa fin sans avertissement. Un modèle qui ne déclare pas de fenêtre est lu sans ce contrôle.
+- **IBAN, AVS, IDE, NIR, SIREN, SIRET, cartes et téléphones coupés par un saut de ligne** entre deux groupes de chiffres : reconnus quand le texte est analysé en entier (application web et de bureau), pas par la ligne de commande, qui lit ligne par ligne. Les tirets et espaces typographiques, comme dans un PDF copié, sont aussi reconnus.
 - **Mot de passe dans une adresse de connexion** (`postgres://u:p@hôte`) remplacé en entier, même avec `@`, `:` ou `/` (#72).
 - **Noms d'utilisateur** dans un chemin (`/home/…`, `/Users/…`, `C:\Users\…`) ou une ligne `sudo` (#74).
 - **Courriels avec accents** ou nom de domaine international, et **IBAN en minuscules**.
@@ -28,11 +30,12 @@ Cette version masque mieux les noms et les identifiants, rend le retour des vrai
 ### Moins remplacé à tort
 
 - `Re:` dans l'objet d'un courriel et un `[1]` quelconque ne sont plus pris pour un login (#73).
-- `PWD=/dossier` et `OLDPWD=…` ne sont plus pris pour des mots de passe ; les comptes système `root`, `www-data` et `nobody` restent lisibles (#74).
+- `PWD=/Alpha9/Beta7` et `OLDPWD=/Alpha9/Beta7` ne sont plus pris pour des mots de passe. Il faut le nom en capitales, « = » collé, sans guillemets, suivi d'un chemin d'au moins deux niveaux (`/a/b` ou `~/a`) fait de lettres sans accent, chiffres, `_`, `.` ou `-`. Sinon la valeur peut encore être remplacée : `PWD=/dossier` donne `PWD=[SECRET]`.
+- Les comptes système `root`, `www-data` et `nobody` (`USER=root`) restent lisibles (#74).
 
 ### Au retour du texte
 
-- **Un repère déjà écrit dans votre texte d'origine** (`PERSONNE_007` dans un modèle de lettre) n'est plus remplacé par une vraie valeur, et Lessive n'attribue pas ce numéro. Si le numéro était déjà attribué (réponse recollée), il garde sa personne et un avis vous demande de vérifier.
+- **Un repère déjà écrit dans votre texte d'origine** (`PERSONNE_007` dans un modèle de lettre) n'est plus remplacé par une vraie valeur, et Lessive n'attribue pas ce numéro. Si le numéro était déjà attribué (réponse recollée), `PERSONNE_001` garde sa personne et reste remplacé, avec un avis à vérifier ; `PERSONNE 1` (sans tiret bas) recollé reste en place, avec un avis.
 - **« Mme Marchiset » et « M. Marchiset » ne reçoivent plus le même repère** (#75).
 - **Lessive n'écrit plus « M. » devant une personne vue avec « Mme »**, ni l'inverse, et ne devine pas le nom de famille quand il est incertain : le repère reste en place et vous est signalé (#75).
 - **Un repère déformé** par l'assistant (`PERSONNES_001`, `Person 1`) est signalé au lieu de passer inaperçu.
@@ -40,18 +43,20 @@ Cette version masque mieux les noms et les identifiants, rend le retour des vrai
 ### Nouveau
 
 - **Règles personnalisées** dans les réglages : décrivez vos références internes (numéro de client, login externe) avec un formulaire, testez-les, puis activez-les. Elles disparaissent au rechargement de la page ; téléchargez-les pour les réimporter (#77). Guide : `docs/regles-personnalisees.md`.
-- **Application de bureau** (Windows, macOS sur puce Apple, Linux), jointe à la page de version. Les paquets **ne sont pas signés** : votre système affiche un avertissement. Le modèle de reconnaissance des noms n'est pas inclus. Voir `docs/desktop.md`.
+- **Application de bureau** (Windows, macOS sur puce Apple, Linux), jointe à la page de version. Les paquets **ne sont pas signés** : votre système affiche un avertissement ou peut bloquer l'ouverture, en particulier sur macOS. Elle n'a pas encore été essayée à la main. Le modèle de reconnaissance des noms n'est pas inclus. Voir `docs/desktop.md`.
 - **Documentation** : comment vérifier vous-même que rien n'est envoyé (`docs/confidentialite.md`), comment héberger Lessive dans une organisation (`docs/heberger-en-entreprise.md`), quatre longs textes d'exemple inventés (`docs/exemples/`, 08 à 11) et une démonstration animée dans le README.
 
 ### Ligne de commande
 
 - Plus rapide : environ 27 % sur de gros journaux avec les règles seules, environ 20 % avec le modèle sur des lignes courtes (mesures sur une seule machine, `docs/performances-cli.md`).
+- Pour un fichier écrit dans une seule langue, `--language fr` ou `--language en` réduit la durée d'environ 10 à 13 %, mais des détections peuvent disparaître. Gardez la valeur par défaut (`all`) si le texte mêle les deux langues ou si la couverture prime (#65).
 - Après Ctrl+C, les lignes déjà traitées sont bien écrites sur la sortie standard.
 
 ### Limites qui restent
 
 - **Lessive réduit le risque, il ne garantit pas l'anonymat.** Relisez toujours le texte avant de l'envoyer.
 - Sans le modèle, des noms rares, en minuscules ou isolés restent en clair ; à l'inverse, une organisation ou un produit qui contient un prénom (« Camille Édition ») peut être pris pour une personne.
+- Avec le modèle, la règle des noms à majuscules ne s'applique pas : un nom qu'il manque reste en clair.
 - Sans le modèle, un nom comme « Camille Van der Berg » n'est remplacé qu'en partie : « der Berg » reste lisible.
 - Le numéro d'office postal reste lisible dans une cellule de tableau (`| Case postale 4417, 1211 Genève 3 |`).
 - Les jetons sans forme connue et les noms de machines sans adresse complète ne sont pas reconnus.

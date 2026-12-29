@@ -92,7 +92,7 @@ Aucun test, corpus, exemple de documentation ou capture ne contient de données 
 
 1. Déplacer les entrées de « Non publié » de [CHANGELOG.md](CHANGELOG.md) sous un nouveau titre `## [X.Y.Z] — AAAA-MM-JJ`, et mettre à jour les liens de comparaison en bas du fichier.
 2. Porter la même version dans `package.json`, `package-lock.json` et `ENGINE_VERSION` (`src/core/index.ts`).
-3. Pousser sur `main` : le workflow `release.yml` crée l'étiquette `vX.Y.Z` et la page de version, avec les notes du CHANGELOG ; `pages.yml` publie le site.
+3. Pousser sur `main` : le workflow `release.yml` crée l'étiquette `vX.Y.Z` et la page de version, avec les notes du CHANGELOG ; `pages.yml` publie le site. Si une partie échoue, voir [Reprendre une publication partielle](docs/deploiement.md#reprendre-une-publication-partielle).
 
 ## Signaler un bogue ou proposer une idée
 

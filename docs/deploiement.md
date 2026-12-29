@@ -88,6 +88,78 @@ Pour un fork : dans Settings → Pages, choisissez la source **GitHub Actions**,
 
 Quotas indicatifs de GitHub Pages : site de 1 Go au plus, environ 100 Go de bande passante par mois, soit de l'ordre de 800 premières installations du modèle par mois ; le cache du navigateur évite les retéléchargements.
 
+### Reprendre une publication partielle
+
+À la fusion dans `main` d'une nouvelle version, `release.yml` crée l'étiquette et la page de version puis lance `desktop.yml`, qui y joint les installeurs ; `pages.yml` publie le site, indépendamment. Une étape peut échouer sans les autres. Ne déplacez pas et ne recréez pas une étiquette publiée. Relancer `release.yml` ne répare rien une fois l'étiquette créée : il ne fait alors plus rien.
+
+Dans tous les cas, commencez par vérifier ce qui est publié (adaptez `TAG`) :
+
+```bash
+TAG=v0.3.0
+git fetch origin --tags
+git rev-parse "$TAG^{commit}"                 # doit être le commit de fusion de la version
+git show "$TAG:package.json" | grep '"version"'
+gh release view "$TAG" --json url,assets --jq '.url, .assets[].name'
+```
+
+**Page de version créée, installeurs absents ou incomplets.** Si `desktop.yml` n'a pas démarré, lancez-le sur l'étiquette vérifiée :
+
+```bash
+gh workflow run desktop.yml --ref main -f tag="$TAG"
+```
+
+S'il a démarré et que des jobs ont échoué, lisez l'erreur puis relancez seulement ceux-là :
+
+```bash
+gh run list --workflow desktop.yml --limit 5
+gh run view <run-id> --log-failed
+gh run rerun <run-id> --failed
+```
+
+Contrôlez ensuite la liste des fichiers de la page : nsis et msi (Windows), dmg (macOS), AppImage et deb (Linux).
+
+**Étiquette présente, page de version absente** (`gh release view` répond « release not found »). Recréez la page avec les notes du commit étiqueté (même extraction que `release.yml`), puis lancez `desktop.yml` :
+
+```bash
+git show "$TAG:CHANGELOG.md" | awk -v v="${TAG#v}" '
+  $0 ~ "^## \\[" v "\\]" { on = 1; next }
+  on && /^## \[/ { exit }
+  on && /^\[[^]]+\]: / { exit }
+  on { print }
+' > /tmp/notes.md
+test -s /tmp/notes.md &&
+  gh release create "$TAG" --verify-tag --title "Lessive $TAG" --notes-file /tmp/notes.md
+gh workflow run desktop.yml --ref main -f tag="$TAG"
+```
+
+Une étiquette poussée à la main déclenche `desktop.yml`, qui peut créer la page sans les notes : dans ce cas, remplacez `gh release create …` par `gh release edit "$TAG" --notes-file /tmp/notes.md`.
+
+**Échec de la publication du site (Pages).** Diagnostiquez d'abord, sur le commit publié :
+
+```bash
+SHA=$(git rev-parse "$TAG^{commit}")
+gh run list --workflow pages.yml --commit "$SHA"
+gh run view <run-id> --log-failed
+git ls-remote origin refs/heads/main          # main a-t-il avancé depuis ?
+```
+
+Si `main` est toujours sur `$SHA`, corrigez la cause extérieure (panne, téléchargement du modèle) puis relancez cette exécution, qui reconstruit le même commit :
+
+```bash
+gh run rerun <run-id> --failed
+gh run watch <run-id> --exit-status
+```
+
+Si seul le déploiement a échoué et que l'artefact du build a expiré (conservé un jour par défaut), relancez tout : `gh run rerun <run-id>`. Si `main` a avancé, ne relancez pas l'ancienne exécution, qui remettrait en ligne un état plus ancien : traitez l'exécution de la dernière poussée. Si la cause est dans le code, corrigez-la par une demande de fusion.
+
+Contrôlez enfin la version réellement servie (le site affiche aussi « Lessive X.Y.Z » en bas de page ; rechargez-le deux fois, à cause du service worker) :
+
+```bash
+URL=https://nbocquet.github.io/lessive/
+JS=$(curl -fsS "$URL?v=$(date +%s)" | grep -o 'assets/index-[^"]*\.js')
+curl -fsS "$URL$JS" | grep -o 'Lessive [0-9]*\.[0-9]*\.[0-9]*' | head -1
+```
+
 ## 5. Confidentialité d'une installation publique
 
 L'hébergeur voit, comme pour tout site, l'adresse IP des visiteurs, leur navigateur et les fichiers demandés (dont le modèle, s'il est installé). Il ne voit jamais le texte. Lessive n'ajoute ni cookie ni mesure d'audience. Pour une organisation, un hébergement interne évite même ces journaux. Voir [confidentialite.md](confidentialite.md).
