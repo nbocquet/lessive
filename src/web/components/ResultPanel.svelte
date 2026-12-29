@@ -13,6 +13,8 @@
   import ResultPreview from "./ResultPreview.svelte";
   import ResultWarnings from "./ResultWarnings.svelte";
 
+  let { onConfigureModel }: { onConfigureModel: () => void } = $props();
+
   // Langue de la consigne : français par défaut, anglais en option. Purement visuel.
   let language = $state<NoticeLanguage>("fr");
 
@@ -45,7 +47,17 @@
     {/if}
   </div>
 
-  {#if !app.analysis}
+  {#if app.analysisStatus === "error" && app.modelAnalysisBlocked}
+    <div class="notice error" role="alert">
+      <p>{app.errorMessage}</p>
+      <div class="recovery-actions">
+        <button type="button" onclick={onConfigureModel}>Recharger le modèle</button>
+        <button type="button" onclick={() => app.setNer(false)}>
+          Continuer avec les règles seules
+        </button>
+      </div>
+    </div>
+  {:else if !app.analysis}
     <p class="hint empty">
       {app.analysisStatus === "running" || app.analysisScheduled
         ? "Analyse en cours…"
@@ -98,5 +110,12 @@
   [role="status"] {
     margin: 0;
     font-size: var(--text-small);
+  }
+
+  .recovery-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
   }
 </style>

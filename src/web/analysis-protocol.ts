@@ -72,7 +72,7 @@ export interface ProgressResponse {
 }
 
 /**
- * Issue du chargement du NER pour une requête `ner: true`.
+ * Disponibilité du NER (chargement et inférence) pour une requête `ner: true`.
  * `missing` : aucun modèle chargé par l'utilisateur ; `error` : fichiers illisibles ou incompatibles.
  */
 export type NerStatus = "ready" | "missing" | "error";

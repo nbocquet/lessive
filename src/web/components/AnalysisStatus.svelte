@@ -22,7 +22,7 @@
   {/if}
 </div>
 
-{#if app.analysisStatus === "error" && app.errorMessage}
+{#if app.analysisStatus === "error" && app.errorMessage && !app.modelAnalysisBlocked}
   <p class="notice error" role="alert">{app.errorMessage}</p>
 {/if}
 
