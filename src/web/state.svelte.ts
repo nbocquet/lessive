@@ -180,6 +180,8 @@ export class AppState {
   analysisStage = $state<AnalysisStage | null>(null);
   /** Message de la dernière erreur d'analyse, sans valeur du texte (R5). */
   errorMessage = $state<string | null>(null);
+  /** Perte du modèle après un succès : proposer la reprise à la place du résultat. */
+  modelAnalysisBlocked = $state(false);
   /** Vrai si un réglage ou une correction a changé depuis le calcul de `analysis`. */
   analysisStale = $state(false);
   /** Vrai si une analyse automatique attend la fin de la pause de saisie. */
@@ -324,6 +326,8 @@ export class AppState {
   #service: AnalysisService | undefined;
   #job: AnalysisJob | null = null;
   #runId = 0;
+  /** Après un premier succès, perdre le modèle ne doit pas produire une sortie dégradée copiable. */
+  #nerWasReady = false;
 
   constructor(options: AppStateOptions = {}) {
     this.registry = options.registry ?? loadBundledRegistry();
@@ -367,6 +371,7 @@ export class AppState {
     this.analysis = null;
     this.analysisStatus = "idle";
     this.errorMessage = null;
+    this.modelAnalysisBlocked = false;
     this.analysisStale = false;
     this.corrections = EMPTY_CORRECTIONS;
     this.selectedDetectionId = null;
@@ -631,6 +636,7 @@ export class AppState {
 
   async #run(keepCorrections: boolean): Promise<void> {
     this.#cancelScheduled();
+    this.modelAnalysisBlocked = false;
     if (this.text.length > MAX_INPUT_LENGTH) {
       this.analysisStatus = "error";
       this.errorMessage = `Texte trop long : maximum ${MAX_INPUT_LENGTH} caractères.`;
@@ -644,6 +650,8 @@ export class AppState {
     this.analysisStage = "rules";
     this.errorMessage = null;
     const knownPersons = this.#knownPersons();
+    const requireNer = this.ner && this.#nerWasReady;
+    let nerFailed = false;
     const job = this.#getService().start(
       {
         text: this.text,
@@ -662,13 +670,25 @@ export class AppState {
         if (stage === "ner" && this.modelStatus === "stored") this.modelStatus = "loading";
       },
       (status) => {
-        if (runId === this.#runId) this.#onNerStatus(status);
+        if (runId === this.#runId) {
+          nerFailed = status !== "ready";
+          this.#onNerStatus(status);
+        }
       },
     );
     this.#job = job;
     try {
       const result = await job.result;
       if (runId !== this.#runId) return;
+      if (requireNer && nerFailed) {
+        this.analysis = null;
+        this.modelAnalysisBlocked = true;
+        this.#invalidateOutput();
+        throw new AnalysisFailure(
+          "internal",
+          "La reconnaissance des noms n'est plus disponible : l'analyse est arrêtée. Votre texte original et vos correspondances sont conservés. Rechargez le modèle ou continuez avec les règles seules.",
+        );
+      }
       const previous = this.analysis;
       this.analysis = result;
       this.analysisStatus = "done";
@@ -728,7 +748,8 @@ export class AppState {
     }
     if (this.analysis) this.analysisStale = true;
     this.#invalidateOutput();
-    if (rerun && (this.analysis || wasRunning)) this.#autoAnalyze(this.#autoDelay, true);
+    if (rerun && (this.analysis || wasRunning || this.analysisStatus === "error"))
+      this.#autoAnalyze(this.#autoDelay, true);
   }
 
   #manualDetections(): Detection[] {
@@ -968,6 +989,7 @@ export class AppState {
     this.analysis = null;
     this.analysisStatus = "idle";
     this.errorMessage = null;
+    this.modelAnalysisBlocked = false;
     this.analysisStale = false;
     this.corrections = EMPTY_CORRECTIONS;
     this.operatorByType = {};
@@ -1140,6 +1162,7 @@ export class AppState {
 
   /** Oublie le modèle : vide Cache Storage et la mémoire de la session. */
   async forgetModel(): Promise<void> {
+    this.#nerWasReady = false;
     this.#memoryModel = undefined;
     await forgetStoredModel();
     this.modelInfo = null;
@@ -1180,6 +1203,7 @@ export class AppState {
   /** Issue du chargement du NER, rapportée par le worker. */
   #onNerStatus(status: "ready" | "missing" | "error"): void {
     if (status === "ready") {
+      this.#nerWasReady = true;
       this.modelStatus = "ready";
       this.modelError = null;
     } else if (status === "missing") {

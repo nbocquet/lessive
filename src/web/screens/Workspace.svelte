@@ -79,7 +79,7 @@
       <EntityReviewList />
     </section>
     <section id="resultat" class="pane result" aria-labelledby="h-result">
-      <ResultPanel />
+      <ResultPanel {onConfigureModel} />
     </section>
   </div>
 

@@ -662,6 +662,61 @@ describe("AppState : modèle local (ADR 0003)", () => {
     expect(app.modelStatus).toBe("ready");
   });
 
+  it.each(["missing", "error"] as const)(
+    "arrête la sortie si le modèle utilisé précédemment devient indisponible (%s)",
+    async (status) => {
+      const { app, calls } = withModelService();
+      app.setMode("pseudonymization");
+      await app.loadModelFromFiles(goodFiles());
+      app.setText(TEXT);
+      const first = app.analyze();
+      calls[0]!.onNerStatus?.("ready");
+      calls[0]!.resolve(RESULT);
+      await first;
+      app.refreshTransform();
+      app.validate();
+      expect(app.canCopy).toBe(true);
+      const session = app.session!;
+      const entities = session.entities();
+      expect(entities).toHaveLength(2);
+
+      // Une perte ne doit pas devenir une analyse copiable par les seules règles,
+      // même si l'utilisateur remplace encore le texte après le premier échec.
+      for (const id of [1, 2]) {
+        // Premier échec : relance sans modifier le texte, avec une sortie déjà validée.
+        const original = id === 1 ? TEXT : `${TEXT} Document ${id}.`;
+        if (id === 2) app.setText(original);
+        const run = app.analyze();
+        calls[id]!.onNerStatus?.(status);
+        calls[id]!.resolve(RESULT);
+        await run;
+        app.refreshTransform();
+        app.validate();
+        expect(app.analysisStatus).toBe("error");
+        expect(app.transformed).toBeNull();
+        expect(app.canCopy).toBe(false);
+        expect(app.errorMessage).toContain("reconnaissance des noms");
+        expect(app.modelAnalysisBlocked).toBe(true);
+        expect(app.text).toBe(original);
+        expect(app.session).toBe(session);
+        expect(app.session!.entities()).toEqual(entities);
+        app.setLlmResponse("Écrire à EMAIL_001.");
+        expect(app.reidentification?.text).toBe("Écrire à jean.test@example.org.");
+      }
+
+      // Continuer par les règles seules reste un choix explicite disponible.
+      app.setNer(false);
+      const rules = app.analyze();
+      calls[3]!.resolve(RESULT);
+      await rules;
+      app.refreshTransform();
+      app.validate();
+      expect(app.canCopy).toBe(true);
+      expect(app.modelAnalysisBlocked).toBe(false);
+      app.dispose();
+    },
+  );
+
   describe("modèle fourni (ADR 0004)", () => {
     afterEach(() => vi.unstubAllGlobals());
 
