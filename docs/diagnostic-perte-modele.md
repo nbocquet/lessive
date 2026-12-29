@@ -11,6 +11,8 @@ ou `error` pouvait fournir une sortie des seules règles, copiable après la cas
 Les avertissements figuraient dans la page, mais leur lecture n'était pas imposée : dans Chrome sans
 interface, la copie d'un nom synthétique laissé en clair a réussi avec tous les avertissements hors
 de la zone visible.
+Une erreur du worker pendant une relance du même texte pouvait aussi laisser l'ancien résultat
+disponible ; l'effacement du résultat et de sa validation est désormais commun aux erreurs d'analyse.
 
 Chaîne reproduite avec un modèle réellement installé :
 
@@ -43,9 +45,10 @@ stockage de texte, accès réseau, dépendance ou règle CSP n'est ajouté.
 
 ## Vérification
 
-Les tests utilisent uniquement des textes synthétiques. Le test unitaire couvre `missing` et `error`,
-une relance sur un résultat déjà validé, la conservation du texte et des correspondances, puis la
-reprise explicite sans NER. Il échouait avant protection sur `expected 'done' to be 'error'`.
+Les tests utilisent uniquement des textes synthétiques. Le test unitaire couvre `missing`, `error`,
+une erreur du worker, une relance sur un résultat déjà validé, la conservation du texte et des correspondances, puis la
+reprise explicite sans NER. Les cas `missing` et `error` échouaient avant protection sur
+`expected 'done' to be 'error'` ; le cas d'erreur du worker conservait à tort un résultat non nul.
 
 Le test Chrome utilise le vrai modèle local `Xenova/camembert-ner` : API de stockage absente, ouverture
 refusée, cache disponible et éviction du cache. Les redémarrages sont provoqués par le gestionnaire

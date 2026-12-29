@@ -662,8 +662,8 @@ describe("AppState : modèle local (ADR 0003)", () => {
     expect(app.modelStatus).toBe("ready");
   });
 
-  it.each(["missing", "error"] as const)(
-    "arrête la sortie si le modèle utilisé précédemment devient indisponible (%s)",
+  it.each(["missing", "error", "worker"] as const)(
+    "arrête la sortie après perte du modèle ou erreur du worker (%s)",
     async (status) => {
       const { app, calls } = withModelService();
       app.setMode("pseudonymization");
@@ -687,16 +687,24 @@ describe("AppState : modèle local (ADR 0003)", () => {
         const original = id === 1 ? TEXT : `${TEXT} Document ${id}.`;
         if (id === 2) app.setText(original);
         const run = app.analyze();
-        calls[id]!.onNerStatus?.(status);
-        calls[id]!.resolve(RESULT);
+        if (status === "worker") {
+          calls[id]!.reject(
+            new AnalysisFailure("worker", "Le worker d'analyse a rencontré une erreur."),
+          );
+        } else {
+          calls[id]!.onNerStatus?.(status);
+          calls[id]!.resolve(RESULT);
+        }
         await run;
         app.refreshTransform();
         app.validate();
         expect(app.analysisStatus).toBe("error");
         expect(app.transformed).toBeNull();
         expect(app.canCopy).toBe(false);
-        expect(app.errorMessage).toContain("reconnaissance des noms");
-        expect(app.modelAnalysisBlocked).toBe(true);
+        expect(app.errorMessage).toContain(
+          status === "worker" ? "worker" : "reconnaissance des noms",
+        );
+        expect(app.modelAnalysisBlocked).toBe(status !== "worker");
         expect(app.text).toBe(original);
         expect(app.session).toBe(session);
         expect(app.session!.entities()).toEqual(entities);

@@ -681,9 +681,7 @@ export class AppState {
       const result = await job.result;
       if (runId !== this.#runId) return;
       if (requireNer && nerFailed) {
-        this.analysis = null;
         this.modelAnalysisBlocked = true;
-        this.#invalidateOutput();
         throw new AnalysisFailure(
           "internal",
           "La reconnaissance des noms n'est plus disponible : l'analyse est arrêtée. Votre texte original et vos correspondances sont conservés. Rechargez le modèle ou continuez avec les règles seules.",
@@ -702,6 +700,8 @@ export class AppState {
       this.#invalidateOutput();
     } catch (err) {
       if (runId !== this.#runId || err instanceof AnalysisCancelledError) return;
+      this.analysis = null;
+      this.#invalidateOutput();
       this.analysisStatus = "error";
       // Les messages d'AnalysisFailure sont sans valeur du texte par contrat (R5).
       this.errorMessage =
