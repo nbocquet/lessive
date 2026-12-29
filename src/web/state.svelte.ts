@@ -180,6 +180,8 @@ export class AppState {
   analysisStage = $state<AnalysisStage | null>(null);
   /** Message de la dernière erreur d'analyse, sans valeur du texte (R5). */
   errorMessage = $state<string | null>(null);
+  /** Perte du modèle après un succès : proposer la reprise à la place du résultat. */
+  modelAnalysisBlocked = $state(false);
   /** Vrai si un réglage ou une correction a changé depuis le calcul de `analysis`. */
   analysisStale = $state(false);
   /** Vrai si une analyse automatique attend la fin de la pause de saisie. */
@@ -276,7 +278,13 @@ export class AppState {
       this.analysisStatus !== "running",
   );
   /** La copie n'est possible que si le résultat est validé et à jour. */
-  canCopy = $derived(this.validated && this.transformed !== null && !this.analysisStale);
+  canCopy = $derived(
+    this.validated &&
+      this.transformed !== null &&
+      !this.analysisStale &&
+      this.analysisStatus === "done" &&
+      !this.analysisScheduled,
+  );
 
   /** Vrai si l'utilisateur a corrigé l'analyse : le texte est alors figé (#38). */
   hasCorrections = $derived(
@@ -324,6 +332,8 @@ export class AppState {
   #service: AnalysisService | undefined;
   #job: AnalysisJob | null = null;
   #runId = 0;
+  /** Un modèle choisi ou déjà utilisé ne doit pas disparaître par un repli implicite. */
+  #modelExpected = false;
 
   constructor(options: AppStateOptions = {}) {
     this.registry = options.registry ?? loadBundledRegistry();
@@ -367,6 +377,7 @@ export class AppState {
     this.analysis = null;
     this.analysisStatus = "idle";
     this.errorMessage = null;
+    this.modelAnalysisBlocked = false;
     this.analysisStale = false;
     this.corrections = EMPTY_CORRECTIONS;
     this.selectedDetectionId = null;
@@ -631,6 +642,7 @@ export class AppState {
 
   async #run(keepCorrections: boolean): Promise<void> {
     this.#cancelScheduled();
+    this.modelAnalysisBlocked = false;
     if (this.text.length > MAX_INPUT_LENGTH) {
       this.analysisStatus = "error";
       this.errorMessage = `Texte trop long : maximum ${MAX_INPUT_LENGTH} caractères.`;
@@ -644,6 +656,8 @@ export class AppState {
     this.analysisStage = "rules";
     this.errorMessage = null;
     const knownPersons = this.#knownPersons();
+    const requireNer = this.ner && this.#modelExpected;
+    let nerFailed = false;
     const job = this.#getService().start(
       {
         text: this.text,
@@ -662,13 +676,23 @@ export class AppState {
         if (stage === "ner" && this.modelStatus === "stored") this.modelStatus = "loading";
       },
       (status) => {
-        if (runId === this.#runId) this.#onNerStatus(status);
+        if (runId === this.#runId) {
+          nerFailed = status !== "ready";
+          this.#onNerStatus(status);
+        }
       },
     );
     this.#job = job;
     try {
       const result = await job.result;
       if (runId !== this.#runId) return;
+      if (requireNer && nerFailed) {
+        this.modelAnalysisBlocked = true;
+        throw new AnalysisFailure(
+          "internal",
+          "La reconnaissance des noms n'est plus disponible : l'analyse est arrêtée. Votre texte original et vos correspondances sont conservés. Rechargez le modèle ou continuez avec les règles seules.",
+        );
+      }
       const previous = this.analysis;
       this.analysis = result;
       this.analysisStatus = "done";
@@ -682,6 +706,8 @@ export class AppState {
       this.#invalidateOutput();
     } catch (err) {
       if (runId !== this.#runId || err instanceof AnalysisCancelledError) return;
+      this.analysis = null;
+      this.#invalidateOutput();
       this.analysisStatus = "error";
       // Les messages d'AnalysisFailure sont sans valeur du texte par contrat (R5).
       this.errorMessage =
@@ -728,7 +754,8 @@ export class AppState {
     }
     if (this.analysis) this.analysisStale = true;
     this.#invalidateOutput();
-    if (rerun && (this.analysis || wasRunning)) this.#autoAnalyze(this.#autoDelay, true);
+    if (rerun && (this.analysis || wasRunning || this.analysisStatus === "error"))
+      this.#autoAnalyze(this.#autoDelay, true);
   }
 
   #manualDetections(): Detection[] {
@@ -968,6 +995,7 @@ export class AppState {
     this.analysis = null;
     this.analysisStatus = "idle";
     this.errorMessage = null;
+    this.modelAnalysisBlocked = false;
     this.analysisStale = false;
     this.corrections = EMPTY_CORRECTIONS;
     this.operatorByType = {};
@@ -1052,6 +1080,7 @@ export class AppState {
       this.modelInfo = stored;
       this.modelRevision++;
       this.modelStatus = "stored";
+      this.#modelExpected = true;
       this.modelError = null;
       // Un modèle déjà chargé lors d'une visite précédente : la reconnaissance des noms est
       // activée d'office (recette T6.6). L'utilisateur peut toujours la décocher.
@@ -1132,6 +1161,7 @@ export class AppState {
         : null;
     this.modelInfo = { ...prepared.info, origin: outcome.where === "cache" ? "cache" : "memory" };
     this.modelStatus = "stored";
+    this.#modelExpected = true;
     this.#sendModelSource();
     if (this.ner) this.#analysisInputsChanged();
     else this.setNer(true); // charger un modèle, c'est vouloir s'en servir
@@ -1157,6 +1187,7 @@ export class AppState {
     this.#memoryModel = undefined;
     this.modelInfo = devModelInfo();
     this.modelStatus = "stored";
+    this.#modelExpected = true;
     this.modelError = null;
     this.modelNotice = null;
     this.#getService().setModel?.({ kind: "dev" });
@@ -1180,6 +1211,7 @@ export class AppState {
   /** Issue du chargement du NER, rapportée par le worker. */
   #onNerStatus(status: "ready" | "missing" | "error"): void {
     if (status === "ready") {
+      this.#modelExpected = true;
       this.modelStatus = "ready";
       this.modelError = null;
     } else if (status === "missing") {

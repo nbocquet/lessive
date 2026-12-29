@@ -4,15 +4,15 @@
 
 L'application de bureau prévue est une simple fenêtre (Tauri 2) qui affiche le site statique `dist/`. Le moteur, l'interface, la politique de sécurité (CSP) et le traitement local sont ceux de la version web ; l'application n'ajoute ni plugin, ni commande native, ni permission réseau (`src-tauri/capabilities/default.json` est vide).
 
-Le modèle de reconnaissance des noms n'est **pas** dans le paquet : l'utilisateur le charge lui-même depuis l'interface, à partir de fichiers de son disque. Contrairement au web, il n'est pas conservé d'un lancement à l'autre (voir ci-dessous).
+Le modèle de reconnaissance des noms n'est **pas** dans le paquet : l'utilisateur le charge lui-même depuis l'interface, à partir de fichiers de son disque.
 
 ## État constaté (essai du 29 décembre 2026, macOS sur puce Apple)
 
 Essai à la main d'un paquet construit par la CI. Ces défauts ne sont pas corrigés :
 
 - **Paquet déclaré endommagé.** Avec la marque de quarantaine d'un téléchargement (posée à la main pendant l'essai), macOS annonce que « Lessive » est endommagé et propose de le placer dans la corbeille. Réglages Système ne propose pas « Ouvrir quand même » : la [procédure d'Apple](https://support.apple.com/en-us/102445) pour les applications non vérifiées ne s'applique pas. La signature du paquet est incomplète (`codesign --verify` échoue).
-- **Modèle de noms à recharger à chaque lancement**, l'application ne parvenant pas à le conserver.
-- **Modèle parfois perdu après une analyse** : le texte suivant est traité sans lui et des noms restent en clair (un avertissement le signale). Cause non établie.
+- **Modèle de noms à recharger à chaque lancement** : pendant l'essai, contrairement au site, l'application n'a pas réussi à le conserver d'un lancement à l'autre.
+- **Modèle parfois perdu après une analyse** : pendant l'essai, le texte suivant a été traité sans lui et des noms sont restés en clair (un avertissement le signalait). Une protection ajoutée depuis arrête la sortie quand la perte est signalée, tant que la page reste ouverte ; elle n'a pas été essayée dans l'application. La cause de la perte reste inconnue ([diagnostic](diagnostic-perte-modele.md)).
 - **Liens externes sans effet** (« Code source », « Confidentialité ») : rien ne s'ouvre et aucun message n'apparaît.
 - **Accès au dossier Téléchargements** : au premier « Télécharger », macOS demande l'autorisation, et l'application ne répond plus tant qu'on n'a pas répondu. Le refus n'a pas été essayé.
 - Une fois sur une dizaine de lancements, la fenêtre est restée vide ; relancer a suffi.

@@ -3,9 +3,47 @@ import type { NerEngine } from "../core/index.ts";
 import { LocalModelMissingError } from "../ner/local-files.ts";
 import { loadBundledRegistry } from "./packs.ts";
 import { createAnalysisHandler } from "./analysis-engine.ts";
+import { recognizeSegments } from "../ner/postprocess.ts";
 import type { WorkerRequest, WorkerResponse } from "./analysis-protocol.ts";
 
 describe("worker d'analyse : échec du chargement du NER", () => {
+  it.each([false, true])(
+    "signale une panne d'inférence, y compris partielle (%s)",
+    async (partial) => {
+      const out: WorkerResponse[] = [];
+      const handler = createAnalysisHandler(
+        loadBundledRegistry,
+        (r) => out.push(r),
+        async () => ({
+          load: async () => {},
+          dispose: async () => {},
+          recognize: async () => {
+            let segments = 0;
+            await recognizeSegments(
+              "Texte inventé. ".repeat(10),
+              async () => {
+                if (!partial || ++segments === 2) throw new Error("panne synthétique");
+                return [];
+              },
+              { maxChars: 50, overlap: 5 },
+            );
+            return [];
+          },
+        }),
+      );
+      handler.handle({
+        type: "analyze",
+        id: 1,
+        text: "Texte inventé",
+        minScore: 0.5,
+        manual: [],
+        activeRuleIds: [],
+        ner: true,
+      });
+      await expect.poll(() => out.find((r) => r.type === "result")).toBeDefined();
+      expect(out.find((r) => r.type === "result")).toMatchObject({ nerStatus: "error" });
+    },
+  );
   it("relaie l'échec comme avertissement, sans erreur ni valeur du texte, et réessaie ensuite", async () => {
     const out: WorkerResponse[] = [];
     let calls = 0;

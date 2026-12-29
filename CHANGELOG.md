@@ -27,6 +27,10 @@ Cette version masque mieux les noms et les identifiants, rend le retour des vrai
 - **Noms d'utilisateur** dans un chemin (`/home/…`, `/Users/…`, `C:\Users\…`) ou une ligne `sudo` (#74).
 - **Courriels avec accents** ou nom de domaine international, et **IBAN en minuscules**.
 
+### Si le modèle de noms est perdu
+
+- **Si le modèle de reconnaissance des noms cesse de répondre, Lessive arrête la sortie** au lieu de vous laisser copier un texte traité avec les seules règles. Vous pouvez recharger le modèle ou continuer avec les règles seules ; votre texte et les correspondances sont conservés. La copie et le téléchargement sont aussi bloqués pendant une nouvelle analyse. Cette protection ne vaut que pour la page ouverte : après un rechargement ou une fermeture, elle ne s'applique plus, même en rouvrant une table.
+
 ### Moins remplacé à tort
 
 - `Re:` dans l'objet d'un courriel et un `[1]` quelconque ne sont plus pris pour un login (#73).

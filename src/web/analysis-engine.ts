@@ -170,7 +170,23 @@ export function createAnalysisHandler(
         ? { knownPersons: req.knownPersons }
         : {}),
       ...(req.language ? { language: req.language } : {}),
-      ...(ner ? { ner } : {}),
+      ...(ner
+        ? {
+            ner: {
+              load: (progress) => ner!.load(progress),
+              dispose: () => ner!.dispose(),
+              async recognize(text, context) {
+                try {
+                  return await ner!.recognize(text, context);
+                } catch (error) {
+                  // État structuré capturé avant le repli de l'analyseur, sans lire ses messages.
+                  nerStatus = "error";
+                  throw error;
+                }
+              },
+            },
+          }
+        : {}),
     });
     if (signal.aborted || (req.ner && revision !== modelRevision)) throw new AbortError();
     post({

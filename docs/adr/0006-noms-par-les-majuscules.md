@@ -37,7 +37,9 @@ règle, donc un changement de contrat de `src/core/types` (R11).
    fourni, ou si celui-ci échoue pendant l'analyse. Elles suppléent le modèle, elles ne s'y ajoutent
    jamais. Ce repli est celui de l'analyseur ; chaque adaptateur décide de ce qu'il fait d'un échec :
    - **application web** : un modèle absent ou en échec donne une analyse par les règles seules, avec
-     un avertissement ; les noms par les majuscules en font partie ;
+     un avertissement ; les noms par les majuscules en font partie. Après un premier succès du modèle,
+     sa perte signalée par le worker arrête toutefois la sortie, jusqu'au rechargement du modèle ou au
+     choix explicite des règles seules (ADR 0003) ;
    - **CLI sans `--ner`** : règles seules, noms par les majuscules compris, avec l'avertissement
      habituel sur la sortie d'erreur ;
    - **CLI avec `--ner`** : le modèle a été demandé explicitement, donc il n'y a **pas de repli**. Un
