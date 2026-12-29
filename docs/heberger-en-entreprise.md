@@ -27,7 +27,7 @@ La construction et le service sont deux étapes séparées : on peut construire 
 Travaillez toujours depuis une **version publiée** (étiquette `vX.Y.Z`, listée dans les versions du dépôt et dans le [CHANGELOG](../CHANGELOG.md)), jamais depuis `main`, qui peut contenir des changements non publiés.
 
 ```bash
-git clone --branch v0.2.0 --depth 1 https://github.com/nbocquet/lessive.git   # remplacez par la dernière version
+git clone --branch v0.3.0 --depth 1 https://github.com/nbocquet/lessive.git   # remplacez par la dernière version
 cd lessive
 git log -1 --format='%H %d'          # notez l'empreinte du commit, à comparer avec la page de la version
 ONNXRUNTIME_NODE_INSTALL=skip npm ci
@@ -83,8 +83,8 @@ Deux constructions consécutives de la même version, sur la même machine, ont 
 Copiez chaque version dans son dossier et faites pointer un lien symbolique dessus :
 
 ```bash
-rsync -a dist/ serveur:/srv/lessive/releases/v0.2.0/
-ssh serveur 'ln -sfn /srv/lessive/releases/v0.2.0 /srv/lessive/current'
+rsync -a dist/ serveur:/srv/lessive/releases/v0.3.0/
+ssh serveur 'ln -sfn /srv/lessive/releases/v0.3.0 /srv/lessive/current'
 ```
 
 Les exemples ci-dessous servent `/srv/lessive/current`. Le dossier de la **version précédente sert au retour arrière** : il tient en un `ln -sfn` vers l'ancien dossier. Il ne sert pas, en revanche, à ses anciens fichiers : une fois le lien basculé, plus rien de l'ancienne version n'est joignable sous son adresse publique.

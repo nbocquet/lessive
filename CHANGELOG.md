@@ -4,45 +4,69 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ## [Non publié]
 
-### Ajouté
+## [0.3.0] — 2026-12-29
 
-- Application de bureau Tauri 2 (`src-tauri/`), simple coquille autour de `dist/` : même CSP, aucun plugin ni permission réseau, modèle NER non embarqué, service worker non enregistré dans la coquille. Scripts `tauri:dev` et `tauri:build` ; workflow `desktop.yml` pour des installeurs non signés (Windows, macOS ARM, Linux) joints à la page de version. Voir `docs/desktop.md`.
-- Règles personnalisées dans les réglages web : formulaire guidé (préfixe littéral et nombre de chiffres, contexte immédiat facultatif), aperçu par le moteur existant, activation pour la page et passage par Vérifier dans les deux modes. Import/export local au format JSON des règles de packs, validation bornée commune avant compilation, conservation des règles actives sur erreur ; aucune persistance ni dépendance d'exécution nouvelle (#77). Guide : `docs/regles-personnalisees.md`.
-- Documentation : `docs/heberger-en-entreprise.md`, mode d'emploi pour une équipe informatique qui veut proposer Lessive en interne (construction d'une version, configurations nginx et Apache avec la CSP répétée en en-tête et `frame-ancestors 'none'`, cache, types MIME, accès interne, journaux, mises à jour, vérification, limites). Lié depuis le README et `docs/deploiement.md`. `docs/deploiement.md` annonçait Node 22 : la version requise est 26, comme dans `package.json`.
-- Sans modèle de reconnaissance des noms (ou s'il échoue), les noms de deux mots ou plus à majuscule initiale sont repérés hors des listes : « J'ai reçu Oumou Diakhaté et Bekim Krasniqi » donne deux personnes. Une suite est retenue si l'un de ses mots est un prénom ou un nom des listes ; sinon elle est proposée parmi les passages écartés. Particules admises (« de », « van », « von der »), mots outils, jours, mois, noms d'institutions et formes juridiques exclus (listes en JSON). Sur le corpus d'évaluation, le rappel des personnes sans modèle passe de 0,57 à 0,66 sans faux positif mesuré supplémentaire ; sur un jeu d'organisations et de produits dont le nom contient un prénom (« Camille Édition »), 25 sur 36 sont pris pour des personnes. Inactif dès que le modèle est chargé ; navigateur et CLI ; désactivable dans les réglages avancés (règle `noms-majuscules` du pack `lang-fr-en`) (#37, ADR 0006).
-- Quatre textes d'exemple plus longs dans `docs/exemples/` (08 à 11), entièrement inventés : un fil de 22 courriels entre dix personnes (variantes d'un même nom, homonymes, ordre inversé), un dossier de sinistre frontalier (identifiants et adresses suisses et français), un ticket d'incident technique (journaux, configuration, mots de passe) et un procès-verbal de séance. Le README des exemples décrit, pour chacun, ce que le moteur remplace et rate avec et sans modèle ; `tests/regression/exemples-costauds.test.ts` vérifie les valeurs remplacées et la validité des clés de contrôle.
-- README : démonstration animée (`docs/demo/lessive-demo.gif`, 26 s, réalisée sur l'exemple 08, données fictives) sous le titre, avec texte alternatif en français et en anglais et lien vers l'application en ligne.
-- `scripts/eval/evaluate.ts` : options `--sans-ner` (aucun modèle, configuration « Packs seuls » seule), `--enable` et `--disable` (activer ou désactiver une règle pour comparer avant/après) et `--corpus <nom>` (autre jeu de phrases, par exemple `orgs-prenoms` : organisations et produits fictifs contenant un prénom).
+Cette version masque mieux les noms et les identifiants, rend le retour des vraies valeurs plus prudent et ajoute des règles personnalisées dans le navigateur.
 
-### Modifié
+### Compatibilité avec la 0.2.0
 
-- URL de connexion : suppression des limites de longueur du login et du mot de passe ; les mots de passe vides et les segments ambigus avec slash sont également masqués jusqu'au dernier `@`. Les candidats ordinaires sont parcourus en entier pour éviter les recherches répétées sur leurs schémas imbriqués (#72).
-- Règles de détection du pack global : mot de passe d'une URL de connexion (`postgres://u:p@hôte`) remplacé en entier, y compris avec `@`, `:`, `%40` et `/` (#72) ; `Re:` d'un objet de courriel ou un `[1]` quelconque n'est plus pris pour un login de journal d'accès, qui exige la date `[03/Dec/2026:06:31:07 +0100]` (#73) ; `PWD=/chemin` et `OLDPWD=…` ne sont plus des mots de passe, et le compte d'un chemin `/home/<x>`, `/Users/<x>`, `C:\Users\<x>` ou d'une ligne `sudo` est remplacé (#74) ; courriels avec lettres accentuées ou domaine international ; IBAN en minuscules ; `USER=root`, `www-data` et `nobody` laissés lisibles. Ajoute des cas négatifs ; mesures du corpus d'évaluation inchangées avec et sans modèle.
-- Règles personnalisées : état actif et modifications en attente visibles, enregistrement et activation explicites sur « Texte à protéger », contexte reformulé avec exemple. Le formulaire guidé reconnaît aussi les logins externes à deux segments alphanumériques séparés par un point (40 caractères par segment), avec frontières strictes et validation ReDoS partagée ; les JSON numériques existants restent importables. Guide et régressions du parcours principal après activation et réimport, en Masquage et Pseudonymisation (#77).
+- **Une table de correspondance exportée par la 0.3.0 ne s'ouvre pas dans la 0.2.0** (message « Le fichier déchiffré ne contient pas une session valide. »). Mettez à jour tous les postes qui s'échangent ces fichiers.
+- **Les tables exportées par la 0.2.0 et la 0.1.0 s'ouvrent toujours** dans la 0.3.0.
+- **Une ancienne réponse de l'assistant n'est pas toujours restituée comme avant. C'est voulu.** Quand la réponse écrit « M. » ou « Mme » devant un repère : si la table associe ce repère à une personne vue avec la civilité contraire (avec une personne vue avec « Mme », la 0.2.0 remplaçait « M. PERSONNE_001 »), ou si son nom de famille n'est pas certain, le repère reste en place avec un avis. Si la table ne connaît pas sa civilité, seul le nom de famille est écrit (« M. Marchiset » au lieu de « M. Claire Marchiset »).
+- **Si vous rouvrez une table de la 0.2.0 puis traitez de nouveau un texte, certaines personnes peuvent recevoir un nouveau repère** : nom composé désormais reconnu en entier, « Mme » et « M. » du même nom désormais séparés, nom que la 0.2.0 ne voyait pas. Les anciens repères restent attachés aux mêmes valeurs. Relisez la liste des correspondances avant de copier.
+- En ligne de commande, les sorties peuvent différer de la 0.2.0, puisque davantage de données sont remplacées. Si vous comparez des sorties d'une version à l'autre, attendez-vous à des écarts.
 
-- Règles personnalisées : l'aperçu est invalidé au chargement, remplacement ou oubli du modèle NER, même si la reconnaissance des noms reste cochée ; les réponses d'un ancien calcul sont écartées. Dans le worker, un moteur dont le chargement se termine après un changement de modèle est libéré et ne peut plus écraser le moteur courant. Les initialisations Transformers.js sont sérialisées, leur cache global restauré à leur sortie et les sources ont des identités techniques distinctes pour empêcher le mélange des fichiers de modèles, y compris lors d'une erreur ou annulation. Le guide distingue le chargement des ressources statiques depuis l'origine du traitement local des règles et des textes (#77).
-- Documentation : nouvelle section « Comment vérifier vous-même » dans `docs/confidentialite.md`, pour non-spécialistes (test du mode avion, onglet Réseau, CSP, code public et auto-hébergement, différence avec un assistant en ligne, limites), liée depuis le README.
-- Exemple 04 et tests du pack français : les SIREN d'essai qui figuraient dans l'annuaire public des entreprises sont remplacés par `002 345 676` et `009 876 541` (SIRET dérivés recalculés), absents de l'annuaire. Le NIR de l'exemple 04 passe en commune `999` et `example.fr`, domaine enregistré par un tiers, est remplacé par `example.org` dans les exemples 04 et 07 et dans la fixture `courriels-migration`. Aucun changement de comportement du moteur.
-- CLI avec `--ner` : le NER est environ 20 % plus rapide sur des logs courts (`wash` sur 1 Mo : 117,9 s → 94,1 s, Apple M4). Le moteur rend la main à la boucle d'événements par `setImmediate` entre deux segments au lieu de `setTimeout(0)`, et le CLI fixe les fils d'ONNX Runtime à la moitié des processeurs logiques, entre 1 et 4. Détections et sorties identiques ; sur des lignes de 999 caractères, pas de gain et environ 7 % de plus. Chemin navigateur inchangé ; mesuré sur une seule puce (#68).
-- CLI : les lignes masquées sont écrites par groupes (tampon de 1 Kio, vidé à la fin de chaque bloc lu, de l'entrée, avant toute erreur et à l'interruption) au lieu d'une écriture attendue par ligne. Sorties, codes de sortie et contre-pression inchangés ; sur des lignes de 35 octets, `wash` est 35 % plus rapide vers un fichier et 20 % vers la sortie standard, pour un pic de mémoire supérieur d'environ 5 à 7 % (Apple M4, règles seules). À l'interruption (Ctrl+C), les lignes déjà traitées sont livrées à la sortie standard, avec une attente d'au plus 500 ms si le consommateur ne lit plus.
-- Moteur et CLI : les règles par motif réutilisent leur expression régulière d'une analyse à l'autre au lieu d'en reconstruire une par ligne et par règle. Détections et sorties identiques octet pour octet ; `wash` et `clean` sont environ 27 % plus rapides sur 10 Mo de logs synthétiques (Apple M4, règles seules).
+### Mieux masqué
 
-### Corrigé
+- **Noms sans le modèle de reconnaissance des noms** : deux mots ou plus à majuscule dont l'un est un prénom ou un nom connu sont remplacés (« Hélène Sträuli »). D'autres suites de ce genre sont proposées dans les passages écartés. Vous pouvez désactiver la règle « noms-majuscules » dans les réglages avancés (#37).
+- **Noms composés** : certains sont mieux couverts (« MARCHISET-DUBOSSON Solène » est remplacé en entier), mais pas tous, et le rattachement d'une même personne à un seul repère reste à vérifier (#32).
+- « Numéro AVS » et « salle Rhône » restent lisibles. Avec le modèle, dans « Banque : Banque Cantonale fictive, Neuchâtel », la banque est classée comme organisation (#32).
+- **Textes denses avec le modèle** (journaux, identifiants, emojis) : un morceau qui dépasse la fenêtre déclarée par le modèle est redécoupé, au lieu de perdre sa fin sans avertissement. Un modèle qui ne déclare pas de fenêtre est lu sans ce contrôle.
+- **IBAN, AVS, IDE, NIR, SIREN, SIRET, cartes et téléphones coupés par un saut de ligne** entre deux groupes de chiffres : reconnus quand le texte est analysé en entier (application web), pas par la ligne de commande, qui lit ligne par ligne. Les tirets et espaces typographiques, comme dans un PDF copié, sont aussi reconnus.
+- **Mot de passe dans une adresse de connexion** (`postgres://u:p@hôte`) remplacé en entier, même avec `@`, `:` ou `/` (#72).
+- **Noms d'utilisateur** dans un chemin (`/home/…`, `/Users/…`, `C:\Users\…`) ou une ligne `sudo` (#74).
+- **Courriels avec accents** ou nom de domaine international, et **IBAN en minuscules**.
 
-- Protection NER : les erreurs d'inférence, même sur un seul segment, sont signalées au web sans interpréter les avertissements. La copie et le téléchargement sont bloqués pendant une relance, et oublier un modèle déjà utilisé ne lève plus la protection tant que la reconnaissance reste activée. Cette protection ne survit pas à la fermeture ou au rechargement de la page ; rouvrir une table ne la restaure pas.
-- Après une analyse réussie avec le modèle de noms, sa perte signalée par le worker arrête désormais l'analyse au lieu de produire un résultat copiable avec les seules règles. À la place du résultat, un message et deux boutons permettent de recharger le modèle ou de continuer explicitement avec les règles seules ; le texte original et les correspondances déjà établies sont conservés. Une erreur du worker retire aussi le résultat précédent et sa validation.
-- Civilités : dans un groupe aux titres contradictoires, une mention neutre garde toujours son propre repère à vérifier, quelle que soit sa position. Une candidate sans civilité ne devient plus le choix automatique après exclusion d’une autre candidate ; sans autre homonyme, le rattachement simple reste admis (#75, #91).
-- Civilités : « Mme Marchiset » et « M. Marchiset » ne reçoivent plus le même repère (titre lu en toute casse, collé ou sur la ligne précédente), et le résultat ne dépend pas de l'ordre des mentions. « Claire Marchiset » puis « Mme Marchiset » restent rattachées. Au retour, Lessive n'écrit jamais une civilité contraire à celle de la personne (« M. Claire Marchiset »), même à travers le Markdown, ni un nom de famille incertain (« Mme López ») : le repère est laissé tel quel et signalé (#75).
-- Civilités : dans un groupe aux titres contradictoires, une mention neutre garde toujours son propre repère à vérifier, quelle que soit sa position. Une candidate sans civilité ne devient plus le choix automatique après exclusion d’une autre candidate ; sans autre homonyme, le rattachement simple reste admis (#75, #91).
+### Si le modèle de noms est perdu
 
-- Import de session v3 : rejet des repères réservés déjà attribués ou alias, des repères recollés sans attribution et des doublons dans les listes de repères d'origine, avec un message sans valeur importée. Une forme tolérante recollée (`PERSONNE 1`) reste signalée au retour lorsqu'elle est laissée en place ; seule la forme à tiret bas reste remplacée pour ce numéro. Recherche des recouvrements accélérée sur les textes contenant beaucoup de repères.
-- Retour : un repère déjà écrit dans le texte d'origine (`PERSONNE_001`, `PERSON_1`, `URL 2`…) dont le numéro n'est pas attribué n'est plus jamais remplacé par une vraie valeur, et ce numéro n'est plus attribué ; s'il est déjà attribué par la session (réponse ou texte déjà traité recollé dans un tour suivant), il garde sa personne et reste remplacé, avec un avis à vérifier. Avertissements dans le web et la CLI `clean`. Les repères déformés non reconnus (`PERSONNES_001`, `Person 1`) sont signalés sans être remplacés. **Format des exports chiffrés** : l'instantané passe en version 3 (repères réservés et recollés) ; les tables des versions 1 et 2 restent importables, mais une table exportée par cette version ne s'ouvre pas dans Lessive 0.2.0.
+- **Si le modèle de reconnaissance des noms cesse de répondre, Lessive arrête la sortie** au lieu de vous laisser copier un texte traité avec les seules règles. Vous pouvez recharger le modèle ou continuer avec les règles seules ; votre texte et les correspondances sont conservés. La copie et le téléchargement sont aussi bloqués pendant une nouvelle analyse. Cette protection ne vaut que pour la page ouverte : après un rechargement ou une fermeture, elle ne s'applique plus, même en rouvrant une table.
 
-- Noms composés (« MARCHISET-DUBOSSON Solène ») remplacés en entier et une seule personne par repère (« Van der Berg », espace fine) ; « Numéro AVS », « salle Rhône » restent lisibles et « Banque Cantonale fictive » devient une organisation (#32).
+### Moins remplacé à tort
 
-- Reconnaissance des noms : un morceau de texte dense (journaux, identifiants, empreintes, emojis) qui dépasse la fenêtre de 512 jetons du modèle est redécoupé avant analyse. Auparavant, sa fin était ignorée sans avertissement et un nom placé là restait en clair. Navigateur, application de bureau et CLI.
+- `Re:` dans l'objet d'un courriel et un `[1]` quelconque ne sont plus pris pour un login (#73).
+- `PWD=/Alpha9/Beta7` et `OLDPWD=/Alpha9/Beta7` ne sont plus pris pour des mots de passe. Il faut le nom en capitales, « = » collé, sans guillemets, suivi d'un chemin d'au moins deux niveaux (`/a/b` ou `~/a`) fait de lettres sans accent, chiffres, `_`, `.` ou `-`. Sinon la valeur peut encore être remplacée : `PWD=/dossier` donne `PWD=[SECRET]`.
+- Les comptes système `root`, `www-data` et `nobody` (`USER=root`) restent lisibles (#74).
 
-- IBAN, numéros AVS, IDE, NIR, SIREN, SIRET, cartes et téléphones sont détectés aussi quand ils sont coupés par un saut de ligne entre deux groupes de chiffres, écrits avec des tirets ou espaces typographiques (U+2011, U+2013, U+2009…) ou contiennent un trait d'union conditionnel ou une espace sans chasse. Lecture sur une copie normalisée, positions et texte d'origine inchangés ; un même numéro écrit de deux façons garde le même repère.
+### Au retour du texte
+
+- **Un repère déjà écrit dans votre texte d'origine** (`PERSONNE_007` dans un modèle de lettre) n'est plus remplacé par une vraie valeur, et Lessive n'attribue pas ce numéro. Si le numéro était déjà attribué (réponse recollée), `PERSONNE_001` garde sa personne et reste remplacé, avec un avis à vérifier ; `PERSONNE 1` (sans tiret bas) recollé reste en place, avec un avis.
+- **« Mme Marchiset » et « M. Marchiset » ne reçoivent plus le même repère** (#75).
+- **Lessive n'écrit plus « M. » devant une personne vue avec « Mme »**, ni l'inverse, et ne devine pas le nom de famille quand il est incertain : le repère reste en place et vous est signalé (#75).
+- **Un repère déformé** par l'assistant (`PERSONNES_001`, `Person 1`) est signalé au lieu de passer inaperçu.
+
+### Nouveau
+
+- **Règles personnalisées** dans les réglages : décrivez vos références internes (numéro de client, login externe) avec un formulaire, testez-les, puis activez-les. Elles disparaissent au rechargement de la page ; téléchargez-les pour les réimporter (#77). Guide : `docs/regles-personnalisees.md`.
+- **Documentation** : comment vérifier vous-même que rien n'est envoyé (`docs/confidentialite.md`), comment héberger Lessive dans une organisation (`docs/heberger-en-entreprise.md`), quatre longs textes d'exemple inventés (`docs/exemples/`, 08 à 11) et une démonstration animée dans le README.
+- **Application de bureau : en préparation.** Elle ne fait pas partie de la 0.3.0 : aucun installeur n'est publié.
+
+### Ligne de commande
+
+- Plus rapide : environ 27 % sur de gros journaux avec les règles seules, environ 20 % avec le modèle sur des lignes courtes (mesures sur une seule machine, `docs/performances-cli.md`).
+- Pour un fichier écrit dans une seule langue, `--language fr` ou `--language en` réduit la durée d'environ 10 à 13 %, mais des détections peuvent disparaître. Gardez la valeur par défaut (`all`) si le texte mêle les deux langues ou si la couverture prime (#65).
+- Après Ctrl+C, les lignes déjà traitées sont bien écrites sur la sortie standard.
+
+### Limites qui restent
+
+- **Lessive réduit le risque, il ne garantit pas l'anonymat.** Relisez toujours le texte avant de l'envoyer.
+- Sans le modèle, des noms rares, en minuscules ou isolés restent en clair ; à l'inverse, une organisation ou un produit qui contient un prénom (« Camille Édition ») peut être pris pour une personne.
+- Avec le modèle, la règle des noms à majuscules ne s'applique pas : un nom qu'il manque reste en clair.
+- Sans le modèle, un nom comme « Camille Van der Berg » n'est remplacé qu'en partie : « der Berg » reste lisible.
+- Le numéro d'office postal reste lisible dans une cellule de tableau (`| Case postale 4417, 1211 Genève 3 |`).
+- Les jetons sans forme connue et les noms de machines sans adresse complète ne sont pas reconnus.
+- La ligne de commande traite chaque ligne seule : un nom coupé entre deux lignes peut rester en clair.
+
+Liste complète : `docs/limites.md`.
 
 ## [0.2.0] — 2026-12-02
 
@@ -115,6 +139,7 @@ Première version publique, en ligne sur https://nbocquet.github.io/lessive/.
 - Tests de confidentialité de bout en bout dans Chrome : aucune requête hors origine, aucune donnée dans les stockages, CSP appliquée, hors ligne.
 - Publication automatique sur GitHub Pages, modèle vérifié par sommes SHA-256.
 
-[Non publié]: https://github.com/nbocquet/lessive/compare/v0.2.0...HEAD
+[Non publié]: https://github.com/nbocquet/lessive/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/nbocquet/lessive/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/nbocquet/lessive/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nbocquet/lessive/releases/tag/v0.1.0

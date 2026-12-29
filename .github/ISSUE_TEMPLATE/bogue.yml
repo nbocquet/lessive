@@ -24,7 +24,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Affichée en bas de la page (par exemple « Lessive 0.2.0 »), donnée par `lessive --version` pour le CLI, ou le commit.
+      description: Affichée en bas de la page (par exemple « Lessive 0.3.0 »), donnée par `lessive --version` pour le CLI, ou le commit.
   - type: dropdown
     id: interface
     attributes:
