@@ -108,12 +108,12 @@ La démonstration animée en haut de cette page montre les quatre étapes sur un
 
 Le parcours :
 
-1. **Coller** le texte (ou importer un fichier `.txt` ou `.md`), choisir le mode et les catégories à nettoyer, puis lancer l’analyse.
+1. **Coller** le texte (ou importer un fichier `.txt` ou `.md`), choisir le mode et les catégories à nettoyer ; l’analyse se lance toute seule.
    - **Pseudonymisation** : chaque donnée devient un repère stable (`PERSONNE_001`, `EMAIL_001`…), ce qui permet de retrouver les valeurs dans la réponse de l'assistant.
    - **Masquage** : chaque donnée est remplacée par des astérisques, sa catégorie (`[PERSONNE]`) ou rien. Aucune correspondance n'est gardée.
    - **Catégories** : toutes sont cochées par défaut. Vous pouvez, par exemple, remplacer l’identité et les adresses postales tout en conservant les dates. Le choix reste modifiable dans le résultat, avec aperçu actualisé et nouvelle validation avant copie.
 2. **Vérifier** les détections surlignées : ajouter ce qui manque (toutes les occurrences sont traitées), retirer ce qui est détecté à tort. Les noms qui pourraient désigner la même personne sont signalés « à vérifier ».
-3. **Copier avec la consigne** : la consigne jointe demande à l'assistant de recopier les repères tels quels.
+3. **Copier le texte pour l'IA** : la consigne incluse par défaut demande à l'assistant de recopier les repères tels quels.
 4. **Coller la réponse** de l'assistant dans Lessive.
 5. **Remettre les noms** : les repères sont remplacés par les valeurs d'origine ; un repère inconnu ou déformé est signalé, jamais remplacé sans votre action.
 
@@ -167,7 +167,7 @@ npm run build                          # site statique dans dist/
 npm run preview                        # le site tel qu'il sera servi
 ```
 
-`dist/` est un site statique : tout serveur de fichiers convient. Pour l'héberger vous-même, avec ou sans modèle fourni, ou charger un autre modèle (par exemple DistilBERT multilingue pour l'anglais) : **[docs/deploiement.md](docs/deploiement.md)**. Pour le proposer en interne dans une entreprise (nginx ou Apache, en-têtes de sécurité, accès interne, mises à jour) : **[docs/heberger-en-entreprise.md](docs/heberger-en-entreprise.md)**. Une application de bureau (Tauri, paquets non signés) se construit avec `npm run tauri:build` : **[docs/desktop.md](docs/desktop.md)**.
+`dist/` est un site statique : tout serveur de fichiers convient. Pour l'héberger vous-même, avec ou sans modèle fourni, ou charger un autre modèle (par exemple DistilBERT multilingue pour l'anglais) : **[docs/deploiement.md](docs/deploiement.md)**. Pour le proposer en interne dans une entreprise (nginx ou Apache, en-têtes de sécurité, accès interne, mises à jour) : **[docs/heberger-en-entreprise.md](docs/heberger-en-entreprise.md)**. Une application de bureau (Tauri) est jointe à partir de la 0.3.0 à la [page de version](https://github.com/nbocquet/lessive/releases/latest), en paquets non signés, et se construit avec `npm run tauri:build` : **[docs/desktop.md](docs/desktop.md)**.
 
 ### Documentation
 
@@ -189,7 +189,7 @@ npm run preview                        # le site tel qu'il sera servi
 
 ### État du projet
 
-Version **0.2.0**. Le parcours complet, les packs Suisse et France, le modèle fourni, l'export chiffré, le fonctionnement hors ligne et le CLI (`wash`, `tidy`, `clean`) sont en place et testés. Les retours de tests sont les bienvenus : [signaler un bogue ou une détection manquée](https://github.com/nbocquet/lessive/issues/new/choose), avec des exemples inventés uniquement. Aucune relecture de sécurité indépendante n'a encore été faite : pour des données réellement sensibles, suivez les règles de votre organisation.
+Version **0.3.0**. Le parcours complet, les packs Suisse et France, le modèle fourni, l'export chiffré, le fonctionnement hors ligne et le CLI (`wash`, `tidy`, `clean`) sont en place et testés. Les retours de tests sont les bienvenus : [signaler un bogue ou une détection manquée](https://github.com/nbocquet/lessive/issues/new/choose), avec des exemples inventés uniquement. Aucune relecture de sécurité indépendante n'a encore été faite : pour des données réellement sensibles, suivez les règles de votre organisation.
 
 ### Licence et attributions
 
