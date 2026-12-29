@@ -6,7 +6,7 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ## [0.3.0] — 2026-12-29
 
-Cette version masque mieux les noms et les identifiants, rend le retour des vraies valeurs plus prudent, ajoute des règles personnalisées dans le navigateur et une application de bureau.
+Cette version masque mieux les noms et les identifiants, rend le retour des vraies valeurs plus prudent et ajoute des règles personnalisées dans le navigateur.
 
 ### Compatibilité avec la 0.2.0
 
@@ -22,7 +22,7 @@ Cette version masque mieux les noms et les identifiants, rend le retour des vrai
 - **Noms composés** : certains sont mieux couverts (« MARCHISET-DUBOSSON Solène » est remplacé en entier), mais pas tous, et le rattachement d'une même personne à un seul repère reste à vérifier (#32).
 - « Numéro AVS » et « salle Rhône » restent lisibles. Avec le modèle, dans « Banque : Banque Cantonale fictive, Neuchâtel », la banque est classée comme organisation (#32).
 - **Textes denses avec le modèle** (journaux, identifiants, emojis) : un morceau qui dépasse la fenêtre déclarée par le modèle est redécoupé, au lieu de perdre sa fin sans avertissement. Un modèle qui ne déclare pas de fenêtre est lu sans ce contrôle.
-- **IBAN, AVS, IDE, NIR, SIREN, SIRET, cartes et téléphones coupés par un saut de ligne** entre deux groupes de chiffres : reconnus quand le texte est analysé en entier (application web et de bureau), pas par la ligne de commande, qui lit ligne par ligne. Les tirets et espaces typographiques, comme dans un PDF copié, sont aussi reconnus.
+- **IBAN, AVS, IDE, NIR, SIREN, SIRET, cartes et téléphones coupés par un saut de ligne** entre deux groupes de chiffres : reconnus quand le texte est analysé en entier (application web), pas par la ligne de commande, qui lit ligne par ligne. Les tirets et espaces typographiques, comme dans un PDF copié, sont aussi reconnus.
 - **Mot de passe dans une adresse de connexion** (`postgres://u:p@hôte`) remplacé en entier, même avec `@`, `:` ou `/` (#72).
 - **Noms d'utilisateur** dans un chemin (`/home/…`, `/Users/…`, `C:\Users\…`) ou une ligne `sudo` (#74).
 - **Courriels avec accents** ou nom de domaine international, et **IBAN en minuscules**.
@@ -43,8 +43,8 @@ Cette version masque mieux les noms et les identifiants, rend le retour des vrai
 ### Nouveau
 
 - **Règles personnalisées** dans les réglages : décrivez vos références internes (numéro de client, login externe) avec un formulaire, testez-les, puis activez-les. Elles disparaissent au rechargement de la page ; téléchargez-les pour les réimporter (#77). Guide : `docs/regles-personnalisees.md`.
-- **Application de bureau** (Windows, macOS sur puce Apple, Linux), jointe à la page de version. Les paquets **ne sont pas signés** : votre système affiche un avertissement ou peut bloquer l'ouverture, en particulier sur macOS. Elle n'a pas encore été essayée à la main. Le modèle de reconnaissance des noms n'est pas inclus. Voir `docs/desktop.md`.
 - **Documentation** : comment vérifier vous-même que rien n'est envoyé (`docs/confidentialite.md`), comment héberger Lessive dans une organisation (`docs/heberger-en-entreprise.md`), quatre longs textes d'exemple inventés (`docs/exemples/`, 08 à 11) et une démonstration animée dans le README.
+- **Application de bureau : en préparation.** Elle ne fait pas partie de la 0.3.0 : aucun installeur n'est publié.
 
 ### Ligne de commande
 
@@ -61,7 +61,6 @@ Cette version masque mieux les noms et les identifiants, rend le retour des vrai
 - Le numéro d'office postal reste lisible dans une cellule de tableau (`| Case postale 4417, 1211 Genève 3 |`).
 - Les jetons sans forme connue et les noms de machines sans adresse complète ne sont pas reconnus.
 - La ligne de commande traite chaque ligne seule : un nom coupé entre deux lignes peut rester en clair.
-- L'application de bureau n'est pas couverte par les tests automatiques.
 
 Liste complète : `docs/limites.md`.
 

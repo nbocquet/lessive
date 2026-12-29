@@ -90,7 +90,7 @@ Quotas indicatifs de GitHub Pages : site de 1 Go au plus, environ 100 Go de band
 
 ### Reprendre une publication partielle
 
-À la fusion dans `main` d'une nouvelle version, `release.yml` crée l'étiquette et la page de version puis lance `desktop.yml`, qui y joint les installeurs ; `pages.yml` publie le site, indépendamment. Une étape peut échouer sans les autres. Ne déplacez pas et ne recréez pas une étiquette publiée. Relancer `release.yml` ne répare rien une fois l'étiquette créée : il ne fait alors plus rien.
+À la fusion dans `main` d'une nouvelle version, `release.yml` crée l'étiquette et la page de version ; `pages.yml` publie le site, indépendamment. Aucun installeur n'est publié : une page de version sans fichiers joints (hors archives des sources) est le résultat attendu, et il ne faut pas lancer `desktop.yml` avec une étiquette ([desktop.md](desktop.md)). Une étape peut échouer sans les autres. Ne déplacez pas et ne recréez pas une étiquette publiée. Relancer `release.yml` ne répare rien une fois l'étiquette créée : il ne fait alors plus rien.
 
 Dans tous les cas, commencez par vérifier ce qui est publié (adaptez `TAG`) :
 
@@ -102,23 +102,15 @@ git show "$TAG:package.json" | grep '"version"'
 gh release view "$TAG" --json url,assets --jq '.url, .assets[].name'
 ```
 
-**Page de version créée, installeurs absents ou incomplets.** Si `desktop.yml` n'a pas démarré, lancez-le sur l'étiquette vérifiée :
+**Ni étiquette ni page de version** (`release.yml` a échoué avant de les créer). Lisez l'erreur, puis relancez l'exécution :
 
 ```bash
-gh workflow run desktop.yml --ref main -f tag="$TAG"
-```
-
-S'il a démarré et que des jobs ont échoué, lisez l'erreur puis relancez seulement ceux-là :
-
-```bash
-gh run list --workflow desktop.yml --limit 5
+gh run list --workflow release.yml --limit 5
 gh run view <run-id> --log-failed
 gh run rerun <run-id> --failed
 ```
 
-Contrôlez ensuite la liste des fichiers de la page : nsis et msi (Windows), dmg (macOS), AppImage et deb (Linux).
-
-**Étiquette présente, page de version absente** (`gh release view` répond « release not found »). Recréez la page avec les notes du commit étiqueté (même extraction que `release.yml`), puis lancez `desktop.yml` :
+**Étiquette présente, page de version absente** (`gh release view` répond « release not found »). Recréez la page avec les notes du commit étiqueté (même extraction que `release.yml`) :
 
 ```bash
 git show "$TAG:CHANGELOG.md" | awk -v v="${TAG#v}" '
@@ -129,10 +121,7 @@ git show "$TAG:CHANGELOG.md" | awk -v v="${TAG#v}" '
 ' > /tmp/notes.md
 test -s /tmp/notes.md &&
   gh release create "$TAG" --verify-tag --title "Lessive $TAG" --notes-file /tmp/notes.md
-gh workflow run desktop.yml --ref main -f tag="$TAG"
 ```
-
-Une étiquette poussée à la main déclenche `desktop.yml`, qui peut créer la page sans les notes : dans ce cas, remplacez `gh release create …` par `gh release edit "$TAG" --notes-file /tmp/notes.md`.
 
 **Échec de la publication du site (Pages).** Diagnostiquez d'abord, sur le commit publié :
 

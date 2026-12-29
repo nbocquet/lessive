@@ -167,7 +167,7 @@ npm run build                          # site statique dans dist/
 npm run preview                        # le site tel qu'il sera servi
 ```
 
-`dist/` est un site statique : tout serveur de fichiers convient. Pour l'héberger vous-même, avec ou sans modèle fourni, ou charger un autre modèle (par exemple DistilBERT multilingue pour l'anglais) : **[docs/deploiement.md](docs/deploiement.md)**. Pour le proposer en interne dans une entreprise (nginx ou Apache, en-têtes de sécurité, accès interne, mises à jour) : **[docs/heberger-en-entreprise.md](docs/heberger-en-entreprise.md)**. Une application de bureau (Tauri) est jointe à partir de la 0.3.0 à la [page de version](https://github.com/nbocquet/lessive/releases/latest), en paquets non signés, et se construit avec `npm run tauri:build` : **[docs/desktop.md](docs/desktop.md)**.
+`dist/` est un site statique : tout serveur de fichiers convient. Pour l'héberger vous-même, avec ou sans modèle fourni, ou charger un autre modèle (par exemple DistilBERT multilingue pour l'anglais) : **[docs/deploiement.md](docs/deploiement.md)**. Pour le proposer en interne dans une entreprise (nginx ou Apache, en-têtes de sécurité, accès interne, mises à jour) : **[docs/heberger-en-entreprise.md](docs/heberger-en-entreprise.md)**. Une application de bureau (Tauri) est en préparation : aucun installeur n'est publié pour l'instant : **[docs/desktop.md](docs/desktop.md)**.
 
 ### Documentation
 

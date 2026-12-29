@@ -52,10 +52,13 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Lessive ${{ steps.meta.outputs.tag }}" \
             --notes-file notes.md
+      # Désactivé : la 0.3.0 sort sans application de bureau (voir docs/desktop.md). Pour la
+      # rétablir, remettre ici « if: steps.meta.outputs.exists == 'false' » et le déclencheur
+      # « push tags » de desktop.yml.
       # Une étiquette créée avec GITHUB_TOKEN ne déclenche pas desktop.yml (règle de GitHub) :
       # on le lance explicitement, avec l'étiquette, pour joindre les installeurs à la version.
       - name: Paquets desktop
-        if: steps.meta.outputs.exists == 'false'
+        if: ${{ false }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run desktop.yml --ref main -f tag="${{ steps.meta.outputs.tag }}"
