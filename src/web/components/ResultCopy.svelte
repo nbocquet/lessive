@@ -36,7 +36,12 @@
     wasValidated = validated;
   });
 
-  const canValidate = $derived(app.transformed !== null && !app.analysisStale);
+  const canValidate = $derived(
+    app.transformed !== null &&
+      !app.analysisStale &&
+      app.analysisStatus === "done" &&
+      !app.analysisScheduled,
+  );
   const pseudonymization = $derived(app.mode === "pseudonymization");
 
   function onValidationChange(event: Event & { currentTarget: HTMLInputElement }): void {

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AnalysisContext, Detection, NerEngine } from "../core/types/index.ts";
 import * as outputs from "./output.ts";
 import { run } from "./run.ts";
+import { recognizeSegments } from "../ner/postprocess.ts";
 
 /** Activation livrée de la règle `lang-fr-en/noms-majuscules` (vrai si `enabled` est absent). */
 const capitalizedEnabledByDefault =
@@ -221,6 +222,31 @@ describe("run avec moteur injecté", () => {
     expect(stderr.text()).not.toMatch(/SOURCE_SYNTHETIQUE|BIBLIOTHEQUE|Error|at /);
     expect(engine.recognize).toHaveBeenCalledTimes(3);
     expect(engine.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("refuse aussi la ligne entière si seul un segment NER échoue", async () => {
+    let segments = 0;
+    const engine = fakeNer(async (text) => {
+      await recognizeSegments(
+        text,
+        async () => {
+          if (++segments === 2) throw new Error("panne synthétique");
+          return [];
+        },
+        { maxChars: 50, overlap: 5 },
+      );
+      return [];
+    });
+    const stdout = capture();
+    const code = await run(["--ner", "modele-local"], {
+      stdin: Readable.from([Buffer.from("Texte inventé. ".repeat(10) + "\n")]),
+      stdout: stdout.stream,
+      stderr: capture().stream,
+      loadNer: async () => engine,
+    });
+    expect(segments).toBe(2);
+    expect(code).toBe(1);
+    expect(stdout.text()).toBe("");
   });
 
   it("refuse un échec de chargement avant de lire l'entrée avec un diagnostic contrôlé", async () => {

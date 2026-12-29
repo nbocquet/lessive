@@ -687,6 +687,7 @@ describe("AppState : modèle local (ADR 0003)", () => {
         const original = id === 1 ? TEXT : `${TEXT} Document ${id}.`;
         if (id === 2) app.setText(original);
         const run = app.analyze();
+        expect(app.canCopy).toBe(false);
         if (status === "worker") {
           calls[id]!.reject(
             new AnalysisFailure("worker", "Le worker d'analyse a rencontré une erreur."),
@@ -724,6 +725,53 @@ describe("AppState : modèle local (ADR 0003)", () => {
       app.dispose();
     },
   );
+
+  it("protège encore après oubli d'un modèle déjà utilisé", async () => {
+    const { app, calls } = withModelService();
+    await app.loadModelFromFiles(goodFiles());
+    app.setText(TEXT);
+    const first = app.analyze();
+    calls[0]!.onNerStatus?.("ready");
+    calls[0]!.resolve(RESULT);
+    await first;
+    await app.forgetModel();
+    expect(app.ner).toBe(true);
+    const next = app.analyze();
+    calls[1]!.onNerStatus?.("missing");
+    calls[1]!.resolve(RESULT);
+    await next;
+    expect(app.analysisStatus).toBe("error");
+    expect(app.canCopy).toBe(false);
+    app.dispose();
+  });
+
+  it("refuse aussi la première inférence en échec d'un modèle sélectionné", async () => {
+    const { app, calls } = withModelService();
+    await app.loadModelFromFiles(goodFiles());
+    app.setText(TEXT);
+    const run = app.analyze();
+    calls[0]!.onNerStatus?.("error");
+    calls[0]!.resolve(RESULT);
+    await run;
+    expect(app.analysisStatus).toBe("error");
+    expect(app.canCopy).toBe(false);
+    app.dispose();
+  });
+
+  it("ne bloque pas un parcours sans modèle, même avec une table rouverte", async () => {
+    const { app, calls } = withModelService();
+    const session = createSession();
+    session.resolve("Personne inventée", "PERSON");
+    app.replaceSession(session);
+    app.setNer(true);
+    app.setText(TEXT);
+    const run = app.analyze();
+    calls[0]!.onNerStatus?.("missing");
+    calls[0]!.resolve(RESULT);
+    await run;
+    expect(app.analysisStatus).toBe("done");
+    app.dispose();
+  });
 
   describe("modèle fourni (ADR 0004)", () => {
     afterEach(() => vi.unstubAllGlobals());

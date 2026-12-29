@@ -30,18 +30,25 @@ prouve pas la nature de l'erreur native. Un comportement propre à WKWebView res
 
 ## Comportement protégé
 
-Après un premier succès du modèle, un statut `missing` ou `error` arrête la sortie tant que le NER
+Après sélection ou détection d'un modèle, un statut `missing` ou `error` arrête la sortie tant que le NER
 reste demandé. L'ancien résultat transformé et sa validation sont retirés ; le texte original et la
 session de correspondances restent en mémoire, et les anciens repères restent réidentifiables.
 
 À la place du résultat, un message explique l'arrêt et propose deux actions : recharger le modèle
 dans les réglages, ou continuer explicitement avec les règles seules. Les réglages relancent aussi
-une analyse précédemment en erreur. Oublier volontairement le modèle réinitialise cette attente.
+une analyse précédemment en erreur. Oublier le modèle conserve cette protection tant que le NER
+reste demandé. Pendant une relance, copie et téléchargement sont indisponibles ; l'ancien aperçu
+peut rester affiché avec l'indication de mise à jour, sans démontage des commandes.
 
 La protection conserve le mode sans modèle depuis le début de la session. Elle couvre les statuts
-signalés par le worker ; elle ne couvre pas les erreurs d'inférence que le moteur transforme en
-avertissement tout en laissant le statut de chargement `ready`. Aucun contrat public du moteur,
+signalés par le worker, y compris les exceptions d'inférence captées directement sur `recognize()`
+avant le repli de l'analyseur. Un seul segment en échec suffit à signaler `error`. Aucun contrat public du moteur,
 stockage de texte, accès réseau, dépendance ou règle CSP n'est ajouté.
+
+L'attente d'un modèle précédemment utilisé vit uniquement dans la page : elle disparaît à sa
+fermeture ou à son rechargement. Rouvrir une table de correspondance ne la restaure pas. Un parcours
+commencé sans modèle reste disponible. Le CLI avec `--ner` refuse déjà la ligne entière si une
+inférence échoue, même sur un seul segment ; aucune fuite équivalente n'a été constatée dans ce chemin.
 
 ## Vérification
 

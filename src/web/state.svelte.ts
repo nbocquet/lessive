@@ -278,7 +278,13 @@ export class AppState {
       this.analysisStatus !== "running",
   );
   /** La copie n'est possible que si le résultat est validé et à jour. */
-  canCopy = $derived(this.validated && this.transformed !== null && !this.analysisStale);
+  canCopy = $derived(
+    this.validated &&
+      this.transformed !== null &&
+      !this.analysisStale &&
+      this.analysisStatus === "done" &&
+      !this.analysisScheduled,
+  );
 
   /** Vrai si l'utilisateur a corrigé l'analyse : le texte est alors figé (#38). */
   hasCorrections = $derived(
@@ -326,8 +332,8 @@ export class AppState {
   #service: AnalysisService | undefined;
   #job: AnalysisJob | null = null;
   #runId = 0;
-  /** Après un premier succès, perdre le modèle ne doit pas produire une sortie dégradée copiable. */
-  #nerWasReady = false;
+  /** Un modèle choisi ou déjà utilisé ne doit pas disparaître par un repli implicite. */
+  #modelExpected = false;
 
   constructor(options: AppStateOptions = {}) {
     this.registry = options.registry ?? loadBundledRegistry();
@@ -650,7 +656,7 @@ export class AppState {
     this.analysisStage = "rules";
     this.errorMessage = null;
     const knownPersons = this.#knownPersons();
-    const requireNer = this.ner && this.#nerWasReady;
+    const requireNer = this.ner && this.#modelExpected;
     let nerFailed = false;
     const job = this.#getService().start(
       {
@@ -1074,6 +1080,7 @@ export class AppState {
       this.modelInfo = stored;
       this.modelRevision++;
       this.modelStatus = "stored";
+      this.#modelExpected = true;
       this.modelError = null;
       // Un modèle déjà chargé lors d'une visite précédente : la reconnaissance des noms est
       // activée d'office (recette T6.6). L'utilisateur peut toujours la décocher.
@@ -1154,6 +1161,7 @@ export class AppState {
         : null;
     this.modelInfo = { ...prepared.info, origin: outcome.where === "cache" ? "cache" : "memory" };
     this.modelStatus = "stored";
+    this.#modelExpected = true;
     this.#sendModelSource();
     if (this.ner) this.#analysisInputsChanged();
     else this.setNer(true); // charger un modèle, c'est vouloir s'en servir
@@ -1162,7 +1170,6 @@ export class AppState {
 
   /** Oublie le modèle : vide Cache Storage et la mémoire de la session. */
   async forgetModel(): Promise<void> {
-    this.#nerWasReady = false;
     this.#memoryModel = undefined;
     await forgetStoredModel();
     this.modelInfo = null;
@@ -1180,6 +1187,7 @@ export class AppState {
     this.#memoryModel = undefined;
     this.modelInfo = devModelInfo();
     this.modelStatus = "stored";
+    this.#modelExpected = true;
     this.modelError = null;
     this.modelNotice = null;
     this.#getService().setModel?.({ kind: "dev" });
@@ -1203,7 +1211,7 @@ export class AppState {
   /** Issue du chargement du NER, rapportée par le worker. */
   #onNerStatus(status: "ready" | "missing" | "error"): void {
     if (status === "ready") {
-      this.#nerWasReady = true;
+      this.#modelExpected = true;
       this.modelStatus = "ready";
       this.modelError = null;
     } else if (status === "missing") {

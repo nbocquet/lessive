@@ -98,6 +98,13 @@ for (const storage of ["refused", "absent", "cache"] as const) {
         await s.evaluate(`window.stall = true`);
         await s.type("#source-text", "Vu avec Chinwe Adeyemi lundi.");
         await s.waitFor(`window.blocked === 1`, "analyse rendue muette");
+        assert.equal(await s.evaluate(`document.activeElement.id`), "source-text");
+        assert.equal(
+          await s.evaluate(
+            `[...document.querySelectorAll('#resultat button')].some(b => /Copier|Télécharger/.test(b.textContent) && !b.disabled)`,
+          ),
+          false,
+        );
         await s.type("#source-text", "Vu avec Chinwe Adeyemi mardi.");
         await s.waitFor(`window.workers.at(-1).terminated`, "délai d'annulation et arrêt forcé");
         await s.evaluate(`window.stall = false`);
@@ -183,10 +190,8 @@ it("arrête la sortie après éviction du cache et redémarrage du worker", { sk
       await s.evaluate(`document.querySelector('#source-text').value`),
       "Vu avec Orvalys demain.",
     );
-    // Nouvelle perte, puis choix explicite des seules règles depuis la colonne résultat.
-    await s.evaluate(`caches.delete('lessive-models-v1')`);
-    await s.evaluate(`window.workers.at(-1).onerror(new Event('error'))`);
-    await s.type("#source-text", "Vu avec Orvalys mercredi.");
+    // Oublier le modèle ne vaut pas accord pour produire une sortie dégradée.
+    await s.clickButton("Oublier le modèle");
     await s.waitFor(
       `document.querySelector('#resultat [role=alert]')?.textContent.includes("l'analyse est arrêtée")`,
       "nouvelle sortie arrêtée",
@@ -194,7 +199,7 @@ it("arrête la sortie après éviction du cache et redémarrage du worker", { sk
     // L'utilisateur peut choisir de continuer explicitement par les règles seules.
     await s.clickButton("Continuer avec les règles seules");
     await s.waitForResult();
-    assert.ok((await s.text(RESULT_PREVIEW)).includes("mercredi."));
+    assert.ok((await s.text(RESULT_PREVIEW)).includes("demain."));
     assert.equal(
       await s.evaluate(
         `[...document.querySelectorAll('label')].find(l => l.textContent.includes('Reconnaître les noms'))?.querySelector('input').checked`,

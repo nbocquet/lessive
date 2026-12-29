@@ -53,9 +53,11 @@ depuis son disque dans Réglages, section NER.
 5. **État.** `modelStatus` : `absent`, `stored`, `loading`, `ready`, `error`. Un modèle déjà en cache est
    détecté au démarrage. NER activé sans modèle : message dans Réglages et avertissement d'analyse
    « chargez d'abord le modèle ». Sans modèle depuis le début de la session, l'analyse reste disponible.
-   Après un premier succès du modèle, un statut `missing` ou `error` rapporté par le worker arrête la
-   sortie : il faut recharger le modèle, l'oublier ou désactiver explicitement le NER pour continuer
+   Après sélection ou détection du modèle, un statut `missing` ou `error` rapporté par le worker arrête la
+   sortie : il faut recharger le modèle ou désactiver explicitement le NER pour continuer
    avec les règles seules. Un simple avertissement ne garantit pas que la perte ait été vue avant copie.
+   L'oubli du modèle conserve cette protection. Elle vit seulement dans la page : fermeture ou
+   rechargement l'effacent, et l'import d'une table ne la restaure pas.
 6. **Build.** Le plugin Vite ne copie plus le modèle dans `dist/`. En développement seulement, si
    `models/Xenova/distilbert-base-multilingual-cased-ner-hrl/` existe, il est servi à `/models/` et un bouton
    « Utiliser le modèle de développement » apparaît (code isolé dans `src/web/dev-model.ts`, importé
