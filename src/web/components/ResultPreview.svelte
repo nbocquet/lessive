@@ -21,7 +21,7 @@
     }
     const range = preview && selectedRange(preview, result.text);
     if (range === "unreadable") app.noteUnreadableCopy();
-    else if (range) app.noteSent(result, app.session, range);
+    else if (range) app.noteSent(result, range);
   }
 </script>
 

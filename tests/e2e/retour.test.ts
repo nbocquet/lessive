@@ -390,5 +390,100 @@ describe(
       await waitSummary("aucun repère");
       assert.match(await s.evaluate<string>(text(line)), /1 inconnu/);
     });
+
+    /** Les demandes de presse-papiers restent en attente jusqu'à `window.__pending[i]()`. */
+    const holdClipboard = () =>
+      s.evaluate(`(() => {
+        window.__pending = [];
+        navigator.clipboard.writeText = () =>
+          new Promise((resolve) => window.__pending.push(resolve));
+      })()`);
+    const release = (i: number) => s.evaluate(`window.__pending[${i}]()`);
+    const merge = () =>
+      s.evaluate(`(() => {
+        const select = document.querySelectorAll("select.merge")[1];
+        select.value = [...select.options].at(-1).value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`);
+
+    it("fige les valeurs au déclenchement d'une copie restée en attente", async () => {
+      await fresh();
+      await source("Mme Alexandra Fictive et M. Bob Exemple arrivent.", "PERSONNE_002");
+      await holdClipboard();
+      await copy();
+      await merge();
+      await release(0);
+      await respond("rien");
+      await waitSummary("2 disparus");
+      const list = await missing();
+      assert.match(list, /PERSONNE_001\s*\(Alexandra Fictive\)/);
+      assert.match(list, /PERSONNE_002\s*\(Bob Exemple\)/);
+    });
+
+    it("n'annonce rien quand deux copies différentes aboutissent dans le désordre", async () => {
+      await two();
+      await holdClipboard();
+      await copy();
+      await source("Écrire à trois@example.org.", "EMAIL_003");
+      await copy();
+      await release(1);
+      await respond("EMAIL_003 reçu.");
+      await waitSummary("1 repère envoyé, 1 retrouvé, aucun disparu.");
+      await release(0);
+      await waitSummary("non disponible");
+      // Une copie nouvelle rétablit le bilan.
+      await copy();
+      await release(2);
+      await waitSummary("1 repère envoyé, 1 retrouvé, aucun disparu.");
+    });
+
+    it("garde le bilan quand la même copie, lancée deux fois, aboutit dans le désordre", async () => {
+      await two();
+      await holdClipboard();
+      await copy();
+      await copy();
+      await release(1);
+      await release(0);
+      await respond("rien");
+      await waitSummary("2 repères envoyés, 0 retrouvés, 2 disparus.");
+    });
+
+    it("ne laisse pas une copie en retard remplacer un téléchargement", async () => {
+      await two();
+      await holdClipboard();
+      await copy();
+      await source("Écrire à trois@example.org.", "EMAIL_003");
+      await validate();
+      await s.clickButton("Télécharger (.txt)");
+      await release(0);
+      await respond("EMAIL_003 reçu.");
+      await waitSummary("non disponible");
+    });
+
+    it("annule la copie du champ de repli dès que la validation est retirée", async () => {
+      await two();
+      await s.evaluate(
+        `navigator.clipboard.writeText = async () => { throw new Error("refusé"); }`,
+      );
+      await copy();
+      await s.waitFor(`document.querySelector(".fallback textarea")`, "champ de repli");
+      // Tout dans la même tâche : le champ est encore là, l'affichage n'a pas suivi.
+      const state = await s.evaluate<{ connected: boolean; prevented: boolean }>(`(() => {
+        const field = document.querySelector(".fallback textarea");
+        field.focus();
+        field.select();
+        [...document.querySelectorAll("label")]
+          .find((l) => l.textContent.includes("J'ai relu le résultat"))
+          .querySelector("input")
+          .click();
+        const event = new ClipboardEvent("copy", { bubbles: true, cancelable: true });
+        const connected = field.isConnected;
+        field.dispatchEvent(event);
+        return { connected, prevented: event.defaultPrevented };
+      })()`);
+      assert.deepEqual(state, { connected: true, prevented: true });
+      await respond("rien");
+      await waitSummary("non disponible");
+    });
   },
 );

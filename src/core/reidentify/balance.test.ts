@@ -123,4 +123,20 @@ describe("sentPseudonyms", () => {
     ]);
     expect(sentPseudonyms(r, session, { start: 3, end: text.length })).toEqual(["PERSONNE_002"]);
   });
+
+  it("compte un repère sélectionné sans ses crochets, pas un repère au chiffre coupé", () => {
+    const { session } = setup();
+    for (const [open, close] of [
+      ["[", "]"],
+      ["[[ ", " ]]"],
+      ["⟦", "⟧"],
+    ]) {
+      const text = `${open}PERSONNE_001${close} et un texte`;
+      const start = open!.length;
+      const end = start + "PERSONNE_001".length;
+      expect(sentPseudonyms(result(text), session, { start, end })).toEqual(["PERSONNE_001"]);
+      expect(sentPseudonyms(result(text), session, { start, end: end - 1 })).toEqual([]);
+      expect(sentPseudonyms(result(text), session)).toEqual(["PERSONNE_001"]);
+    }
+  });
 });

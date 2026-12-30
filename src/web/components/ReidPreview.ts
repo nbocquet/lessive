@@ -99,7 +99,7 @@ export const BALANCE_UNAVAILABLE =
   "Bilan des repères non disponible : le texte envoyé à l'assistant n'est pas connu (rien de copié ni de téléchargé depuis l'ouverture de la page ou de la table).";
 
 export const BALANCE_UNCERTAIN =
-  "Bilan des repères non disponible : impossible de savoir ce qui a été envoyé à l'assistant (copies partielles successives, ou sélection illisible). Le bouton « Copier le texte pour l'IA » le rétablit.";
+  "Bilan des repères non disponible : impossible de savoir ce qui a été envoyé à l'assistant (copies partielles successives, copies qui se croisent, ou sélection illisible). Le bouton « Copier le texte pour l'IA » le rétablit.";
 
 const LEAD = "Bilan du dernier texte copié ou téléchargé";
 

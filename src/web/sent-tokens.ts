@@ -31,6 +31,13 @@ export interface CopiedText {
   document: number;
 }
 
+/** Vrai si les deux envois portent sur les mêmes repères avec les mêmes valeurs. */
+export function sameTokens(a: readonly SentToken[], b: readonly SentToken[]): boolean {
+  const key = (tokens: readonly SentToken[]) =>
+    JSON.stringify(tokens.map((t) => [t.pseudonym, t.value]).sort());
+  return key(a) === key(b);
+}
+
 export function uncertainSend(document: number): SentSnapshot {
   return { tokens: [], partial: true, document, uncertain: true };
 }

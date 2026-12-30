@@ -69,7 +69,13 @@ import {
 } from "./model-store.ts";
 import { fetchBundledModel, probeBundledModel, type BundledManifest } from "./bundled-model.ts";
 import { loadBundledRegistry } from "./packs.ts";
-import { nextSent, uncertainSend, type SentSnapshot } from "./sent-tokens.ts";
+import {
+  nextSent,
+  sameTokens,
+  uncertainSend,
+  type CopiedText,
+  type SentSnapshot,
+} from "./sent-tokens.ts";
 import { remapCorrections } from "./remap-corrections.ts";
 import { applyOccurrenceAssignments } from "./occurrence-assignments.ts";
 
@@ -133,6 +139,14 @@ export interface AppStateOptions {
   autoAnalysisDelayMs?: number | null;
   /** Stockage des préférences mémorisées sur demande ; absent : rien n'est lu ni écrit. */
   preferences?: PreferenceStore | null;
+}
+
+/** Ce qu'une copie ou un téléchargement emporte, figé à son déclenchement (#96). */
+export interface PendingSend {
+  copy: CopiedText;
+  session: Session | null;
+  /** Rang de déclenchement : une copie peut aboutir après une sortie plus récente. */
+  order: number;
 }
 
 export interface SetTextOptions {
@@ -353,6 +367,9 @@ export class AppState {
   #runId = 0;
   /** Change à chaque nouveau texte source : distingue les documents copiés. */
   #document = 0;
+  /** Rang du dernier déclenchement, et de celui retenu dans `sent`. */
+  #sendOrder = 0;
+  #sentOrder = 0;
   /** Un modèle choisi ou déjà utilisé ne doit pas disparaître par un repli implicite. */
   #modelExpected = false;
 
@@ -999,16 +1016,12 @@ export class AppState {
   }
 
   /**
-   * À appeler quand `result` est réellement parti (copie ou téléchargement), avec la session qui
-   * l'a produit : une session remplacée entre-temps n'est pas retenue. `range` : partie de
-   * `result.text` copiée à la main ; absent, le texte entier est parti.
+   * À appeler au déclenchement d'une sortie, avant toute attente : repères, valeurs et document
+   * sont lus maintenant. `range` : partie de `result.text` copiée à la main ; absent, tout part.
+   * Rien n'est retenu avant `commitSend`.
    */
-  noteSent(
-    result: TransformResult,
-    session: Session | null,
-    range?: { start: number; end: number },
-  ): void {
-    if (session !== this.session) return;
+  prepareSend(result: TransformResult, range?: { start: number; end: number }): PendingSend {
+    const session = this.session;
     const all = session ? sentPseudonyms(result, session) : [];
     const picked = session && range ? sentPseudonyms(result, session, range) : all;
     const copied = range ? result.text.slice(range.start, range.end).trim() : result.text.trim();
@@ -1017,16 +1030,37 @@ export class AppState {
       const value = entity && restoredForm(entity);
       return value === undefined ? { pseudonym } : { pseudonym, value };
     });
-    this.sent = nextSent(this.sent, {
+    const copy = {
       tokens,
       complete: copied === result.text.trim() || (all.length > 0 && picked.length === all.length),
       word: !/\s/.test(copied),
       document: this.#document,
-    });
+    };
+    return { copy, session, order: ++this.#sendOrder };
+  }
+
+  /** À appeler quand la sortie a réussi. Une session remplacée entre-temps n'est pas retenue. */
+  commitSend({ copy, session, order }: PendingSend): void {
+    if (session !== this.session) return;
+    if (order < this.#sentOrder) {
+      // Elle aboutit après une sortie plus récente : on ne sait pas laquelle est partie.
+      if (this.sent && !sameTokens(this.sent.tokens, copy.tokens)) {
+        this.sent = uncertainSend(this.sent.document);
+      }
+      return;
+    }
+    this.#sentOrder = order;
+    this.sent = nextSent(this.sent, copy);
+  }
+
+  /** Sortie immédiate (téléchargement, copie à la main) : figée et retenue d'un coup. */
+  noteSent(result: TransformResult, range?: { start: number; end: number }): void {
+    this.commitSend(this.prepareSend(result, range));
   }
 
   /** Une copie a eu lieu sans qu'on puisse lire ce qu'elle contient : plus de bilan. */
   noteUnreadableCopy(): void {
+    this.#sentOrder = ++this.#sendOrder;
     this.sent = uncertainSend(this.#document);
   }
 

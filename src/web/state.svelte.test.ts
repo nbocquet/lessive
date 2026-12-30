@@ -988,20 +988,20 @@ describe("bilan des repères : le texte envoyé (#96)", () => {
 
   it("reste celui de la dernière copie quand le résultat change sans être recopié", async () => {
     const { app, result } = await pseudonymized();
-    app.noteSent(result, app.session);
+    app.noteSent(result);
     app.removeDetection("d2");
     app.refreshTransform();
     app.setLlmResponse("EMAIL_001");
     expect(app.balance?.sent).toEqual(["EMAIL_001", "EMAIL_002"]);
     expect(app.balance?.missing).toEqual(["EMAIL_002"]);
-    app.noteSent(app.transformed!, app.session);
+    app.noteSent(app.transformed!);
     expect(app.balance?.sent).toEqual(["EMAIL_001"]);
     expect(app.balance?.missing).toEqual([]);
   });
 
   it("porte sur le second document après sa copie, pas sur toute la session", async () => {
     const { app, calls, result } = await pseudonymized();
-    app.noteSent(result, app.session);
+    app.noteSent(result);
     app.reset();
     app.setText("Écrire à paul.test@example.org.");
     const p = app.analyze();
@@ -1011,7 +1011,7 @@ describe("bilan des repères : le texte envoyé (#96)", () => {
     app.setLlmResponse("EMAIL_003");
     // Second document pas encore copié : l'instantané reste celui du premier.
     expect(app.balance?.sent).toEqual(["EMAIL_001", "EMAIL_002"]);
-    app.noteSent(second, app.session);
+    app.noteSent(second);
     expect(app.balance?.sent).toEqual(["EMAIL_003"]);
     expect(app.balance?.missing).toEqual([]);
   });
@@ -1019,9 +1019,10 @@ describe("bilan des repères : le texte envoyé (#96)", () => {
   it("est oublié quand la session est remplacée, pas quand elle est corrigée en place", async () => {
     const { app, result } = await pseudonymized();
     const session = app.session;
-    app.noteSent(result, session);
+    app.noteSent(result);
     app.replaceSession(session!);
     expect(app.sent).not.toBeNull();
+    const pending = app.prepareSend(result);
     const reopened = createSession();
     reopened.resolve("jean.test@example.org", "EMAIL");
     app.replaceSession(reopened);
@@ -1029,7 +1030,7 @@ describe("bilan des repères : le texte envoyé (#96)", () => {
     expect(app.reidentification).not.toBeNull();
     expect(app.balance).toBeNull();
     // Une copie qui aboutit après le remplacement ne fait pas revenir l'ancien texte.
-    app.noteSent(result, session);
+    app.commitSend(pending);
     expect(app.sent).toBeNull();
     app.newSession();
     expect(app.sent).toBeNull();
@@ -1052,7 +1053,7 @@ describe("bilan des repères : valeurs retenues à l'envoi (#96)", () => {
     });
     await p;
     app.setMode("pseudonymization");
-    app.noteSent(app.refreshTransform()!, app.session);
+    app.noteSent(app.refreshTransform()!);
     const values = () => app.sent!.tokens.map((t) => t.value);
     expect(values()).toEqual(["Alexandra Fictive", "Bob Exemple"]);
     const [a, b] = app.session!.entities();

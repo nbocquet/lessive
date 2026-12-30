@@ -37,9 +37,16 @@ export function sentPseudonyms(
   const written = result.applied
     .filter((a) => a.operator === "pseudonymize" && inside(a.outputStart, a.outputEnd))
     .map((a) => a.replacement);
+  // La zone d'un repère reconnu avale ses crochets : seul le repère lui-même doit être sélectionné.
+  const tokenInside = (start: number, end: number): boolean => {
+    const zone = result.text.slice(start, end);
+    return inside(start + zone.search(/\p{L}/u), start + zone.search(/\d\D*$/) + 1);
+  };
   // Repères déjà dans le texte collé et attribués par la session : remplacés au retour aussi.
   const carried = findTokens(result.text, session)
-    .filter((m) => (m.status === "known" || m.status === "ambiguous") && inside(m.start, m.end))
+    .filter(
+      (m) => (m.status === "known" || m.status === "ambiguous") && tokenInside(m.start, m.end),
+    )
     .map((m) => m.canonical);
   return [...new Set([...written, ...carried])];
 }

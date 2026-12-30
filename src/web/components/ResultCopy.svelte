@@ -62,10 +62,11 @@
       return;
     }
     const text = buildCopyText(result.text, { withNotice, language });
-    const session = app.session;
+    // Figé avant l'attente : la table et le document peuvent changer pendant la copie.
+    const pending = app.prepareSend(result);
     const copied = await copyToClipboard(text);
     // Le texte est parti, même si le résultat a changé entre-temps.
-    if (copied) app.noteSent(result, session);
+    if (copied) app.commitSend(pending);
     // Le navigateur peut répondre après une modification du résultat ou le retrait de la validation.
     if (app.transformed !== result || !app.canCopy) return;
     if (copied) {
@@ -102,14 +103,15 @@
     const offset = fallbackText.length - result.text.length;
     const start = Math.max(0, selectionStart - offset);
     const end = selectionEnd - offset;
-    if (end > start) app.noteSent(result, app.session, { start, end });
+    if (end > start) app.noteSent(result, { start, end });
   }
 
   function download(): void {
     const result = app.transformed;
     if (!app.canCopy || result === null) return;
+    const pending = app.prepareSend(result);
     downloadTextFile(resultFileName(), result.text);
-    app.noteSent(result, app.session);
+    app.commitSend(pending);
     message = "Fichier du résultat téléchargé (aucun envoi : tout reste dans ce navigateur).";
   }
 </script>
