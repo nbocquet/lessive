@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createSession, reidentify, type InMemorySession } from "../../core/index.ts";
+import { uncertainSend } from "../sent-tokens.ts";
 import {
   BALANCE_UNAVAILABLE,
+  BALANCE_UNCERTAIN,
   countLabel,
   prepareBalance,
   prepareReidentifyPreview,
@@ -127,32 +129,38 @@ describe("countLabel", () => {
 });
 
 describe("prepareBalance", () => {
-  const empty = { sent: [], found: [], deformed: [], missing: [], unknown: [] };
+  const empty = { sent: [], found: [], deformed: [], glued: [], missing: [], unknown: [] };
+  const sent = (...tokens: { pseudonym: string; value?: string }[]) => ({
+    tokens,
+    partial: false,
+    document: 1,
+  });
 
-  it("tient en une ligne quand rien ne manque", () => {
-    const { session, person } = setup();
-    const p = person.pseudonym;
-    expect(prepareBalance({ ...empty, sent: [p], found: [p] }, session)).toEqual({
-      summary: "Bilan : 1 repère envoyé, 1 retrouvé, aucun disparu.",
+  it("tient en une ligne quand rien ne manque, et dit sur quel texte il porte", () => {
+    const p = "PERSONNE_001";
+    expect(
+      prepareBalance({ ...empty, sent: [p], found: [p] }, sent({ pseudonym: p, value: "A" })),
+    ).toEqual({
+      summary:
+        "Bilan du dernier texte copié ou téléchargé : 1 repère envoyé, 1 retrouvé, aucun disparu.",
       missing: [],
     });
   });
 
-  it("donne la valeur d'origine sans titre, et rien pour un repère qui ne désigne plus rien", () => {
-    const session = createSession();
-    session.resolve("Mme Alice Exemple", "PERSON");
+  it("donne la valeur retenue à l'envoi, et rien pour un repère qui n'en avait pas", () => {
     const view = prepareBalance(
       {
-        sent: ["PERSONNE_001", "PERSONNE_009", "LIEU_001"],
-        found: [],
+        ...empty,
+        sent: ["PERSONNE_001", "PERSONNE_009", "LIEU_001", "LIEU_002"],
         deformed: ["LIEU_001"],
+        glued: ["LIEU_002"],
         missing: ["PERSONNE_001", "PERSONNE_009"],
         unknown: ["PERSONNE_050"],
       },
-      session,
+      sent({ pseudonym: "PERSONNE_001", value: "Alice Exemple" }, { pseudonym: "PERSONNE_009" }),
     );
     expect(view.summary).toBe(
-      "Bilan : 3 repères envoyés, 0 retrouvés, 1 déformé (LIEU_001), 2 disparus, 1 inconnu.",
+      "Bilan du dernier texte copié ou téléchargé : 4 repères envoyés, 0 retrouvés, 1 déformé (LIEU_001), 1 collé à un autre mot, à vérifier (LIEU_002), 2 disparus, 1 inconnu.",
     );
     expect(view.missing).toEqual([
       { pseudonym: "PERSONNE_001", value: "Alice Exemple" },
@@ -160,9 +168,18 @@ describe("prepareBalance", () => {
     ]);
   });
 
-  it("n'annonce aucun disparu sans texte envoyé connu, ni pour un texte sans repère", () => {
-    const { session } = setup();
-    expect(prepareBalance(null, session)).toEqual({ summary: BALANCE_UNAVAILABLE, missing: [] });
-    expect(prepareBalance(empty, session).summary).toMatch(/ne contenait aucun repère/);
+  it("n'annonce aucun disparu sans envoi connu ou sûr", () => {
+    expect(prepareBalance(null, null)).toEqual({ summary: BALANCE_UNAVAILABLE, missing: [] });
+    expect(prepareBalance(null, uncertainSend(1))).toEqual({
+      summary: BALANCE_UNCERTAIN,
+      missing: [],
+    });
+  });
+
+  it("compte les inconnus même quand l'envoi ne contenait aucun repère", () => {
+    expect(prepareBalance(empty, sent()).summary).toMatch(/ne contenait aucun repère\.$/);
+    expect(prepareBalance({ ...empty, unknown: ["PERSONNE_099"] }, sent()).summary).toMatch(
+      /aucun repère, 1 inconnu dans la réponse\.$/,
+    );
   });
 });

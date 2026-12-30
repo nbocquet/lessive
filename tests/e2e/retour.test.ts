@@ -211,3 +211,184 @@ describe(
     });
   },
 );
+
+const PREVIEW = `document.querySelector(${JSON.stringify(RESULT_PREVIEW)})`;
+
+/** Sélectionne `from`…`to` (positions dans le texte de l'aperçu) puis copie, comme avec Ctrl+C. */
+const copySelection = (from: string, to: string) => `(() => {
+  const root = ${PREVIEW};
+  const nodes = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  const all = nodes.map((n) => n.data).join("");
+  const at = (offset) => {
+    for (const node of nodes) {
+      if (offset <= node.data.length) return [node, offset];
+      offset -= node.data.length;
+    }
+  };
+  const start = all.indexOf(${JSON.stringify(from)});
+  const end = all.indexOf(${JSON.stringify(to)}, start) + ${JSON.stringify(to)}.length;
+  root.focus();
+  const range = document.createRange();
+  range.setStart(...at(start));
+  range.setEnd(...at(end));
+  getSelection().removeAllRanges();
+  getSelection().addRange(range);
+  document.execCommand("copy");
+})()`;
+
+describe(
+  "bilan des repères : ce qui est réellement parti (relecture de #96)",
+  { skip: chromeOrNull() ? false : SKIP_MESSAGE },
+  () => {
+    let s: Session;
+    const line = ".balance [role=status]";
+    const waitSummary = (part: string) =>
+      s.waitFor(`${text(line)}.includes(${JSON.stringify(part)})`, `bilan « ${part} »`, 5000);
+    const respond = (value: string) => s.type("#llm-response", value);
+    const source = async (value: string, marker: string) => {
+      await s.type("#source-text", value);
+      await s.waitFor(`${text(RESULT_PREVIEW)}.includes(${JSON.stringify(marker)})`, "aperçu");
+    };
+    const validate = () => s.setChecked("J'ai relu le résultat", true);
+    const copy = async () => {
+      await validate();
+      await s.clickButton("Copier le texte pour l'IA");
+    };
+    /** Page neuve : aucune session ni envoi d'un essai précédent. */
+    const fresh = async () => {
+      await s.reload();
+      await s.evaluate(CAPTURE);
+      await s.setMode("pseudonymization");
+    };
+    const two = async () => {
+      await fresh();
+      await source("Écrire à un@example.org et à deux@example.org.", "EMAIL_002");
+    };
+
+    before(async () => {
+      s = await Session.start();
+      await s.navigate("/");
+    });
+    after(async () => {
+      await s?.close();
+    });
+
+    it("compte une copie faite à la main depuis l'aperçu", async () => {
+      await two();
+      await copy();
+      await source("Écrire à trois@example.org.", "EMAIL_003");
+      await s.evaluate(copySelection("Écrire", "EMAIL_003."));
+      await respond("EMAIL_003 reçu.");
+      await waitSummary("1 repère envoyé, 1 retrouvé, aucun disparu.");
+    });
+
+    it("ne retient que les repères entiers de la sélection, et ignore un mot isolé", async () => {
+      await two();
+      await s.evaluate(copySelection("Écrire", "EMAIL_0"));
+      await respond("rien");
+      await waitSummary("non disponible");
+      // EMAIL_002 est coupé par la sélection.
+      await s.evaluate(copySelection("Écrire", "et à EMAIL_00"));
+      await waitSummary("1 repère envoyé, 0 retrouvés, 1 disparu.");
+      await s.evaluate(copySelection("Écrire", "Écrire"));
+      await waitSummary("1 repère envoyé");
+    });
+
+    it("n'annonce rien après deux copies partielles différentes du même document", async () => {
+      await two();
+      await s.evaluate(copySelection("Écrire", "EMAIL_001"));
+      await respond("EMAIL_002 seul.");
+      await waitSummary("1 repère envoyé");
+      await s.evaluate(copySelection("et à", "EMAIL_002."));
+      await respond("EMAIL_002 seul.");
+      await waitSummary("non disponible");
+      await copy();
+      await waitSummary("2 repères envoyés, 1 retrouvé, 1 disparu.");
+    });
+
+    it("ne retient du champ de repli que la sélection, sans la consigne", async () => {
+      await two();
+      await s.evaluate(
+        `navigator.clipboard.writeText = async () => { throw new Error("refusé"); }`,
+      );
+      await copy();
+      await s.waitFor(`document.querySelector(".fallback textarea")`, "champ de repli");
+      const select = (marker: string) => `(() => {
+        const field = document.querySelector(".fallback textarea");
+        const from = field.value.lastIndexOf("Écrire");
+        const to = field.value.indexOf(${JSON.stringify(marker)}, from) + ${marker.length};
+        field.focus();
+        field.setSelectionRange(from, to);
+        document.execCommand("copy");
+      })()`;
+      // La consigne seule ne compte pas, ni ses exemples de repères.
+      await s.evaluate(`(() => {
+        const field = document.querySelector(".fallback textarea");
+        field.focus();
+        field.setSelectionRange(0, field.value.lastIndexOf("Écrire"));
+        document.execCommand("copy");
+      })()`);
+      await respond("rien");
+      await waitSummary("non disponible");
+      await s.evaluate(select("EMAIL_001"));
+      await waitSummary("1 repère envoyé, 0 retrouvés, 1 disparu.");
+      // Sans validation, le champ de repli disparaît comme les autres sorties.
+      await s.setChecked("J'ai relu le résultat", false);
+      await s.waitFor(`!document.querySelector(".fallback textarea")`, "champ de repli retiré");
+    });
+
+    const people = async (value: string) => {
+      await fresh();
+      await source(value, "PERSONNE_00");
+      await copy();
+    };
+    const missing = () => s.evaluate<string>(text(".balance ul"));
+
+    it("affiche la valeur envoyée après une fusion", async () => {
+      await people("Mme Alexandra Fictive et M. Bob Exemple arrivent.");
+      await s.evaluate(`(() => {
+        const select = document.querySelectorAll("select.merge")[1];
+        select.value = [...select.options].at(-1).value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`);
+      await respond("rien");
+      await waitSummary("2 disparus");
+      const list = await missing();
+      assert.match(list, /PERSONNE_001\s*\(Alexandra Fictive\)/);
+      assert.match(list, /PERSONNE_002\s*\(Bob Exemple\)/);
+    });
+
+    it("affiche la valeur envoyée après une séparation", async () => {
+      await people("Mme Alexandra Fictive arrive. Mme Fictive repart.");
+      await s.clickButton("Séparer");
+      await respond("rien");
+      await waitSummary("disparu");
+      assert.match(await missing(), /PERSONNE_001\s*\(Alexandra Fictive\)/);
+    });
+
+    it("dit qu'il porte sur le dernier texte envoyé, même après un nouveau document", async () => {
+      await two();
+      await copy();
+      await source("Autre document pour trois@example.org.", "EMAIL_003");
+      await respond("rien");
+      await waitSummary("dernier texte copié ou téléchargé");
+    });
+
+    it("signale à part un repère collé à un autre mot", async () => {
+      await people("M. Bob Exemple arrive.");
+      await respond("HYPERPERSONNE_001 arrive.");
+      await waitSummary("0 retrouvés, 1 collé à un autre mot, à vérifier (PERSONNE_001)");
+    });
+
+    it("compte les inconnus même quand l'envoi ne contenait aucun repère", async () => {
+      await two();
+      await source("Rien de personnel ici.", "Rien de personnel");
+      await copy();
+      await respond("Voir PERSONNE_099.");
+      await waitSummary("aucun repère");
+      assert.match(await s.evaluate<string>(text(line)), /1 inconnu/);
+    });
+  },
+);

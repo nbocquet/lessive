@@ -5,12 +5,8 @@
  * qu'à l'affichage (nœuds de texte) et à la copie, jamais à un journal (R5). Les
  * listes de jetons laissés tels quels ne portent que des pseudonymes.
  */
-import {
-  restoredForm,
-  type ReidentifyResult,
-  type Session,
-  type TokenBalance,
-} from "../../core/index.ts";
+import type { ReidentifyResult, TokenBalance } from "../../core/index.ts";
+import type { SentSnapshot, SentToken } from "../sent-tokens.ts";
 
 export interface PreviewSegment {
   text: string;
@@ -93,23 +89,34 @@ export interface BalanceView {
   /** La ligne de bilan, sans valeur d'origine. */
   summary: string;
   /**
-   * Repères disparus et leur valeur, pour l'affichage seulement (R5) ; `value` absent si le repère
-   * ne désigne plus une seule entrée de la table.
+   * Repères disparus et leur valeur au moment de l'envoi, pour l'affichage seulement (R5) ;
+   * `value` absent si le repère ne désignait alors pas une seule entrée de la table.
    */
-  missing: { pseudonym: string; value?: string }[];
+  missing: SentToken[];
 }
 
 export const BALANCE_UNAVAILABLE =
   "Bilan des repères non disponible : le texte envoyé à l'assistant n'est pas connu (rien de copié ni de téléchargé depuis l'ouverture de la page ou de la table).";
 
-/** Met en mots le bilan ; `balance` à `null` : texte envoyé inconnu, aucun disparu annoncé. */
-export function prepareBalance(balance: TokenBalance | null, session: Session): BalanceView {
-  if (!balance) return { summary: BALANCE_UNAVAILABLE, missing: [] };
+export const BALANCE_UNCERTAIN =
+  "Bilan des repères non disponible : impossible de savoir ce qui a été envoyé à l'assistant (copies partielles successives, ou sélection illisible). Le bouton « Copier le texte pour l'IA » le rétablit.";
+
+const LEAD = "Bilan du dernier texte copié ou téléchargé";
+
+/** Met en mots le bilan ; sans envoi connu et sûr, aucun disparu n'est annoncé. */
+export function prepareBalance(
+  balance: TokenBalance | null,
+  sent: SentSnapshot | null,
+): BalanceView {
+  if (sent?.uncertain) return { summary: BALANCE_UNCERTAIN, missing: [] };
+  if (!balance || !sent) return { summary: BALANCE_UNAVAILABLE, missing: [] };
+  const unknown =
+    balance.unknown.length > 0
+      ? countLabel(balance.unknown.length, "inconnu", "inconnus")
+      : undefined;
   if (balance.sent.length === 0) {
-    return {
-      summary: "Le dernier texte copié ou téléchargé ne contenait aucun repère.",
-      missing: [],
-    };
+    const extra = unknown ? `, ${unknown} dans la réponse` : "";
+    return { summary: `${LEAD} : il ne contenait aucun repère${extra}.`, missing: [] };
   }
   const parts = [
     countLabel(balance.sent.length, "repère envoyé", "repères envoyés"),
@@ -119,20 +126,19 @@ export function prepareBalance(balance: TokenBalance | null, session: Session): 
     const n = countLabel(balance.deformed.length, "déformé", "déformés");
     parts.push(`${n} (${balance.deformed.join(", ")})`);
   }
+  if (balance.glued.length > 0) {
+    const n = countLabel(balance.glued.length, "collé", "collés");
+    parts.push(`${n} à un autre mot, à vérifier (${balance.glued.join(", ")})`);
+  }
   parts.push(
     balance.missing.length === 0
       ? "aucun disparu"
       : countLabel(balance.missing.length, "disparu", "disparus"),
   );
-  if (balance.unknown.length > 0) {
-    parts.push(countLabel(balance.unknown.length, "inconnu", "inconnus"));
-  }
+  if (unknown) parts.push(unknown);
+  const values = new Map(sent.tokens.map((t) => [t.pseudonym, t]));
   return {
-    summary: `Bilan : ${parts.join(", ")}.`,
-    missing: balance.missing.map((pseudonym) => {
-      const entity = session.byPseudonym(pseudonym);
-      const value = entity && restoredForm(entity);
-      return value === undefined ? { pseudonym } : { pseudonym, value };
-    }),
+    summary: `${LEAD} : ${parts.join(", ")}.`,
+    missing: balance.missing.map((pseudonym) => values.get(pseudonym) ?? { pseudonym }),
   };
 }

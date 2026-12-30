@@ -31,6 +31,7 @@ import {
   createSession,
   findPseudonymsInOriginal,
   reidentify,
+  restoredForm,
   sentPseudonyms,
   tokenBalance,
   transform,
@@ -68,6 +69,7 @@ import {
 } from "./model-store.ts";
 import { fetchBundledModel, probeBundledModel, type BundledManifest } from "./bundled-model.ts";
 import { loadBundledRegistry } from "./packs.ts";
+import { nextSent, uncertainSend, type SentSnapshot } from "./sent-tokens.ts";
 import { remapCorrections } from "./remap-corrections.ts";
 import { applyOccurrenceAssignments } from "./occurrence-assignments.ts";
 
@@ -230,10 +232,10 @@ export class AppState {
   sessionRevision = $state(0);
 
   /**
-   * Repères du dernier texte copié ou téléchargé pour l'assistant (#96), `null` s'il n'est pas
-   * connu. En mémoire seulement : ni stocké, ni ajouté à la table exportée.
+   * Dernier envoi à l'assistant (#96), `null` tant que rien n'est parti. Contient des valeurs
+   * d'origine : en mémoire seulement, oublié avec la session (voir `sent-tokens.ts`).
    */
-  sentTokens = $state.raw<readonly string[] | null>(null);
+  sent = $state.raw<SentSnapshot | null>(null);
 
   // ---- Dérivés ----
   readonly registry: PackRegistry;
@@ -337,8 +339,9 @@ export class AppState {
   /** Bilan des repères de la réponse ; `null` sans réponse réidentifiée ou sans texte envoyé connu. */
   balance = $derived.by<TokenBalance | null>(() => {
     const result = this.reidentification;
-    if (!result || this.sentTokens === null) return null;
-    return tokenBalance(this.sentTokens, this.llmResponse, result);
+    if (!result || !this.sent || this.sent.uncertain) return null;
+    const sent = this.sent.tokens.map((t) => t.pseudonym);
+    return tokenBalance(sent, this.llmResponse, result);
   });
 
   readonly #given: AnalysisService | undefined;
@@ -348,6 +351,8 @@ export class AppState {
   #service: AnalysisService | undefined;
   #job: AnalysisJob | null = null;
   #runId = 0;
+  /** Change à chaque nouveau texte source : distingue les documents copiés. */
+  #document = 0;
   /** Un modèle choisi ou déjà utilisé ne doit pas disparaître par un repli implicite. */
   #modelExpected = false;
 
@@ -389,6 +394,7 @@ export class AppState {
     if (text === this.text) return;
     this.#cancelScheduled();
     this.#abortRun();
+    this.#document++;
     this.text = text;
     this.analysis = null;
     this.analysisStatus = "idle";
@@ -975,7 +981,7 @@ export class AppState {
    */
   newSession(): void {
     this.corrections = { ...this.corrections, entityAssignments: {} };
-    this.sentTokens = null;
+    this.sent = null;
     this.session = createSession();
     this.sessionRevision++;
     this.#invalidateOutput();
@@ -984,7 +990,7 @@ export class AppState {
   /** Remplace la session (import chiffré, T5.5). Efface texte transformé et validation. */
   replaceSession(session: Session): void {
     if (session !== this.session) {
-      this.sentTokens = null;
+      this.sent = null;
       this.corrections = { ...this.corrections, entityAssignments: {} };
     }
     this.session = session;
@@ -994,11 +1000,34 @@ export class AppState {
 
   /**
    * À appeler quand `result` est réellement parti (copie ou téléchargement), avec la session qui
-   * l'a produit : une session remplacée entre-temps n'est pas retenue.
+   * l'a produit : une session remplacée entre-temps n'est pas retenue. `range` : partie de
+   * `result.text` copiée à la main ; absent, le texte entier est parti.
    */
-  noteSent(result: TransformResult, session: Session | null): void {
+  noteSent(
+    result: TransformResult,
+    session: Session | null,
+    range?: { start: number; end: number },
+  ): void {
     if (session !== this.session) return;
-    this.sentTokens = session ? sentPseudonyms(result, session) : [];
+    const all = session ? sentPseudonyms(result, session) : [];
+    const picked = session && range ? sentPseudonyms(result, session, range) : all;
+    const copied = range ? result.text.slice(range.start, range.end).trim() : result.text.trim();
+    const tokens = picked.map((pseudonym) => {
+      const entity = session?.byPseudonym(pseudonym);
+      const value = entity && restoredForm(entity);
+      return value === undefined ? { pseudonym } : { pseudonym, value };
+    });
+    this.sent = nextSent(this.sent, {
+      tokens,
+      complete: copied === result.text.trim() || (all.length > 0 && picked.length === all.length),
+      word: !/\s/.test(copied),
+      document: this.#document,
+    });
+  }
+
+  /** Une copie a eu lieu sans qu'on puisse lire ce qu'elle contient : plus de bilan. */
+  noteUnreadableCopy(): void {
+    this.sent = uncertainSend(this.#document);
   }
 
   // ======================================================================
@@ -1018,6 +1047,7 @@ export class AppState {
   reset(): void {
     this.#cancelScheduled();
     this.#abortRun();
+    this.#document++;
     this.text = "";
     this.analysis = null;
     this.analysisStatus = "idle";

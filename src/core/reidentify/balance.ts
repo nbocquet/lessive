@@ -1,5 +1,5 @@
 /**
- * Bilan des repères au retour (#96) : envoyés, retrouvés, déformés, disparus, inconnus.
+ * Bilan des repères au retour (#96) : envoyés, retrouvés, déformés, collés, disparus, inconnus.
  * Fonctions pures : seuls des pseudonymes entrent et sortent, jamais une valeur d'origine (R5).
  */
 import type { Session, TransformResult } from "../types/index.ts";
@@ -14,6 +14,8 @@ export interface TokenBalance {
   found: string[];
   /** Envoyés présents seulement sous une forme déformée non reconnue. */
   deformed: string[];
+  /** Envoyés présents seulement collés à un autre mot (`HYPERPERSONNE_001`) : à vérifier. */
+  glued: string[];
   /** Envoyés absents de la réponse, les personnes en premier. */
   missing: string[];
   /** Repères de la réponse absents de la session. */
@@ -23,15 +25,21 @@ export interface TokenBalance {
 /**
  * Repères distincts d'un texte transformé, à retenir au moment où il est envoyé. `result` ne
  * comprend pas la consigne pour l'IA, dont les exemples ne sont pas des repères envoyés.
+ * `range` (UTF-16, dans `result.text`) limite aux repères entiers d'une sélection copiée.
  * Les repères du texte d'origine qui ne désignent rien dans la session sont écartés.
  */
-export function sentPseudonyms(result: TransformResult, session: Session): string[] {
+export function sentPseudonyms(
+  result: TransformResult,
+  session: Session,
+  range: { start: number; end: number } = { start: 0, end: result.text.length },
+): string[] {
+  const inside = (start: number, end: number) => start >= range.start && end <= range.end;
   const written = result.applied
-    .filter((a) => a.operator === "pseudonymize")
+    .filter((a) => a.operator === "pseudonymize" && inside(a.outputStart, a.outputEnd))
     .map((a) => a.replacement);
   // Repères déjà dans le texte collé et attribués par la session : remplacés au retour aussi.
   const carried = findTokens(result.text, session)
-    .filter((m) => m.status === "known" || m.status === "ambiguous")
+    .filter((m) => (m.status === "known" || m.status === "ambiguous") && inside(m.start, m.end))
     .map((m) => m.canonical);
   return [...new Set([...written, ...carried])];
 }
@@ -57,14 +65,15 @@ export function tokenBalance(
   const distinct = [...new Set(sent)];
   const found: string[] = [];
   const deformed: string[] = [];
+  const glued: string[] = [];
   const missing: string[] = [];
   for (const pseudonym of distinct) {
     if (recognized.has(pseudonym)) found.push(pseudonym);
     else if (suspect.has(pseudonym)) deformed.push(pseudonym);
-    // Recopié à l'identique mais collé à un mot : non remplacé, pourtant bien là.
-    else if (new RegExp(`${pseudonym}(?!\\d)`).test(response)) found.push(pseudonym);
+    // Écrit à l'identique mais collé à un mot : ni reconnu, ni à coup sûr disparu.
+    else if (new RegExp(`${pseudonym}(?!\\d)`, "i").test(response)) glued.push(pseudonym);
     else missing.push(pseudonym);
   }
   missing.sort((a, b) => Number(isPerson(b)) - Number(isPerson(a)));
-  return { sent: distinct, found, deformed, missing, unknown: [...names(result.unknown)] };
+  return { sent: distinct, found, deformed, glued, missing, unknown: [...names(result.unknown)] };
 }

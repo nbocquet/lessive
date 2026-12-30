@@ -84,6 +84,27 @@
     fallbackField?.select();
   }
 
+  /** Copie à la main depuis le champ de repli : seule la sélection part (#96). */
+  function onFallbackCopy(event: ClipboardEvent & { currentTarget: HTMLTextAreaElement }): void {
+    const result = app.transformed;
+    // Même condition que les autres sorties : rien ne part d'un résultat non validé ou périmé.
+    if (!app.canCopy || result === null || fallbackText === null) {
+      event.preventDefault();
+      return;
+    }
+    const { value, selectionStart, selectionEnd } = event.currentTarget;
+    if (selectionStart === selectionEnd) return;
+    if (value !== fallbackText) {
+      app.noteUnreadableCopy();
+      return;
+    }
+    // Le champ commence par la consigne, dont les exemples ne sont pas des repères envoyés.
+    const offset = fallbackText.length - result.text.length;
+    const start = Math.max(0, selectionStart - offset);
+    const end = selectionEnd - offset;
+    if (end > start) app.noteSent(result, app.session, { start, end });
+  }
+
   function download(): void {
     const result = app.transformed;
     if (!app.canCopy || result === null) return;
@@ -143,7 +164,7 @@
         rows="8"
         bind:this={fallbackField}
         value={fallbackText}
-        oncopy={() => app.transformed && app.noteSent(app.transformed, app.session)}></textarea>
+        oncopy={onFallbackCopy}></textarea>
     </label>
   {/if}
 </section>

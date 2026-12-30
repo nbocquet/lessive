@@ -20,10 +20,7 @@
   const result = $derived(app.reidentification);
   const preview = $derived(result ? prepareReidentifyPreview(result) : null);
 
-  const balance = $derived.by(() => {
-    void app.sessionRevision;
-    return result && app.session ? prepareBalance(app.balance, app.session) : null;
-  });
+  const balance = $derived(result ? prepareBalance(app.balance, app.sent) : null);
 
   async function copy(): Promise<void> {
     if (!result) return;

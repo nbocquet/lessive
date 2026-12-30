@@ -19,7 +19,14 @@ describe("tokenBalance", () => {
   it("ne trouve aucun disparu dans une réponse complète, variantes comprises", () => {
     const { balance, sent } = setup();
     const b = balance("personne_001, PERSON_002 et [ORGANISATION_001] de nouveau PERSONNE_001.");
-    expect(b).toEqual({ sent, found: sent, deformed: [], missing: [], unknown: [] });
+    expect(b).toEqual({
+      sent,
+      found: sent,
+      deformed: [],
+      glued: [],
+      missing: [],
+      unknown: [],
+    });
   });
 
   it("liste les repères omis, les personnes en premier", () => {
@@ -73,9 +80,12 @@ describe("tokenBalance", () => {
     expect(tokenBalance([b.pseudonym], response, ambiguous).found).toEqual([b.pseudonym]);
   });
 
-  it("tient pour présent un repère recopié mais collé à un mot", () => {
+  it("met à part un repère collé à un mot : ni retrouvé, ni disparu", () => {
     const { balance } = setup();
-    expect(balance("refPERSONNE_001").missing).not.toContain("PERSONNE_001");
+    const b = balance("HYPERPERSONNE_001 et ORGANISATION_001.");
+    expect(b.glued).toEqual(["PERSONNE_001"]);
+    expect(b.found).toEqual(["ORGANISATION_001"]);
+    expect(b.missing).toEqual(["PERSONNE_002"]);
     expect(balance("refPERSONNE_0019").missing).toContain("PERSONNE_001");
   });
 });
@@ -102,5 +112,15 @@ describe("sentPseudonyms", () => {
     expect(sentPseudonyms(result(text, ["PERSONNE_001"]), session)).toEqual(["PERSONNE_001"]);
     expect(sentPseudonyms(result("déjà là : PERSONNE_002"), session)).toEqual(["PERSONNE_002"]);
     expect(sentPseudonyms(result("aucun repère"), session)).toEqual([]);
+  });
+
+  it("limite à une sélection, sans les repères coupés", () => {
+    const { session } = setup();
+    const text = "PERSONNE_001 puis PERSONNE_002.";
+    const r = result(text, ["PERSONNE_001", "PERSONNE_002"]);
+    expect(sentPseudonyms(r, session, { start: 0, end: text.length - 3 })).toEqual([
+      "PERSONNE_001",
+    ]);
+    expect(sentPseudonyms(r, session, { start: 3, end: text.length })).toEqual(["PERSONNE_002"]);
   });
 });

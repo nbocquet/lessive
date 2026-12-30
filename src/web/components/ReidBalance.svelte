@@ -23,8 +23,8 @@
         {#each balance.missing as m (m.pseudonym)}
           <li>
             <code class="token">{m.pseudonym}</code>
-            {#if m.value !== undefined}({m.value}){:else}(rattaché ou séparé depuis l'envoi : voir
-              les correspondances){/if}
+            {#if m.value !== undefined}({m.value}){:else}(sans valeur unique au moment de l'envoi :
+              voir les correspondances){/if}
           </li>
         {/each}
       </ul>

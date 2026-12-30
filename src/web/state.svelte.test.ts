@@ -1021,7 +1021,7 @@ describe("bilan des repères : le texte envoyé (#96)", () => {
     const session = app.session;
     app.noteSent(result, session);
     app.replaceSession(session!);
-    expect(app.sentTokens).not.toBeNull();
+    expect(app.sent).not.toBeNull();
     const reopened = createSession();
     reopened.resolve("jean.test@example.org", "EMAIL");
     app.replaceSession(reopened);
@@ -1030,8 +1030,39 @@ describe("bilan des repères : le texte envoyé (#96)", () => {
     expect(app.balance).toBeNull();
     // Une copie qui aboutit après le remplacement ne fait pas revenir l'ancien texte.
     app.noteSent(result, session);
-    expect(app.sentTokens).toBeNull();
+    expect(app.sent).toBeNull();
     app.newSession();
-    expect(app.sentTokens).toBeNull();
+    expect(app.sent).toBeNull();
+  });
+});
+
+describe("bilan des repères : valeurs retenues à l'envoi (#96)", () => {
+  it("ne relit pas la table après une fusion ou une séparation", async () => {
+    const { service, calls } = fakeService();
+    const app = new AppState({ service });
+    app.setText("Alexandra Fictive et Bob Exemple.");
+    const p = app.analyze();
+    calls[0]!.resolve({
+      detections: [
+        det("d1", 0, 17, { entityType: "PERSON" }),
+        det("d2", 21, 32, { entityType: "PERSON" }),
+      ],
+      discarded: [],
+      warnings: [],
+    });
+    await p;
+    app.setMode("pseudonymization");
+    app.noteSent(app.refreshTransform()!, app.session);
+    const values = () => app.sent!.tokens.map((t) => t.value);
+    expect(values()).toEqual(["Alexandra Fictive", "Bob Exemple"]);
+    const [a, b] = app.session!.entities();
+    app.session!.merge(a!.id, b!.id);
+    app.replaceSession(app.session!);
+    expect(values()).toEqual(["Alexandra Fictive", "Bob Exemple"]);
+    app.session!.split(a!.id, "Alexandra Fictive");
+    app.replaceSession(app.session!);
+    expect(values()).toEqual(["Alexandra Fictive", "Bob Exemple"]);
+    app.newSession();
+    expect(app.sent).toBeNull();
   });
 });
