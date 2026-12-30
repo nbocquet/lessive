@@ -970,3 +970,68 @@ describe("AppState : analyse automatique (#38)", () => {
     app.dispose();
   });
 });
+
+describe("bilan des repères : le texte envoyé (#96)", () => {
+  async function pseudonymized() {
+    const { app, calls } = await analyzed();
+    app.setMode("pseudonymization");
+    const result = app.refreshTransform()!;
+    return { app, calls, result };
+  }
+
+  it("n'est pas connu tant que rien n'est parti", async () => {
+    const { app } = await pseudonymized();
+    app.setLlmResponse("EMAIL_001");
+    expect(app.reidentification).not.toBeNull();
+    expect(app.balance).toBeNull();
+  });
+
+  it("reste celui de la dernière copie quand le résultat change sans être recopié", async () => {
+    const { app, result } = await pseudonymized();
+    app.noteSent(result, app.session);
+    app.removeDetection("d2");
+    app.refreshTransform();
+    app.setLlmResponse("EMAIL_001");
+    expect(app.balance?.sent).toEqual(["EMAIL_001", "EMAIL_002"]);
+    expect(app.balance?.missing).toEqual(["EMAIL_002"]);
+    app.noteSent(app.transformed!, app.session);
+    expect(app.balance?.sent).toEqual(["EMAIL_001"]);
+    expect(app.balance?.missing).toEqual([]);
+  });
+
+  it("porte sur le second document après sa copie, pas sur toute la session", async () => {
+    const { app, calls, result } = await pseudonymized();
+    app.noteSent(result, app.session);
+    app.reset();
+    app.setText("Écrire à paul.test@example.org.");
+    const p = app.analyze();
+    calls[1]!.resolve({ detections: [det("d1", 9, 30)], discarded: [], warnings: [] });
+    await p;
+    const second = app.refreshTransform()!;
+    app.setLlmResponse("EMAIL_003");
+    // Second document pas encore copié : l'instantané reste celui du premier.
+    expect(app.balance?.sent).toEqual(["EMAIL_001", "EMAIL_002"]);
+    app.noteSent(second, app.session);
+    expect(app.balance?.sent).toEqual(["EMAIL_003"]);
+    expect(app.balance?.missing).toEqual([]);
+  });
+
+  it("est oublié quand la session est remplacée, pas quand elle est corrigée en place", async () => {
+    const { app, result } = await pseudonymized();
+    const session = app.session;
+    app.noteSent(result, session);
+    app.replaceSession(session!);
+    expect(app.sentTokens).not.toBeNull();
+    const reopened = createSession();
+    reopened.resolve("jean.test@example.org", "EMAIL");
+    app.replaceSession(reopened);
+    app.setLlmResponse("rien");
+    expect(app.reidentification).not.toBeNull();
+    expect(app.balance).toBeNull();
+    // Une copie qui aboutit après le remplacement ne fait pas revenir l'ancien texte.
+    app.noteSent(result, session);
+    expect(app.sentTokens).toBeNull();
+    app.newSession();
+    expect(app.sentTokens).toBeNull();
+  });
+});

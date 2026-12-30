@@ -31,9 +31,12 @@ import {
   createSession,
   findPseudonymsInOriginal,
   reidentify,
+  sentPseudonyms,
+  tokenBalance,
   transform,
   type AnalysisResult,
   type ReidentifyResult,
+  type TokenBalance,
   type Detection,
   type EntityType,
   type Language,
@@ -226,6 +229,12 @@ export class AppState {
    */
   sessionRevision = $state(0);
 
+  /**
+   * Repères du dernier texte copié ou téléchargé pour l'assistant (#96), `null` s'il n'est pas
+   * connu. En mémoire seulement : ni stocké, ni ajouté à la table exportée.
+   */
+  sentTokens = $state.raw<readonly string[] | null>(null);
+
   // ---- Dérivés ----
   readonly registry: PackRegistry;
 
@@ -323,6 +332,13 @@ export class AppState {
     if (!session || this.llmResponse.trim().length === 0) return null;
     if (session.entities().length === 0) return null;
     return reidentify(this.llmResponse, session);
+  });
+
+  /** Bilan des repères de la réponse ; `null` sans réponse réidentifiée ou sans texte envoyé connu. */
+  balance = $derived.by<TokenBalance | null>(() => {
+    const result = this.reidentification;
+    if (!result || this.sentTokens === null) return null;
+    return tokenBalance(this.sentTokens, this.llmResponse, result);
   });
 
   readonly #given: AnalysisService | undefined;
@@ -959,6 +975,7 @@ export class AppState {
    */
   newSession(): void {
     this.corrections = { ...this.corrections, entityAssignments: {} };
+    this.sentTokens = null;
     this.session = createSession();
     this.sessionRevision++;
     this.#invalidateOutput();
@@ -967,11 +984,21 @@ export class AppState {
   /** Remplace la session (import chiffré, T5.5). Efface texte transformé et validation. */
   replaceSession(session: Session): void {
     if (session !== this.session) {
+      this.sentTokens = null;
       this.corrections = { ...this.corrections, entityAssignments: {} };
     }
     this.session = session;
     this.sessionRevision++;
     this.#invalidateOutput();
+  }
+
+  /**
+   * À appeler quand `result` est réellement parti (copie ou téléchargement), avec la session qui
+   * l'a produit : une session remplacée entre-temps n'est pas retenue.
+   */
+  noteSent(result: TransformResult, session: Session | null): void {
+    if (session !== this.session) return;
+    this.sentTokens = session ? sentPseudonyms(result, session) : [];
   }
 
   // ======================================================================

@@ -62,7 +62,10 @@
       return;
     }
     const text = buildCopyText(result.text, { withNotice, language });
+    const session = app.session;
     const copied = await copyToClipboard(text);
+    // Le texte est parti, même si le résultat a changé entre-temps.
+    if (copied) app.noteSent(result, session);
     // Le navigateur peut répondre après une modification du résultat ou le retrait de la validation.
     if (app.transformed !== result || !app.canCopy) return;
     if (copied) {
@@ -85,6 +88,7 @@
     const result = app.transformed;
     if (!app.canCopy || result === null) return;
     downloadTextFile(resultFileName(), result.text);
+    app.noteSent(result, app.session);
     message = "Fichier du résultat téléchargé (aucun envoi : tout reste dans ce navigateur).";
   }
 </script>
@@ -134,7 +138,12 @@
   {#if fallbackText !== null}
     <label class="fallback">
       <span class="visually-hidden">Texte à copier</span>
-      <textarea readonly rows="8" bind:this={fallbackField} value={fallbackText}></textarea>
+      <textarea
+        readonly
+        rows="8"
+        bind:this={fallbackField}
+        value={fallbackText}
+        oncopy={() => app.transformed && app.noteSent(app.transformed, app.session)}></textarea>
     </label>
   {/if}
 </section>

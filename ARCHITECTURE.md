@@ -66,7 +66,7 @@ Ensuite, hors de l'analyseur :
 
 - **Transformation** (`core/transform`) : applique un plan (mode, opérateur par défaut, exceptions par détection). Quatre opérateurs : `pseudonymize` (`PERSONNE_001`), `categorize` (`[PERSONNE]`), `mask` (astérisques), `suppress`. Le texte est reconstruit à partir des positions de l'original.
 - **Session** (`core/mapping`) : table de correspondance. La résolution d'entités rattache les variantes d'un nom (titre, initiale, prénom seul) à une même entité, marque les cas incertains « à vérifier », et permet fusion et scission manuelles. Le format des pseudonymes n'est défini qu'à un endroit, `mapping/pseudonym.ts`.
-- **Réidentification** (`core/reidentify`) : analyseur tolérant des repères (casse, séparateur, zéros, type traduit, possessif, repère coupé) ; les repères inconnus sont laissés tels quels et signalés. Un repère déjà écrit dans le texte d'origine est réservé par `transform` (jamais attribué, jamais remplacé au retour) ; une forme déformée non reconnue est signalée sans être remplacée.
+- **Réidentification** (`core/reidentify`) : analyseur tolérant des repères (casse, séparateur, zéros, type traduit, possessif, repère coupé) ; les repères inconnus sont laissés tels quels et signalés. Un repère déjà écrit dans le texte d'origine est réservé par `transform` (jamais attribué, jamais remplacé au retour) ; une forme déformée non reconnue est signalée sans être remplacée. Le bilan du retour (`balance.ts`) compare les repères du dernier texte envoyé, gardés en mémoire par l'état de l'interface, à ceux de la réponse ; il ne manipule que des pseudonymes.
 - **Export chiffré** (`core/crypto`) : PBKDF2-SHA-256 puis AES-256-GCM par WebCrypto, format versionné `lessive-mapping`.
 
 ## Rôle des dossiers

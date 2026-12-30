@@ -115,7 +115,7 @@ Le parcours :
 2. **Vérifier** les détections surlignées : ajouter ce qui manque (toutes les occurrences sont traitées), retirer ce qui est détecté à tort. Les noms qui pourraient désigner la même personne sont signalés « à vérifier ».
 3. **Copier le texte pour l'IA** : la consigne incluse par défaut demande à l'assistant de recopier les repères tels quels.
 4. **Coller la réponse** de l'assistant dans Lessive.
-5. **Remettre les noms** : les repères sont remplacés par les valeurs d'origine ; un repère inconnu ou déformé est signalé, jamais remplacé sans votre action.
+5. **Remettre les noms** : les repères sont remplacés par les valeurs d'origine ; un repère inconnu ou déformé est signalé, jamais remplacé sans votre action. Un bilan liste les repères envoyés que la réponse ne reprend plus.
 
 La table des correspondances (qui est `PERSONNE_001` ?) ne vit qu'en mémoire : recharger la page l'efface. Un export chiffré par phrase de passe permet de la conserver ; sans la phrase, le fichier est inutilisable.
 

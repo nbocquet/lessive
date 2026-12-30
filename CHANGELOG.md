@@ -4,6 +4,10 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ## [Non publié]
 
+### Ajouté
+
+- **Bilan des repères au retour** : au-dessus de la réponse restituée, les repères envoyés, retrouvés, déformés, disparus et inconnus. Les disparus sont listés avec leur valeur d'origine, les personnes en premier. Il porte sur le dernier texte copié ou téléchargé, gardé en mémoire seulement (#96).
+
 ## [0.3.0] — 2026-12-29
 
 Cette version masque mieux les noms et les identifiants, rend le retour des vraies valeurs plus prudent et ajoute des règles personnalisées dans le navigateur.

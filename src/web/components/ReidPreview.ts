@@ -5,7 +5,12 @@
  * qu'à l'affichage (nœuds de texte) et à la copie, jamais à un journal (R5). Les
  * listes de jetons laissés tels quels ne portent que des pseudonymes.
  */
-import type { ReidentifyResult } from "../../core/index.ts";
+import {
+  restoredForm,
+  type ReidentifyResult,
+  type Session,
+  type TokenBalance,
+} from "../../core/index.ts";
 
 export interface PreviewSegment {
   text: string;
@@ -82,4 +87,52 @@ export function prepareReidentifyPreview(result: ReidentifyResult): ReidPreview 
 /** Libellé de compteur au singulier ou au pluriel. */
 export function countLabel(n: number, one: string, many: string): string {
   return n === 1 ? `1 ${one}` : `${n} ${many}`;
+}
+
+export interface BalanceView {
+  /** La ligne de bilan, sans valeur d'origine. */
+  summary: string;
+  /**
+   * Repères disparus et leur valeur, pour l'affichage seulement (R5) ; `value` absent si le repère
+   * ne désigne plus une seule entrée de la table.
+   */
+  missing: { pseudonym: string; value?: string }[];
+}
+
+export const BALANCE_UNAVAILABLE =
+  "Bilan des repères non disponible : le texte envoyé à l'assistant n'est pas connu (rien de copié ni de téléchargé depuis l'ouverture de la page ou de la table).";
+
+/** Met en mots le bilan ; `balance` à `null` : texte envoyé inconnu, aucun disparu annoncé. */
+export function prepareBalance(balance: TokenBalance | null, session: Session): BalanceView {
+  if (!balance) return { summary: BALANCE_UNAVAILABLE, missing: [] };
+  if (balance.sent.length === 0) {
+    return {
+      summary: "Le dernier texte copié ou téléchargé ne contenait aucun repère.",
+      missing: [],
+    };
+  }
+  const parts = [
+    countLabel(balance.sent.length, "repère envoyé", "repères envoyés"),
+    countLabel(balance.found.length, "retrouvé", "retrouvés"),
+  ];
+  if (balance.deformed.length > 0) {
+    const n = countLabel(balance.deformed.length, "déformé", "déformés");
+    parts.push(`${n} (${balance.deformed.join(", ")})`);
+  }
+  parts.push(
+    balance.missing.length === 0
+      ? "aucun disparu"
+      : countLabel(balance.missing.length, "disparu", "disparus"),
+  );
+  if (balance.unknown.length > 0) {
+    parts.push(countLabel(balance.unknown.length, "inconnu", "inconnus"));
+  }
+  return {
+    summary: `Bilan : ${parts.join(", ")}.`,
+    missing: balance.missing.map((pseudonym) => {
+      const entity = session.byPseudonym(pseudonym);
+      const value = entity && restoredForm(entity);
+      return value === undefined ? { pseudonym } : { pseudonym, value };
+    }),
+  };
 }
