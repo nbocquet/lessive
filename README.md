@@ -189,7 +189,7 @@ npm run preview                        # le site tel qu'il sera servi
 
 ### État du projet
 
-Version **0.3.0**. Le parcours complet, les packs Suisse et France, le modèle fourni, l'export chiffré, le fonctionnement hors ligne et le CLI (`wash`, `tidy`, `clean`) sont en place et testés. Les retours de tests sont les bienvenus : [signaler un bogue ou une détection manquée](https://github.com/nbocquet/lessive/issues/new/choose), avec des exemples inventés uniquement. Aucune relecture de sécurité indépendante n'a encore été faite : pour des données réellement sensibles, suivez les règles de votre organisation.
+Version **0.4.0**. Le parcours complet, les packs Suisse et France, le modèle fourni, l'export chiffré, le fonctionnement hors ligne et le CLI (`wash`, `tidy`, `clean`) sont en place et testés. Les retours de tests sont les bienvenus : [signaler un bogue ou une détection manquée](https://github.com/nbocquet/lessive/issues/new/choose), avec des exemples inventés uniquement. Aucune relecture de sécurité indépendante n'a encore été faite : pour des données réellement sensibles, suivez les règles de votre organisation.
 
 ### Licence et attributions
 

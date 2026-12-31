@@ -95,7 +95,7 @@ Quotas indicatifs de GitHub Pages : site de 1 Go au plus, environ 100 Go de band
 Dans tous les cas, commencez par vérifier ce qui est publié (adaptez `TAG`) :
 
 ```bash
-TAG=v0.3.0
+TAG=v0.4.0
 git fetch origin --tags
 git rev-parse "$TAG^{commit}"                 # doit être le commit de fusion de la version
 git show "$TAG:package.json" | grep '"version"'
