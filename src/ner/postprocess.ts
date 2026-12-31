@@ -55,6 +55,8 @@ export interface RawToken {
   score: number;
   /** Position du jeton dans la séquence ; les jetons écartés (`O`) laissent un trou. */
   index: number;
+  /** Position dans le texte, seulement si elle est certaine (voir `anchorTokens`). */
+  start?: number;
 }
 
 /** Groupe de jetons contigus formant une entité candidate. */
@@ -73,6 +75,8 @@ export interface TokenGroup {
   /** `index` du premier et du dernier jeton ; absents, le groupe n'est jamais complété d'une lettre. */
   first?: number;
   last?: number;
+  /** Position du premier jeton dans le texte, seulement si elle est certaine. */
+  start?: number;
 }
 
 /**
@@ -94,6 +98,7 @@ export function groupRawTokens(tokens: readonly RawToken[]): TokenGroup[] {
     scores: number[];
     first: number;
     last: number;
+    start: number | undefined;
   }
   const groups: Acc[] = [];
   let prevIndex: number | null = null;
@@ -123,6 +128,7 @@ export function groupRawTokens(tokens: readonly RawToken[]): TokenGroup[] {
         scores: [t.score],
         first: t.index,
         last: t.index,
+        start: t.start,
       };
       groups.push(current);
     }
@@ -135,6 +141,7 @@ export function groupRawTokens(tokens: readonly RawToken[]): TokenGroup[] {
     score: g.scores.reduce((a, b) => a + b, 0) / g.scores.length,
     first: g.first,
     last: g.last,
+    ...(g.start === undefined ? {} : { start: g.start }),
   }));
 }
 
@@ -299,6 +306,49 @@ const UNKNOWN_AFTER = new RegExp(`^${UNKNOWN}(?![\\p{L}\\p{N}\\p{M}])`, "u");
 /** Fenêtre de recherche des lettres inconnues en bord de mot. */
 const UNKNOWN_LOOK = 12;
 
+/** Texte sauté après un jeton inconnu : aucun caractère ASCII, sinon la position n'est pas sûre. */
+const NO_ASCII = /^[^\p{ASCII}]*$/u;
+
+/**
+ * Position réelle des jetons (#98). `pieces` est le texte décodé de chaque jeton du segment, vide
+ * pour un jeton spécial ou inconnu. Les morceaux sont relus bout à bout sur la copie normalisée ; un
+ * écart n'est admis qu'après un jeton vide, et sans caractère ASCII. À la moindre discordance, les
+ * jetons sont rendus sans position : `locateGroups` couvre alors toutes les occurrences possibles.
+ */
+export function anchorTokens(
+  text: string,
+  tokens: readonly RawToken[],
+  pieces: readonly string[],
+): readonly RawToken[] {
+  const { norm, startMap, endMap } = foldForSearch(text);
+  const starts: (number | undefined)[] = [];
+  let at = 0;
+  let gap = false;
+  for (const piece of pieces) {
+    const needle = foldForSearch(piece.replace(/^##|^▁/u, "")).norm;
+    if (needle === "") {
+      gap = true;
+      starts.push(undefined);
+      continue;
+    }
+    const found = gap ? norm.indexOf(needle, at) : norm.startsWith(needle, at) ? at : -1;
+    if (found === -1) return tokens;
+    const from = at === 0 ? 0 : (endMap[at - 1] as number);
+    if (found > at && !NO_ASCII.test(text.slice(from, startMap[found]).replace(/\s/gu, ""))) {
+      return tokens;
+    }
+    starts.push(startMap[found] as number);
+    at = found + needle.length;
+    gap = false;
+  }
+  if (at < norm.length && !NO_ASCII.test(norm.slice(at))) return tokens;
+  if (tokens.some((t) => t.word !== pieces[t.index])) return tokens;
+  return tokens.map((t) => {
+    const start = starts[t.index];
+    return start === undefined ? t : { ...t, start };
+  });
+}
+
 /**
  * Lettres inconnues du modèle (#98). CamemBERT n'a pas de jeton pour « ü », « ö » ou « È » ;
  * Transformers.js saute le jeton inconnu : « Müller » arrive en deux groupes, « M » et « ller »,
@@ -390,52 +440,100 @@ function bridgeUnknownLetters(
  * écarté et compté dans `unlocated`, plutôt que de couper le mot. Un groupe qui couvre un saut de
  * ligne du texte original est recoupé à ce saut : deux personnes de part et d'autre d'un paragraphe
  * ne forment pas une seule entité. Un mot à trait d'union renvoyé à la ligne (« Jean-⏎Pierre ») n'est pas recoupé.
- * Un mot coupé par une lettre que le modèle ne connaît pas est recomposé (`bridgeUnknownLetters`).
+ *
+ * Un mot coupé par une lettre que le modèle ne connaît pas est recomposé (`bridgeUnknownLetters`),
+ * en plus et jamais à la place : dans « Le code Ådelval est valide. Delval signe. », le morceau
+ * « delval » peut venir des deux mots. Une première recherche ne retient que des mots entiers. Une
+ * seconde admet les mots recomposés, à la position réelle du jeton si elle est certaine
+ * (`anchorTokens`), sinon à la première possible. Les deux résultats sont réunis (`addSpans`) : dans
+ * le doute, les deux occurrences sont couvertes.
  *
  * Tous les groupes, même ceux d'un type ignoré (MISC…), sont localisés pour faire avancer le curseur :
  * sans cela, un « Marc » ignoré ferait attribuer au « Marc » suivant la position du premier.
  */
 export function locateGroups(text: string, groups: readonly TokenGroup[]): LocateResult {
+  if (groups.length === 0) return { spans: [], unlocated: 0 };
+  const folded = foldForSearch(text);
+  const whole = searchGroups(text, folded, groups, false);
+  // Sans lettre non ASCII, rien à recomposer.
+  const bridged = /[^\p{ASCII}]/u.test(text) ? searchGroups(text, folded, groups, true) : whole;
+  const unlocated = groups.filter(
+    (g, i) => mapLabel(g.label) !== null && !whole.located.has(i) && !bridged.located.has(i),
+  ).length;
+  return {
+    spans: bridged === whole ? whole.spans : addSpans(whole.spans, bridged.spans),
+    unlocated,
+  };
+}
+
+/**
+ * Réunit deux jeux de positions sans rien retirer au premier. Deux intervalles de même type qui se
+ * chevauchent n'en font qu'un ; un ajout d'un autre type n'est gardé que s'il contient en entier
+ * ceux qu'il chevauche, sinon le dédoublonnage pourrait découvrir une partie du premier.
+ */
+function addSpans(base: readonly NerSpan[], added: readonly NerSpan[]): NerSpan[] {
+  let out = [...base];
+  for (const extra of added) {
+    const touching = out.filter((s) => s.start < extra.end && extra.start < s.end);
+    const covers = (s: NerSpan) => extra.start <= s.start && extra.end >= s.end;
+    if (touching.some((s) => s.entityType !== extra.entityType && !covers(s))) continue;
+    const same = touching.filter((s) => s.entityType === extra.entityType);
+    out = out.filter((s) => !same.includes(s));
+    out.push({
+      ...extra,
+      start: Math.min(extra.start, ...same.map((s) => s.start)),
+      end: Math.max(extra.end, ...same.map((s) => s.end)),
+      score: Math.max(extra.score, ...same.map((s) => s.score)),
+    });
+  }
+  return out.sort((a, b) => a.start - b.start || a.end - b.end);
+}
+
+/** Une recherche des groupes dans l'ordre du texte ; `bridge` admet les mots recomposés. */
+function searchGroups(
+  text: string,
+  folded: FoldedSearchText,
+  groups: readonly TokenGroup[],
+  bridge: boolean,
+): { spans: NerSpan[]; located: Set<number> } {
+  const { norm, startMap, endMap } = folded;
   const spans: NerSpan[] = [];
-  let unlocated = 0;
+  /** Indices des groupes retrouvés, seuls ou recomposés. */
+  const located = new Set<number>();
   let cursor = 0;
-  let folded: FoldedSearchText | null = null;
 
   for (let at = 0; at < groups.length; at++) {
     let g = groups[at] as TokenGroup;
     const entityType = mapLabel(g.label);
-    folded ??= foldForSearch(text);
-    const { norm, startMap, endMap } = folded;
     const needle = foldForSearch(g.word).norm;
-    if (needle === "") {
-      if (entityType !== null) unlocated++;
-      continue;
-    }
-    const from = lowerBound(startMap, cursor);
+    if (needle === "") continue;
+    const anchor = bridge ? g.start : undefined;
+    const from = lowerBound(startMap, anchor ?? cursor);
     let found = -1;
     let length = needle.length;
+    let count = 1;
     const aligned = (i: number, n: number): boolean =>
       !isWordChar(text[(startMap[i] as number) - 1]) &&
       !isWordChar(text[extendOverMarks(text, endMap[i + n - 1] as number)]);
     for (let i = norm.indexOf(needle, from); i !== -1; i = norm.indexOf(needle, i + 1)) {
+      if (anchor !== undefined && i !== from) break;
       if (aligned(i, needle.length)) {
         found = i;
         break;
       }
-      const bridged = bridgeUnknownLetters(text, folded, groups, at, i);
+      const bridged = bridge ? bridgeUnknownLetters(text, folded, groups, at, i) : null;
       if (bridged === null) continue;
       const n = foldForSearch(bridged.group.word).norm.length;
       if (!aligned(bridged.found, n)) continue;
       found = bridged.found;
       length = n;
       g = bridged.group;
-      at += bridged.count - 1;
+      count = bridged.count;
       break;
     }
-    if (found === -1) {
-      if (entityType !== null) unlocated++;
-      continue;
-    }
+    if (found === -1) continue;
+    for (let k = 0; k < count; k++) located.add(at + k);
+    at += count - 1;
     cursor = extendOverMarks(text, endMap[found + length - 1] as number);
     if (entityType !== null) {
       for (const [start, end] of splitAtLineBreaks(text, folded, found, g)) {
@@ -443,7 +541,7 @@ export function locateGroups(text: string, groups: readonly TokenGroup[]): Locat
       }
     }
   }
-  return { spans, unlocated };
+  return { spans, located };
 }
 
 // ---------------------------------------------------------------------------
@@ -566,6 +664,8 @@ export interface SegmentedOptions {
    * sans le dire, et les entités qui s'y trouvent seraient perdues.
    */
   countTokens?: (text: string) => number;
+  /** Texte décodé de chaque jeton d'un segment, dans l'ordre : sert à ancrer les jetons. */
+  tokenPieces?: (text: string) => readonly string[];
   /** Jetons acceptés par le modèle en un appel, jetons spéciaux compris (512 pour CamemBERT). */
   maxTokens?: number;
 }
@@ -637,7 +737,7 @@ export async function recognizeSegments(
   classify: Classifier,
   options: SegmentedOptions = {},
 ): Promise<NerSpan[]> {
-  const { signal, minScore = 0, countTokens, maxTokens } = options;
+  const { signal, minScore = 0, countTokens, maxTokens, tokenPieces } = options;
   const all: NerSpan[] = [];
   for (const segment of segmentText(text, options.maxChars, options.overlap)) {
     if (signal?.aborted) throw new AbortError();
@@ -649,7 +749,12 @@ export async function recognizeSegments(
     for (const part of parts) {
       if (signal?.aborted) throw new AbortError();
       if (part.text.trim() === "") continue;
-      const tokens = await classify(part.text);
+      const raw = await classify(part.text);
+      // La position ne sert qu'aux mots recomposés, donc aux textes avec des lettres non ASCII.
+      const tokens =
+        tokenPieces && raw.length > 0 && /[^\p{ASCII}]/u.test(part.text)
+          ? anchorTokens(part.text, raw, tokenPieces(part.text))
+          : raw;
       const { spans } = locateGroups(part.text, groupRawTokens(tokens));
       for (const s of spans) {
         if (s.score < minScore) continue;

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AbortError } from "../core/recognizers/index.ts";
 import {
+  anchorTokens,
   buildDetections,
   createProgressTracker,
   dedupeSpans,
@@ -467,6 +468,140 @@ describe("locateGroups : lettres inconnues du modèle (#98)", () => {
   it("ne réunit pas deux étiquettes différentes", () => {
     const text = "Müller";
     expect(locate(text, [tok("I-PER", "M", 1), tok("I-LOC", "ller", 3)]).spans).toEqual([]);
+  });
+});
+
+describe("locateGroups : mot recomposé et mot entier dans le même texte (#98)", () => {
+  /** Un groupe qui peut venir des deux mots : sans position sûre, les deux doivent être couverts. */
+  const cases: [string, string, string, string[]][] = [
+    ["PER", "Le code Ådelval est valide. Delval signe.", "Delval", ["Ådelval", "Delval"]],
+    ["PER", "Delval signe. Le code Ådelval est valide.", "Delval", ["Delval"]],
+    [
+      "PER",
+      "Le code Évandelbrouck est valide. Vandelbrouck signe.",
+      "Vandelbrouck",
+      ["Évandelbrouck", "Vandelbrouck"],
+    ],
+    ["PER", "Vandelbrouck signe. Le code Évandelbrouck.", "Vandelbrouck", ["Vandelbrouck"]],
+    ["ORG", "Le code Orvalysé est faux. Orvalys a signé.", "Orvalys", ["Orvalysé", "Orvalys"]],
+    ["ORG", "Orvalys a signé. Le code Orvalysé est faux.", "Orvalys", ["Orvalys"]],
+  ];
+  it.each(cases)("%s, position inconnue : %s", (label, text, word, expected) => {
+    const { spans, unlocated } = locateGroups(text, [{ ...group(label, word), first: 4, last: 4 }]);
+    expect(slices(text, spans)).toEqual(expected);
+    expect(unlocated).toBe(0);
+  });
+
+  it.each(["PER", "ORG"])("%s : plusieurs répétitions, aucun mot entier perdu", (label) => {
+    const text = "Ådelval, Delval, Ådelval, Delval, Delval.";
+    for (const n of [1, 2, 3]) {
+      const groups = Array.from({ length: n }, (_, i) => ({
+        ...group(label, "Delval"),
+        first: 3 * i + 1,
+        last: 3 * i + 1,
+      }));
+      const whole = slices(text, locateGroups(text, groups).spans).filter((v) => v === "Delval");
+      expect(whole, `${n} groupes`).toHaveLength(n);
+    }
+  });
+
+  it("position connue : seul le mot visé par le modèle s'ajoute", () => {
+    const text = "Le code Ådelval est valide. Delval signe.";
+    const at = (start: number) =>
+      slices(
+        text,
+        locateGroups(text, [{ ...group("PER", "Delval"), first: 1, last: 1, start }]).spans,
+      );
+    expect(at(text.lastIndexOf("Delval"))).toEqual(["Delval"]);
+    // Le modèle visait le premier : le second, que la recherche ordinaire couvrait, le reste.
+    expect(at(text.indexOf("delval"))).toEqual(["Ådelval", "Delval"]);
+  });
+
+  it("avec les positions, ne couvre jamais moins que la recherche de mots entiers", () => {
+    const words = ["Delval", "Ådelval", "Müller", "ller", "Orvalysé", "Orvalys", "et", "Zoé", "M"];
+    const pieces = ["Delval", "delval", "M", "ller", "Orvalys", "Zoé", "Delval et", "Zo"];
+    let seed = 98;
+    const pick = <T>(list: readonly T[]): T => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return list[Math.floor((seed / 2147483648) * list.length)] as T;
+    };
+    for (let round = 0; round < 3000; round++) {
+      const text = Array.from({ length: 9 }, () => pick(words)).join(" ");
+      let index = 0;
+      const groups = Array.from({ length: 4 }, () => {
+        const first = (index += pick([2, 3]));
+        const start = pick([undefined, pick([...text].map((_, i) => i))]);
+        return {
+          ...group(pick(["PER", "ORG", "MISC"]), pick(pieces)),
+          first,
+          last: first,
+          ...(start === undefined ? {} : { start }),
+        };
+      });
+      // Sans `first` ni `last`, rien n'est recomposé : c'est la recherche d'avant #98.
+      const before = locateGroups(
+        text,
+        groups.map((g) => group(g.label, g.word)),
+      ).spans;
+      const after = dedupeSpans(locateGroups(text, groups).spans);
+      for (const b of dedupeSpans(before)) {
+        for (let i = b.start; i < b.end; i++) {
+          if (text[i] === " ") continue;
+          expect(
+            after.some((a) => a.start <= i && i < a.end),
+            `« ${text} » : ${JSON.stringify(groups)}`,
+          ).toBe(true);
+        }
+      }
+    }
+  });
+});
+
+describe("anchorTokens (#98)", () => {
+  const starts = (text: string, tokens: RawToken[], pieces: string[]) =>
+    anchorTokens(text, tokens, pieces).map((t) => t.start);
+
+  it("donne la position réelle, lettres inconnues et emoji compris", () => {
+    const text = "🎉 Ådelval. Delval";
+    //              <s>, 🎉, « ▁ », Å, del, val, ., Del, val, </s>
+    const pieces = ["", "", "", "", "del", "val", ".", "Del", "val", ""];
+    expect(starts(text, [tok("I-PER", "Del", 7), tok("I-PER", "val", 8)], pieces)).toEqual([
+      12, 15,
+    ]);
+    expect(starts(text, [tok("I-PER", "del", 4)], pieces)).toEqual([4]);
+  });
+
+  it("au moindre doute, ne donne aucune position", () => {
+    const token = tok("I-PER", "Paul", 2);
+    // Texte ASCII sauté, jeton différent, texte restant : la lecture n'est pas sûre.
+    expect(starts("Xavier Paul", [token], ["", "", "Paul"])).toEqual([undefined]);
+    expect(starts("Paul Paul", [token], ["", "Paul", "Marc"])).toEqual([undefined]);
+    expect(starts("é Paul dort", [token], ["", "é", "Paul", ""])).toEqual([undefined]);
+    expect(starts("é Paul", [tok("I-PER", "Marc", 2)], ["", "é", "Paul"])).toEqual([undefined]);
+  });
+
+  it("recognizeSegments s'en sert, et couvre les deux occurrences sans lui", async () => {
+    const text = "Le code Ådelval est valide. Delval signe.";
+    const classify = () => Promise.resolve([tok("I-PER", "Delval", 9)]);
+    const pieces = [
+      "",
+      "Le",
+      "code",
+      "",
+      "",
+      "delval",
+      "est",
+      "valide",
+      ".",
+      "Delval",
+      "signe",
+      ".",
+    ];
+    const values = async (tokenPieces?: () => string[]) =>
+      slices(text, await recognizeSegments(text, classify, tokenPieces ? { tokenPieces } : {}));
+    expect(await values(() => pieces)).toEqual(["Delval"]);
+    expect(await values()).toEqual(["Ådelval", "Delval"]);
+    expect(await values(() => ["illisible"])).toEqual(["Ådelval", "Delval"]);
   });
 });
 

@@ -188,4 +188,15 @@ describe.skipIf(!hasModel)("aucun prénom en clair : CamemBERT local (#98)", () 
     const { text: output } = await pseudonymize(text, engine);
     expect(withoutInitial(output)).toBe(withoutInitial(expected));
   });
+
+  it.each([
+    "Le code Ådelval est valide. Delval signe.",
+    "Delval signe. Le code Ådelval est valide.",
+    "Le code Évandelbrouck est valide. Vandelbrouck signe.",
+    "Le code Orvalysé est invalide. Orvalys a signé.",
+    "Orvalys a signé. Le code Orvalysé est invalide. Orvalys confirme.",
+  ])("un mot voisin plus long ne découvre pas le nom : %s", async (text) => {
+    const { text: output } = await pseudonymize(text, engine);
+    expect(output).not.toMatch(/(?<!\p{L})(?:Delval|Vandelbrouck|Orvalys)(?!\p{L})/u);
+  });
 });
