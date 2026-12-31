@@ -1,34 +1,63 @@
 <!--
   Bilan des repères au retour (#96), au-dessus de la réponse réidentifiée. Une seule ligne quand rien
-  ne manque. Les valeurs d'origine sont affichées en nœuds de texte, jamais copiées avec la réponse.
+  n'est à vérifier. Les personnes sont visibles d'abord, les autres types repliés. Les valeurs
+  d'origine sont affichées en nœuds de texte, jamais copiées avec la réponse.
 -->
 <script lang="ts">
+  import type { SentToken } from "../sent-tokens.ts";
   import type { BalanceView } from "./ReidPreview.ts";
 
   let { balance }: { balance: BalanceView | null } = $props();
 </script>
 
+{#snippet entry(t: SentToken)}
+  <code class="token">{t.pseudonym}</code>
+  {#if t.value !== undefined}({t.value}){:else}(sans valeur unique au moment de l'envoi : voir les
+    correspondances){/if}
+{/snippet}
+
+{#snippet list(tokens: SentToken[])}
+  <ul>
+    {#each tokens as t (t.pseudonym)}
+      <li>{@render entry(t)}</li>
+    {/each}
+  </ul>
+{/snippet}
+
 <div class="balance" class:empty={!balance}>
   <!-- Région toujours présente : son contenu est annoncé quand il change. -->
   <p class="hint summary" role="status">{balance?.summary ?? ""}</p>
-  {#if balance && balance.missing.length > 0}
-    <p class="hint" id="balance-missing">
-      Ces repères envoyés n'apparaissent pas dans la réponse. L'assistant a pu les laisser de côté
-      volontairement : à vérifier.
+  {#if balance && balance.persons.length + balance.others.length > 0}
+    <p class="hint" id="balance-check">
+      Ces repères n'apparaissent pas dans la réponse. L'assistant a pu les omettre, ou écrire « elle
+      » ou « la cliente » à la place.
     </p>
-    <!-- Liste défilante : le focus clavier permet de la parcourir. -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class="list" tabindex="0" role="group" aria-labelledby="balance-missing">
-      <ul>
-        {#each balance.missing as m (m.pseudonym)}
-          <li>
-            <code class="token">{m.pseudonym}</code>
-            {#if m.value !== undefined}({m.value}){:else}(sans valeur unique au moment de l'envoi :
-              voir les correspondances){/if}
-          </li>
-        {/each}
-      </ul>
-    </div>
+    {#if balance.persons.length > 0}
+      <!-- Liste défilante : le focus clavier permet de la parcourir. -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="list persons" tabindex="0" role="group" aria-labelledby="balance-check">
+        {@render list(balance.persons)}
+      </div>
+    {/if}
+    {#if balance.others.length > 0}
+      <details class="others">
+        <summary>Autres repères à vérifier ({balance.others.length})</summary>
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <div class="list" tabindex="0" role="group" aria-label="Autres repères à vérifier">
+          {@render list(balance.others)}
+        </div>
+      </details>
+    {/if}
+  {/if}
+  {#if balance && balance.maybeSame.length > 0}
+    <ul class="hint same" aria-label="Peut-être la même personne">
+      {#each balance.maybeSame as m (m.token.pseudonym)}
+        <li>
+          {@render entry(m.token)} n'apparaît pas : peut-être la même personne que
+          {#each m.candidates as c, i (c.pseudonym)}{i > 0 ? " ou " : ""}{@render entry(c)}{/each}.
+        </li>
+      {/each}
+    </ul>
   {/if}
 </div>
 
@@ -57,9 +86,23 @@
     overflow-wrap: anywhere;
   }
 
+  summary {
+    cursor: pointer;
+    font-size: var(--text-small);
+  }
+
+  details .list {
+    margin-top: 0.4rem;
+  }
+
   ul {
     margin: 0;
     padding: 0.4rem 0.7rem 0.4rem 1.7rem;
     font-size: var(--text-small);
+  }
+
+  .same {
+    padding: 0 0 0 1.2rem;
+    overflow-wrap: anywhere;
   }
 </style>

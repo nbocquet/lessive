@@ -1,5 +1,5 @@
 /**
- * Bilan des repères au retour (#96) : envoyés, retrouvés, déformés, collés, disparus, inconnus.
+ * Bilan des repères au retour (#96) : envoyés, retrouvés, déformés, collés, absents, inconnus.
  * Fonctions pures : seuls des pseudonymes entrent et sortent, jamais une valeur d'origine (R5).
  */
 import type { Session, TransformResult } from "../types/index.ts";
@@ -16,7 +16,7 @@ export interface TokenBalance {
   deformed: string[];
   /** Envoyés présents seulement collés à un autre mot (`HYPERPERSONNE_001`) : à vérifier. */
   glued: string[];
-  /** Envoyés absents de la réponse, les personnes en premier. */
+  /** Envoyés absents de la réponse, les personnes en premier : à vérifier. */
   missing: string[];
   /** Repères de la réponse absents de la session. */
   unknown: string[];
@@ -51,7 +51,8 @@ export function sentPseudonyms(
   return [...new Set([...written, ...carried])];
 }
 
-const isPerson = (pseudonym: string): boolean =>
+/** Vrai si le repère est celui d'une personne (`PERSONNE_001`). */
+export const isPersonPseudonym = (pseudonym: string): boolean =>
   typeOfWord(pseudonym.slice(0, pseudonym.lastIndexOf("_"))) === "PERSON";
 
 /** Compare les repères envoyés à la réponse, déjà analysée par `reidentify`. */
@@ -77,10 +78,10 @@ export function tokenBalance(
   for (const pseudonym of distinct) {
     if (recognized.has(pseudonym)) found.push(pseudonym);
     else if (suspect.has(pseudonym)) deformed.push(pseudonym);
-    // Écrit à l'identique mais collé à un mot : ni reconnu, ni à coup sûr disparu.
+    // Écrit à l'identique mais collé à un mot : ni reconnu, ni à coup sûr absent.
     else if (new RegExp(`${pseudonym}(?!\\d)`, "i").test(response)) glued.push(pseudonym);
     else missing.push(pseudonym);
   }
-  missing.sort((a, b) => Number(isPerson(b)) - Number(isPerson(a)));
+  missing.sort((a, b) => Number(isPersonPseudonym(b)) - Number(isPersonPseudonym(a)));
   return { sent: distinct, found, deformed, glued, missing, unknown: [...names(result.unknown)] };
 }

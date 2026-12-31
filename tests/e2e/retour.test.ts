@@ -103,22 +103,22 @@ describe(
       await s?.close();
     });
 
-    it("n'annonce aucun disparu tant que rien n'est copié", async () => {
+    it("ne signale rien tant que rien n'est copié", async () => {
       await respond("Rien.");
       await waitSummary("non disponible");
-      assert.doesNotMatch(await s.evaluate<string>(text(".balance")), /disparu|Vandelbrouck/);
+      assert.doesNotMatch(await s.evaluate<string>(text(".balance")), /à vérifier|Vandelbrouck/);
     });
 
     it("tient en une ligne pour une réponse complète", async () => {
       await copy();
       await respond("PERSONNE_001 (EMAIL_001, EMAIL_002) confirme.");
-      await waitSummary("3 repères envoyés, 3 retrouvés, aucun disparu.");
+      await waitSummary("3 repères envoyés, 3 retrouvés, aucun à vérifier.");
       assert.equal(await s.evaluate(`document.querySelector(".balance ul")`), null);
     });
 
     it("liste un repère omis avec sa valeur, sans la mettre dans la réponse copiée", async () => {
       await respond("Le message vient de EMAIL_001, EMAIL_002, voir PERSONNE_009.");
-      await waitSummary("1 disparu, 1 inconnu");
+      await waitSummary("1 à vérifier, 1 inconnu");
       const list = await s.evaluate<string>(text(".balance ul"));
       assert.match(list, /PERSONNE_001\s*\(Zéphyrin Vandelbrouck\)/);
       // Liste atteignable au clavier et nommée pour un lecteur d'écran.
@@ -130,27 +130,27 @@ describe(
 
     it("tient pour présent un repère laissé à cause de la civilité", async () => {
       await respond("Mme PERSONNE_001 : EMAIL_001, EMAIL_002.");
-      await waitSummary("3 retrouvés, aucun disparu.");
+      await waitSummary("3 retrouvés, aucun à vérifier.");
       assert.match(await s.evaluate<string>(text(".restored")), /à cause de la civilité/);
     });
 
     it("fait ressortir le repère absent de deux repères fusionnés", async () => {
       await respond("PERSONNE_001 écrit à EMAIL_001/002.");
-      await waitSummary("2 retrouvés, 1 disparu.");
+      await waitSummary("2 retrouvés, 1 à vérifier.");
       assert.match(await s.evaluate<string>(text(".balance ul")), /EMAIL_002.*copie@example\.org/s);
     });
 
     it("range un repère déformé à part", async () => {
       await respond("PERSONNES_001 écrit à EMAIL_001 et EMAIL_002.");
-      await waitSummary("2 retrouvés, 1 déformé (PERSONNE_001), aucun disparu.");
+      await waitSummary("2 retrouvés, 1 déformé (PERSONNE_001), aucun à vérifier.");
     });
 
     it("garde le dernier texte copié tant que le nouveau n'est pas copié", async () => {
       await source("Écrire à second@example.org.", "EMAIL_003");
       await respond("EMAIL_003 noté.");
-      await waitSummary("3 repères envoyés, 0 retrouvés, 3 disparus.");
+      await waitSummary("3 repères envoyés, 0 retrouvés, 3 à vérifier.");
       await copy();
-      await waitSummary("1 repère envoyé, 1 retrouvé, aucun disparu.");
+      await waitSummary("1 repère envoyé, 1 retrouvé, aucun à vérifier.");
       // La consigne copiée cite PERSONNE_001 en exemple : elle ne compte pas comme envoyée.
       assert.match(await s.evaluate<string>(`window.__clip.at(-1)`), /PERSONNE_001/);
       assert.match(await summary(), /1 repère envoyé/);
@@ -160,7 +160,7 @@ describe(
       await source("Écrire à troisieme@example.org.", "EMAIL_004");
       await s.setChecked("J'ai relu le résultat", true);
       await s.clickButton("Télécharger (.txt)");
-      await waitSummary("1 repère envoyé, 0 retrouvés, 1 disparu.");
+      await waitSummary("1 repère envoyé, 0 retrouvés, 1 à vérifier.");
     });
 
     it("n'écrit aucune valeur dans un journal ou un stockage et ne contacte personne", async () => {
@@ -207,7 +207,7 @@ describe(
       );
       await respond("EMAIL_001 seul.");
       await waitSummary("non disponible");
-      assert.doesNotMatch(await s.evaluate<string>(text(".balance")), /disparu/);
+      assert.doesNotMatch(await s.evaluate<string>(text(".balance")), /à vérifier/);
     });
   },
 );
@@ -281,7 +281,7 @@ describe(
       await source("Écrire à trois@example.org.", "EMAIL_003");
       await s.evaluate(copySelection("Écrire", "EMAIL_003."));
       await respond("EMAIL_003 reçu.");
-      await waitSummary("1 repère envoyé, 1 retrouvé, aucun disparu.");
+      await waitSummary("1 repère envoyé, 1 retrouvé, aucun à vérifier.");
     });
 
     it("ne retient que les repères entiers de la sélection, et ignore un mot isolé", async () => {
@@ -291,7 +291,7 @@ describe(
       await waitSummary("non disponible");
       // EMAIL_002 est coupé par la sélection.
       await s.evaluate(copySelection("Écrire", "et à EMAIL_00"));
-      await waitSummary("1 repère envoyé, 0 retrouvés, 1 disparu.");
+      await waitSummary("1 repère envoyé, 0 retrouvés, 1 à vérifier.");
       await s.evaluate(copySelection("Écrire", "Écrire"));
       await waitSummary("1 repère envoyé");
     });
@@ -305,7 +305,7 @@ describe(
       await respond("EMAIL_002 seul.");
       await waitSummary("non disponible");
       await copy();
-      await waitSummary("2 repères envoyés, 1 retrouvé, 1 disparu.");
+      await waitSummary("2 repères envoyés, 1 retrouvé, 1 à vérifier.");
     });
 
     it("ne retient du champ de repli que la sélection, sans la consigne", async () => {
@@ -333,7 +333,7 @@ describe(
       await respond("rien");
       await waitSummary("non disponible");
       await s.evaluate(select("EMAIL_001"));
-      await waitSummary("1 repère envoyé, 0 retrouvés, 1 disparu.");
+      await waitSummary("1 repère envoyé, 0 retrouvés, 1 à vérifier.");
       // Sans validation, le champ de repli disparaît comme les autres sorties.
       await s.setChecked("J'ai relu le résultat", false);
       await s.waitFor(`!document.querySelector(".fallback textarea")`, "champ de repli retiré");
@@ -354,7 +354,7 @@ describe(
         select.dispatchEvent(new Event("change", { bubbles: true }));
       })()`);
       await respond("rien");
-      await waitSummary("2 disparus");
+      await waitSummary("2 à vérifier");
       const list = await missing();
       assert.match(list, /PERSONNE_001\s*\(Alexandra Fictive\)/);
       assert.match(list, /PERSONNE_002\s*\(Bob Exemple\)/);
@@ -364,7 +364,7 @@ describe(
       await people("Mme Alexandra Fictive arrive. Mme Fictive repart.");
       await s.clickButton("Séparer");
       await respond("rien");
-      await waitSummary("disparu");
+      await waitSummary("à vérifier");
       assert.match(await missing(), /PERSONNE_001\s*\(Alexandra Fictive\)/);
     });
 
@@ -379,7 +379,7 @@ describe(
     it("signale à part un repère collé à un autre mot", async () => {
       await people("M. Bob Exemple arrive.");
       await respond("HYPERPERSONNE_001 arrive.");
-      await waitSummary("0 retrouvés, 1 collé à un autre mot, à vérifier (PERSONNE_001)");
+      await waitSummary("0 retrouvés, 1 collé à un autre mot (PERSONNE_001)");
     });
 
     it("compte les inconnus même quand l'envoi ne contenait aucun repère", async () => {
@@ -414,7 +414,7 @@ describe(
       await merge();
       await release(0);
       await respond("rien");
-      await waitSummary("2 disparus");
+      await waitSummary("2 à vérifier");
       const list = await missing();
       assert.match(list, /PERSONNE_001\s*\(Alexandra Fictive\)/);
       assert.match(list, /PERSONNE_002\s*\(Bob Exemple\)/);
@@ -428,13 +428,13 @@ describe(
       await copy();
       await release(1);
       await respond("EMAIL_003 reçu.");
-      await waitSummary("1 repère envoyé, 1 retrouvé, aucun disparu.");
+      await waitSummary("1 repère envoyé, 1 retrouvé, aucun à vérifier.");
       await release(0);
       await waitSummary("non disponible");
       // Une copie nouvelle rétablit le bilan.
       await copy();
       await release(2);
-      await waitSummary("1 repère envoyé, 1 retrouvé, aucun disparu.");
+      await waitSummary("1 repère envoyé, 1 retrouvé, aucun à vérifier.");
     });
 
     it("garde le bilan quand la même copie, lancée deux fois, aboutit dans le désordre", async () => {
@@ -445,7 +445,7 @@ describe(
       await release(1);
       await release(0);
       await respond("rien");
-      await waitSummary("2 repères envoyés, 0 retrouvés, 2 disparus.");
+      await waitSummary("2 repères envoyés, 0 retrouvés, 2 à vérifier.");
     });
 
     it("ne laisse pas une copie en retard remplacer un téléchargement", async () => {
@@ -484,6 +484,72 @@ describe(
       assert.deepEqual(state, { connected: true, prevented: true });
       await respond("rien");
       await waitSummary("non disponible");
+    });
+
+    it("met à part une personne peut-être déjà retrouvée, sans rien fusionner", async () => {
+      await fresh();
+      await source("Mme Martin arrive lundi.", "PERSONNE_001");
+      await source("Claire Martin arrive. Mme Martin repart.", "PERSONNE_002");
+      await copy();
+      await respond("PERSONNE_002 confirme.");
+      await waitSummary("2 repères envoyés, 1 retrouvé, 1 peut-être la même personne.");
+      const same = await s.evaluate<string>(`document.querySelector(".balance .same").innerText`);
+      assert.match(
+        same.replace(/\s+/g, " "),
+        /PERSONNE_001 \(Martin\) n'apparaît pas : peut-être la même personne que PERSONNE_002 \(Claire Martin\)\./,
+      );
+      assert.equal(await s.evaluate(`document.querySelector(".balance .persons")`), null);
+    });
+
+    it("garde à vérifier une personne du même nom au prénom différent", async () => {
+      await people("Claire Martin et Paul Martin arrivent.");
+      await respond("PERSONNE_001 confirme.");
+      await waitSummary("1 retrouvé, 1 à vérifier.");
+      assert.match(await missing(), /PERSONNE_002\s*\(Paul Martin\)/);
+      assert.equal(await s.evaluate(`document.querySelector(".balance .same")`), null);
+    });
+
+    it("replie les autres types, avec leur nombre, dépliables au clavier", async () => {
+      await fresh();
+      await source("M. Bob Exemple écrit à un@example.org et à deux@example.org.", "EMAIL_002");
+      await copy();
+      await respond("rien");
+      await waitSummary("3 à vérifier");
+      const details = `document.querySelector(".balance details")`;
+      assert.match(await missing(), /Bob Exemple/);
+      assert.equal(await s.evaluate(`${details}.open`), false);
+      assert.equal(
+        await s.evaluate(`${details}.querySelector("summary").textContent`),
+        "Autres repères à vérifier (2)",
+      );
+      /** État annoncé au lecteur d'écran. */
+      const expanded = async () => {
+        const { nodes } = (await s.send("Accessibility.getFullAXTree")) as {
+          nodes: {
+            name?: { value: string };
+            properties?: { name: string; value: { value: unknown } }[];
+          }[];
+        };
+        const node = nodes.find(
+          (n) =>
+            n.name?.value === "Autres repères à vérifier (2)" &&
+            n.properties?.some((p) => p.name === "expanded"),
+        );
+        return node?.properties?.find((p) => p.name === "expanded")?.value.value;
+      };
+      assert.equal(await expanded(), false);
+      await s.evaluate(`${details}.querySelector("summary").focus()`);
+      for (const type of ["keyDown", "keyUp"]) {
+        await s.send("Input.dispatchKeyEvent", {
+          type,
+          key: "Enter",
+          code: "Enter",
+          windowsVirtualKeyCode: 13,
+          ...(type === "keyDown" ? { text: "\r" } : {}),
+        });
+      }
+      await s.waitFor(`${details}.open`, "liste dépliée au clavier", 5000);
+      assert.equal(await expanded(), true);
     });
   },
 );

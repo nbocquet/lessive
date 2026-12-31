@@ -16,7 +16,7 @@ function setup() {
 }
 
 describe("tokenBalance", () => {
-  it("ne trouve aucun disparu dans une réponse complète, variantes comprises", () => {
+  it("ne trouve aucun absent dans une réponse complète, variantes comprises", () => {
     const { balance, sent } = setup();
     const b = balance("personne_001, PERSON_002 et [ORGANISATION_001] de nouveau PERSONNE_001.");
     expect(b).toEqual({
@@ -39,19 +39,19 @@ describe("tokenBalance", () => {
     expect(balance("PERSONNE_001 seule.").missing).toEqual(["PERSONNE_002", "ORGANISATION_001"]);
   });
 
-  it("signale comme disparu le second de deux repères fusionnés", () => {
+  it("signale comme absent le second de deux repères fusionnés", () => {
     const { balance } = setup();
     expect(balance("PERSONNE_001/002, ORGANISATION_001.").missing).toEqual(["PERSONNE_002"]);
   });
 
-  it("compte un repère inventé comme inconnu, sans masquer le disparu", () => {
+  it("compte un repère inventé comme inconnu, sans masquer l'absent", () => {
     const { balance } = setup();
     const b = balance("PERSONNE_001, PERSONNE_099 (PERSONNE_099), ORGANISATION_001.");
     expect(b.unknown).toEqual(["PERSONNE_099"]);
     expect(b.missing).toEqual(["PERSONNE_002"]);
   });
 
-  it("range un repère déformé à part, pas parmi les disparus", () => {
+  it("range un repère déformé à part, pas parmi les absents", () => {
     const { balance } = setup();
     const b = balance("PERSONNES_001, Person 2 et ORGANISATION_001.");
     expect(b.deformed).toEqual(["PERSONNE_001", "PERSONNE_002"]);
@@ -80,7 +80,7 @@ describe("tokenBalance", () => {
     expect(tokenBalance([b.pseudonym], response, ambiguous).found).toEqual([b.pseudonym]);
   });
 
-  it("met à part un repère collé à un mot : ni retrouvé, ni disparu", () => {
+  it("met à part un repère collé à un mot : ni retrouvé, ni absent", () => {
     const { balance } = setup();
     const b = balance("HYPERPERSONNE_001 et ORGANISATION_001.");
     expect(b.glued).toEqual(["PERSONNE_001"]);

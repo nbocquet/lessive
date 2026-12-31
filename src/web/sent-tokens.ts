@@ -2,13 +2,17 @@
  * Ce qui est réellement parti vers l'assistant (#96), d'après les copies et téléchargements.
  * En mémoire seulement (R5) : ni stocké, ni journalisé, ni ajouté à la table exportée.
  *
- * Règle : ne jamais annoncer un disparu à tort ; dans le doute, pas de bilan.
+ * Règle : ne jamais signaler à tort un repère absent ; dans le doute, pas de bilan.
  */
+
+import type { PersonName } from "../core/index.ts";
 
 /** Repère envoyé, avec la valeur à afficher telle qu'elle était au moment de l'envoi. */
 export interface SentToken {
   pseudonym: string;
   value?: string;
+  /** Pour une personne : son nom au moment de l'envoi, comparé à ceux des repères retrouvés. */
+  name?: PersonName;
 }
 
 export interface SentSnapshot {

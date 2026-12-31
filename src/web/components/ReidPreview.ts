@@ -5,7 +5,12 @@
  * qu'à l'affichage (nœuds de texte) et à la copie, jamais à un journal (R5). Les
  * listes de jetons laissés tels quels ne portent que des pseudonymes.
  */
-import type { ReidentifyResult, TokenBalance } from "../../core/index.ts";
+import {
+  isPersonPseudonym,
+  maybeSamePerson,
+  type ReidentifyResult,
+  type TokenBalance,
+} from "../../core/index.ts";
 import type { SentSnapshot, SentToken } from "../sent-tokens.ts";
 
 export interface PreviewSegment {
@@ -89,11 +94,18 @@ export interface BalanceView {
   /** La ligne de bilan, sans valeur d'origine. */
   summary: string;
   /**
-   * Repères disparus et leur valeur au moment de l'envoi, pour l'affichage seulement (R5) ;
-   * `value` absent si le repère ne désignait alors pas une seule entrée de la table.
+   * Personnes à vérifier, absentes de la réponse, avec leur valeur au moment de l'envoi, pour
+   * l'affichage seulement (R5) ; `value` absent si le repère ne désignait alors pas une seule
+   * entrée de la table.
    */
-  missing: SentToken[];
+  persons: SentToken[];
+  /** Autres repères à vérifier, repliés à l'affichage. */
+  others: SentToken[];
+  /** Personnes absentes qui sont peut-être une personne retrouvée : jamais certain, rien de fusionné. */
+  maybeSame: { token: SentToken; candidates: SentToken[] }[];
 }
+
+const NOTHING = { persons: [], others: [], maybeSame: [] };
 
 export const BALANCE_UNAVAILABLE =
   "Bilan des repères non disponible : le texte envoyé à l'assistant n'est pas connu (rien de copié ni de téléchargé depuis l'ouverture de la page ou de la table).";
@@ -103,21 +115,35 @@ export const BALANCE_UNCERTAIN =
 
 const LEAD = "Bilan du dernier texte copié ou téléchargé";
 
-/** Met en mots le bilan ; sans envoi connu et sûr, aucun disparu n'est annoncé. */
+/** Met en mots le bilan ; sans envoi connu et sûr, rien n'est signalé à vérifier. */
 export function prepareBalance(
   balance: TokenBalance | null,
   sent: SentSnapshot | null,
 ): BalanceView {
-  if (sent?.uncertain) return { summary: BALANCE_UNCERTAIN, missing: [] };
-  if (!balance || !sent) return { summary: BALANCE_UNAVAILABLE, missing: [] };
+  if (sent?.uncertain) return { summary: BALANCE_UNCERTAIN, ...NOTHING };
+  if (!balance || !sent) return { summary: BALANCE_UNAVAILABLE, ...NOTHING };
   const unknown =
     balance.unknown.length > 0
       ? countLabel(balance.unknown.length, "inconnu", "inconnus")
       : undefined;
   if (balance.sent.length === 0) {
     const extra = unknown ? `, ${unknown} dans la réponse` : "";
-    return { summary: `${LEAD} : il ne contenait aucun repère${extra}.`, missing: [] };
+    return { summary: `${LEAD} : il ne contenait aucun repère${extra}.`, ...NOTHING };
   }
+  const values = new Map(sent.tokens.map((t) => [t.pseudonym, t]));
+  const token = (pseudonym: string): SentToken => values.get(pseudonym) ?? { pseudonym };
+  const found = balance.found.map(token);
+  const persons: SentToken[] = [];
+  const others: SentToken[] = [];
+  const maybeSame: BalanceView["maybeSame"] = [];
+  for (const t of balance.missing.map(token)) {
+    const { name } = t;
+    const candidates = name ? found.filter((f) => f.name && maybeSamePerson(name, f.name)) : [];
+    if (candidates.length > 0) maybeSame.push({ token: t, candidates });
+    else (isPersonPseudonym(t.pseudonym) ? persons : others).push(t);
+  }
+  const toCheck = persons.length + others.length;
+
   const parts = [
     countLabel(balance.sent.length, "repère envoyé", "repères envoyés"),
     countLabel(balance.found.length, "retrouvé", "retrouvés"),
@@ -128,17 +154,15 @@ export function prepareBalance(
   }
   if (balance.glued.length > 0) {
     const n = countLabel(balance.glued.length, "collé", "collés");
-    parts.push(`${n} à un autre mot, à vérifier (${balance.glued.join(", ")})`);
+    parts.push(`${n} à un autre mot (${balance.glued.join(", ")})`);
   }
-  parts.push(
-    balance.missing.length === 0
-      ? "aucun disparu"
-      : countLabel(balance.missing.length, "disparu", "disparus"),
-  );
+  if (toCheck > 0) parts.push(`${toCheck} à vérifier`);
+  if (maybeSame.length > 0) {
+    parts.push(
+      countLabel(maybeSame.length, "peut-être la même personne", "peut-être les mêmes personnes"),
+    );
+  }
+  if (balance.missing.length === 0) parts.push("aucun à vérifier");
   if (unknown) parts.push(unknown);
-  const values = new Map(sent.tokens.map((t) => [t.pseudonym, t]));
-  return {
-    summary: `${LEAD} : ${parts.join(", ")}.`,
-    missing: balance.missing.map((pseudonym) => values.get(pseudonym) ?? { pseudonym }),
-  };
+  return { summary: `${LEAD} : ${parts.join(", ")}.`, persons, others, maybeSame };
 }

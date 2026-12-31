@@ -33,6 +33,7 @@ import {
   reidentify,
   restoredForm,
   sentPseudonyms,
+  personName,
   tokenBalance,
   transform,
   type AnalysisResult,
@@ -1028,7 +1029,10 @@ export class AppState {
     const tokens = picked.map((pseudonym) => {
       const entity = session?.byPseudonym(pseudonym);
       const value = entity && restoredForm(entity);
-      return value === undefined ? { pseudonym } : { pseudonym, value };
+      if (value === undefined) return { pseudonym };
+      return entity?.entityType === "PERSON"
+        ? { pseudonym, value, name: personName(entity) }
+        : { pseudonym, value };
     });
     const copy = {
       tokens,

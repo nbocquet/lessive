@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createSession, reidentify, type InMemorySession } from "../../core/index.ts";
-import { uncertainSend } from "../sent-tokens.ts";
+import { createSession, personName, reidentify, type InMemorySession } from "../../core/index.ts";
+import { uncertainSend, type SentToken } from "../sent-tokens.ts";
 import {
   BALANCE_UNAVAILABLE,
   BALANCE_UNCERTAIN,
@@ -130,49 +130,105 @@ describe("countLabel", () => {
 
 describe("prepareBalance", () => {
   const empty = { sent: [], found: [], deformed: [], glued: [], missing: [], unknown: [] };
-  const sent = (...tokens: { pseudonym: string; value?: string }[]) => ({
-    tokens,
-    partial: false,
-    document: 1,
-  });
+  const none = { persons: [], others: [], maybeSame: [] };
+  const sent = (...tokens: SentToken[]) => ({ tokens, partial: false, document: 1 });
+  const LEAD = "Bilan du dernier texte copié ou téléchargé : ";
 
-  it("tient en une ligne quand rien ne manque, et dit sur quel texte il porte", () => {
+  it("tient en une ligne quand rien n'est à vérifier", () => {
     const p = "PERSONNE_001";
     expect(
       prepareBalance({ ...empty, sent: [p], found: [p] }, sent({ pseudonym: p, value: "A" })),
-    ).toEqual({
-      summary:
-        "Bilan du dernier texte copié ou téléchargé : 1 repère envoyé, 1 retrouvé, aucun disparu.",
-      missing: [],
-    });
+    ).toEqual({ summary: `${LEAD}1 repère envoyé, 1 retrouvé, aucun à vérifier.`, ...none });
   });
 
-  it("donne la valeur retenue à l'envoi, et rien pour un repère qui n'en avait pas", () => {
+  it("sépare personnes et autres types, avec la valeur retenue à l'envoi", () => {
     const view = prepareBalance(
       {
         ...empty,
-        sent: ["PERSONNE_001", "PERSONNE_009", "LIEU_001", "LIEU_002"],
+        sent: ["PERSONNE_001", "PERSONNE_009", "LIEU_001", "LIEU_002", "EMAIL_001"],
         deformed: ["LIEU_001"],
         glued: ["LIEU_002"],
-        missing: ["PERSONNE_001", "PERSONNE_009"],
+        missing: ["PERSONNE_001", "PERSONNE_009", "EMAIL_001"],
         unknown: ["PERSONNE_050"],
       },
       sent({ pseudonym: "PERSONNE_001", value: "Alice Exemple" }, { pseudonym: "PERSONNE_009" }),
     );
     expect(view.summary).toBe(
-      "Bilan du dernier texte copié ou téléchargé : 4 repères envoyés, 0 retrouvés, 1 déformé (LIEU_001), 1 collé à un autre mot, à vérifier (LIEU_002), 2 disparus, 1 inconnu.",
+      `${LEAD}5 repères envoyés, 0 retrouvés, 1 déformé (LIEU_001), 1 collé à un autre mot (LIEU_002), 3 à vérifier, 1 inconnu.`,
     );
-    expect(view.missing).toEqual([
+    expect(view.persons).toEqual([
       { pseudonym: "PERSONNE_001", value: "Alice Exemple" },
       { pseudonym: "PERSONNE_009" },
     ]);
+    expect(view.others).toEqual([{ pseudonym: "EMAIL_001" }]);
   });
 
-  it("n'annonce aucun disparu sans envoi connu ou sûr", () => {
-    expect(prepareBalance(null, null)).toEqual({ summary: BALANCE_UNAVAILABLE, missing: [] });
+  /** Envoie les deux formes dans deux entités distinctes ; seule la seconde est retrouvée. */
+  function compare(absent: string, found: string) {
+    const token = (pseudonym: string, form: string): SentToken => ({
+      pseudonym,
+      value: form,
+      name: personName({
+        id: pseudonym,
+        entityType: "PERSON",
+        pseudonym,
+        surfaceForms: [form],
+        needsReview: false,
+      }),
+    });
+    return prepareBalance(
+      {
+        ...empty,
+        sent: ["PERSONNE_001", "PERSONNE_002"],
+        found: ["PERSONNE_002"],
+        missing: ["PERSONNE_001"],
+      },
+      sent(token("PERSONNE_001", absent), token("PERSONNE_002", found)),
+    );
+  }
+
+  it.each([
+    ["Mme Martin", "Claire Martin"],
+    ["Claire Martin", "Mme Martin"],
+    ["M. MARTIN", "Paul martin"],
+    ["C. Martin", "Claire Martin"],
+    ["MARTIN Claire", "Claire Martin"],
+    ["Mme Müller", "Zoé MULLER"],
+    ["Mme Dubosson", "Claire Marchiset-Dubosson"],
+    ["Claire Marchiset-Dubosson", "Mme Marchiset"],
+    ["Mme de La Tour", "Anne de la Tour"],
+  ])("met à part « %s », peut-être la même personne que « %s »", (absent, found) => {
+    const view = compare(absent, found);
+    expect(view.maybeSame.map((m) => [m.token.value, m.candidates.map((c) => c.value)])).toEqual([
+      [absent, [found]],
+    ]);
+    expect(view.persons).toEqual([]);
+    expect(view.summary).toBe(
+      `${LEAD}2 repères envoyés, 1 retrouvé, 1 peut-être la même personne.`,
+    );
+  });
+
+  it.each([
+    ["Claire Martin", "Paul Martin"],
+    ["M. Martin", "Mme Martin"],
+    ["Mme Martin", "Monsieur Paul Martin"],
+    ["Jean Favre", "Jean-Pierre Favre"],
+    ["Jean", "Jean-Pierre Favre"],
+    ["Claire", "Claire Martin"],
+    ["Claire Martinet", "Mme Martin"],
+    ["Claire Marchiset-Dubosson", "Claire Dubosson-Favre"],
+  ])("laisse « %s » à vérifier face à « %s »", (absent, found) => {
+    const view = compare(absent, found);
+    expect(view.maybeSame).toEqual([]);
+    expect(view.persons.map((t) => t.value)).toEqual([absent]);
+    expect(view.summary).toBe(`${LEAD}2 repères envoyés, 1 retrouvé, 1 à vérifier.`);
+  });
+
+  it("ne signale rien sans envoi connu ou sûr", () => {
+    expect(prepareBalance(null, null)).toEqual({ summary: BALANCE_UNAVAILABLE, ...none });
     expect(prepareBalance(null, uncertainSend(1))).toEqual({
       summary: BALANCE_UNCERTAIN,
-      missing: [],
+      ...none,
     });
   });
 
