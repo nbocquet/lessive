@@ -51,7 +51,7 @@ Ces quatre textes sont plus longs (de 4 à 24 Ko) et ressemblent à ce qu'on col
 
 ### Comment les relire
 
-Résultats vérifiés le 29 décembre 2026 (moteur 0.3.0), avec le CLI et en texte entier :
+Résultats vérifiés le 29 décembre 2026 (moteur 0.3.0), avec le CLI et en texte entier ; le 31 décembre 2026, ces exemples donnent les mêmes sorties avec le moteur 0.4.0 :
 
 ```bash
 lessive wash  docs/exemples/09-dossier-sinistre.md                       # masque tout, dates comprises

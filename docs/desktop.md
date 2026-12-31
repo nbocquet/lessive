@@ -1,6 +1,6 @@
 # Application desktop (Tauri)
 
-**En préparation : aucun installeur n'est publié, et la version 0.3.0 n'en comporte pas.** Utilisez le [site](https://nbocquet.github.io/lessive/) ou la ligne de commande.
+**En préparation : aucun installeur n'est publié ; les versions 0.3.0 et 0.4.0 n'en comportent pas.** Utilisez le [site](https://nbocquet.github.io/lessive/) ou la ligne de commande.
 
 L'application de bureau prévue est une simple fenêtre (Tauri 2) qui affiche le site statique `dist/`. Le moteur, l'interface, la politique de sécurité (CSP) et le traitement local sont ceux de la version web ; l'application n'ajoute ni plugin, ni commande native, ni permission réseau (`src-tauri/capabilities/default.json` est vide).
 

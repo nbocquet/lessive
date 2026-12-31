@@ -4,6 +4,15 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 ## [Non publié]
 
+## [0.4.0] — 2026-12-31
+
+Cette version ajoute un bilan des repères au retour de la réponse et corrige deux défauts du modèle de noms qui pouvaient laisser en clair un prénom ou une partie d'un nom.
+
+### Compatibilité avec la 0.3.0
+
+- Le format des tables de correspondance exportées ne change pas.
+- **Avec le modèle de noms, un même texte peut donner un résultat différent de la 0.3.0**, puisque des noms auparavant coupés sont maintenant remplacés en entier. Si vous rouvrez une table de la 0.3.0, relisez la liste des correspondances avant de copier.
+
 ### Ajouté
 
 - **Bilan des repères au retour** : au-dessus de la réponse restituée, les repères envoyés, retrouvés, déformés, à vérifier et inconnus. Ceux à vérifier n'apparaissent pas dans la réponse : les personnes sont listées avec leur valeur d'origine, les autres types repliés, et une personne qui partage son nom de famille avec une personne retrouvée est signalée à part, sans rien fusionner. Il porte sur le dernier texte copié ou téléchargé, y compris à la main depuis l'aperçu, gardé en mémoire seulement (#96).
@@ -12,6 +21,18 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 - **Avec le modèle de noms, un prénom pouvait rester en clair et deux personnes du même nom partager un repère** : « Claire Martin et Paul Martin arrivent » donnait « Claire PERSONNE_001 et PERSONNE_001 arrivent ». Le nom complet trouvé par le modèle n'est plus remplacé par son seul nom de famille (#98).
 - **Noms avec une lettre que le modèle ne connaît pas** (« Müller », « Sträuli », « LEFÈVRE », « Zürich ») : le modèle les trouvait, mais Lessive perdait leur position. Ils sont maintenant remplacés en entier (#98).
+
+### Limites qui restent
+
+- **Lessive réduit le risque, il ne garantit pas l'anonymat.** Relisez toujours le texte avant de l'envoyer.
+- Le bilan porte sur le dernier texte copié ou téléchargé. Après un rechargement de la page ou la réouverture d'une table, il est indisponible jusqu'au prochain envoi. Le glisser-déposer et la capture d'écran ne sont pas vus.
+- Le bilan compte des repères, pas des mentions : un pronom ou « la cliente » ne sont pas reconnus, et deux repères échangés ne sont pas détectés.
+- « Peut-être la même personne » n'est qu'une hypothèse : rien n'est fusionné, et deux membres d'une famille peuvent porter le même nom.
+- Avec le modèle, un nom qu'il manque peut rester en clair, et un code voisin d'un nom peut être masqué en plus.
+- Sans le modèle, des noms rares, en minuscules ou isolés restent en clair.
+- L'application de bureau est toujours en préparation : aucun installeur n'est publié.
+
+Liste complète : `docs/limites.md`.
 
 ## [0.3.0] — 2026-12-29
 
@@ -148,7 +169,8 @@ Première version publique, en ligne sur https://nbocquet.github.io/lessive/.
 - Tests de confidentialité de bout en bout dans Chrome : aucune requête hors origine, aucune donnée dans les stockages, CSP appliquée, hors ligne.
 - Publication automatique sur GitHub Pages, modèle vérifié par sommes SHA-256.
 
-[Non publié]: https://github.com/nbocquet/lessive/compare/v0.3.0...HEAD
+[Non publié]: https://github.com/nbocquet/lessive/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/nbocquet/lessive/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/nbocquet/lessive/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/nbocquet/lessive/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nbocquet/lessive/releases/tag/v0.1.0
