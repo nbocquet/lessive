@@ -8,6 +8,11 @@ Les changements notables de Lessive sont consignés ici. Le format suit [Keep a 
 
 - **Bilan des repères au retour** : au-dessus de la réponse restituée, les repères envoyés, retrouvés, déformés, à vérifier et inconnus. Ceux à vérifier n'apparaissent pas dans la réponse : les personnes sont listées avec leur valeur d'origine, les autres types repliés, et une personne qui partage son nom de famille avec une personne retrouvée est signalée à part, sans rien fusionner. Il porte sur le dernier texte copié ou téléchargé, y compris à la main depuis l'aperçu, gardé en mémoire seulement (#96).
 
+### Corrigé
+
+- **Avec le modèle de noms, un prénom pouvait rester en clair et deux personnes du même nom partager un repère** : « Claire Martin et Paul Martin arrivent » donnait « Claire PERSONNE_001 et PERSONNE_001 arrivent ». Le nom complet trouvé par le modèle n'est plus remplacé par son seul nom de famille (#98).
+- **Noms avec une lettre que le modèle ne connaît pas** (« Müller », « Sträuli », « LEFÈVRE », « Zürich ») : le modèle les trouvait, mais Lessive perdait leur position. Ils sont maintenant remplacés en entier (#98).
+
 ## [0.3.0] — 2026-12-29
 
 Cette version masque mieux les noms et les identifiants, rend le retour des vraies valeurs plus prudent et ajoute des règles personnalisées dans le navigateur.

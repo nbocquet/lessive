@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnalysisContext, Detection } from "../types/index.ts";
-import { mergeAdjacentPersons } from "./merge-persons.ts";
+import { mergeAdjacentPersons, preferFullNames } from "./merge-persons.ts";
 
 let n = 0;
 const ctx: AnalysisContext = { nextId: () => `m${++n}` };
@@ -81,5 +81,60 @@ describe("mergeAdjacentPersons", () => {
     const t = "Claire Müller";
     const out = mergeAdjacentPersons(t, [person(t, "Claire", 0.45), person(t, "Müller", 0.4)], ctx);
     expect(out[0]!.recognizerId).toBe("lang-fr-en/prenoms");
+  });
+});
+
+describe("preferFullNames (#98)", () => {
+  const ner = (text: string, value: string, score: number): Detection => ({
+    ...person(text, value, score),
+    recognizerId: "ner/fake",
+    packId: "ner",
+    source: "ner",
+  });
+  const scores = (text: string, detections: Detection[]) =>
+    preferFullNames(text, detections).map((d) => d.score);
+
+  it("donne au nom complet du modèle le score de son morceau mieux noté", () => {
+    const t = "Hier, Claire Martin arrive.";
+    const input = [ner(t, "Claire Martin", 0.72), person(t, "Martin", 0.8)];
+    const out = preferFullNames(t, input);
+    expect(out.map((d) => d.score)).toEqual([0.8, 0.8]);
+    expect(out[0]!.explanation).toHaveLength(2);
+    expect(JSON.stringify(out)).not.toMatch(/Claire|Martin/);
+    // Entrée intacte.
+    expect(input[0]!.score).toBe(0.72);
+  });
+
+  it("vaut aussi pour un nom composé, à particule ou aux espaces insécables", () => {
+    for (const [name, part] of [
+      ["Anne-Marie Favre-Müller", "Favre-Müller"],
+      ["Rose de La Tour", "Rose"],
+      ["Élodie\u00a0D’Épinay", "D’Épinay"],
+    ] as const) {
+      const t = `${name} arrive.`;
+      expect(scores(t, [ner(t, name, 0.6), person(t, part, 0.8)]), name).toEqual([0.8, 0.8]);
+    }
+  });
+
+  it("laisse un titre lisible : « Mme Martin » ne prend pas le score de « Martin »", () => {
+    for (const title of ["Mme", "M.", "Dre", "Pr. Dr"]) {
+      const t = `${title} Martin`;
+      expect(scores(t, [ner(t, t, 0.7), person(t, "Martin", 0.8)]), title).toEqual([0.7, 0.8]);
+    }
+  });
+
+  it("ne renforce ni deux personnes, ni une suite avec ponctuation ou chiffre", () => {
+    for (const t of ["Claire et Paul Martin", "Claire, Martin", "Claire 2 Martin"]) {
+      expect(scores(t, [ner(t, t, 0.6), person(t, "Martin", 0.8)]), t).toEqual([0.6, 0.8]);
+    }
+  });
+
+  it("ne touche ni aux autres types, ni aux autres sources, ni face à un ajout manuel", () => {
+    const t = "Claire Martin";
+    const part = person(t, "Martin", 0.8);
+    const org: Detection = { ...ner(t, t, 0.6), entityType: "ORGANIZATION" };
+    expect(scores(t, [org, part])).toEqual([0.6, 0.8]);
+    expect(scores(t, [person(t, t, 0.6), part])).toEqual([0.6, 0.8]);
+    expect(scores(t, [ner(t, t, 0.6), { ...part, source: "manual", score: 1 }])).toEqual([0.6, 1]);
   });
 });

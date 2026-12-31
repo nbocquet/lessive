@@ -70,6 +70,9 @@ export interface TokenGroup {
    * aux sauts de ligne du texte original ; absent, le groupe est traité d'un bloc.
    */
   parts?: readonly string[];
+  /** `index` du premier et du dernier jeton ; absents, le groupe n'est jamais complété d'une lettre. */
+  first?: number;
+  last?: number;
 }
 
 /**
@@ -89,6 +92,8 @@ export function groupRawTokens(tokens: readonly RawToken[]): TokenGroup[] {
     word: string;
     parts: string[];
     scores: number[];
+    first: number;
+    last: number;
   }
   const groups: Acc[] = [];
   let prevIndex: number | null = null;
@@ -109,8 +114,16 @@ export function groupRawTokens(tokens: readonly RawToken[]): TokenGroup[] {
       if (wordPiece) current.parts[current.parts.length - 1] += piece;
       else current.parts.push(piece);
       current.scores.push(t.score);
+      current.last = t.index;
     } else {
-      current = { label, word: piece, parts: [piece], scores: [t.score] };
+      current = {
+        label,
+        word: piece,
+        parts: [piece],
+        scores: [t.score],
+        first: t.index,
+        last: t.index,
+      };
       groups.push(current);
     }
     prevIndex = t.index;
@@ -120,6 +133,8 @@ export function groupRawTokens(tokens: readonly RawToken[]): TokenGroup[] {
     word: g.word,
     parts: g.parts,
     score: g.scores.reduce((a, b) => a + b, 0) / g.scores.length,
+    first: g.first,
+    last: g.last,
   }));
 }
 
@@ -276,6 +291,96 @@ function splitAtLineBreaks(
   return runs;
 }
 
+// Lettre absente du vocabulaire du modèle : jamais une lettre ASCII nue (« u » + tréma compris).
+const UNKNOWN = "(?:(?![\\x00-\\x7F])\\p{L}\\p{M}*|\\p{L}\\p{M}+){1,3}";
+const ONLY_UNKNOWN = new RegExp(`^${UNKNOWN}$`, "u");
+const UNKNOWN_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}\\p{M}])${UNKNOWN}$`, "u");
+const UNKNOWN_AFTER = new RegExp(`^${UNKNOWN}(?![\\p{L}\\p{N}\\p{M}])`, "u");
+/** Fenêtre de recherche des lettres inconnues en bord de mot. */
+const UNKNOWN_LOOK = 12;
+
+/**
+ * Lettres inconnues du modèle (#98). CamemBERT n'a pas de jeton pour « ü », « ö » ou « È » ;
+ * Transformers.js saute le jeton inconnu : « Müller » arrive en deux groupes, « M » et « ller »,
+ * et « Öztürk » sans sa première lettre. Pris seuls, ces morceaux sont au milieu d'un mot, donc
+ * écartés, et le nom trouvé par le modèle était perdu.
+ *
+ * À partir du groupe `groups[at]`, trouvé à l'indice `found` de la copie normalisée, rattache les
+ * groupes suivants de même étiquette séparés par un seul jeton manquant, si le texte ne porte entre
+ * eux que des lettres non ASCII sans espace, puis ces mêmes lettres en début ou en fin de mot.
+ * Renvoie `null` si rien n'est à compléter.
+ */
+function bridgeUnknownLetters(
+  text: string,
+  { norm, startMap, endMap }: FoldedSearchText,
+  groups: readonly TokenGroup[],
+  at: number,
+  found: number,
+): { group: TokenGroup; found: number; count: number } | null {
+  const g = groups[at] as TokenGroup;
+  if (g.first === undefined || g.last === undefined) return null;
+  const parts = [...(g.parts ?? [g.word])];
+  let from = found;
+  let to = found + foldForSearch(g.word).norm.length;
+  let last = g.last;
+  let weight = g.last - g.first + 1;
+  let score = g.score * weight;
+  let count = 1;
+  /** Ajoute `norm[a, b)` au bord du mot voisin. */
+  const glue = (a: number, b: number, side: "start" | "end"): void => {
+    const letters = norm.slice(a, b);
+    if (side === "start") parts[0] = letters + (parts[0] as string);
+    else parts[parts.length - 1] += letters;
+  };
+
+  for (let next = groups[at + 1]; next !== undefined; next = groups[at + count]) {
+    if (next.label !== g.label || next.first !== last + 2 || next.last === undefined) break;
+    const needle = foldForSearch(next.word).norm;
+    const begin = endMap[to - 1] as number;
+    let start = -1;
+    for (let i = to + 1; i <= to + UNKNOWN_LOOK && start === -1; i++) {
+      if (
+        needle !== "" &&
+        norm.startsWith(needle, i) &&
+        ONLY_UNKNOWN.test(text.slice(begin, startMap[i]))
+      ) {
+        start = i;
+      }
+    }
+    if (start === -1) break;
+    glue(to, start, "end");
+    const [head = "", ...rest] = next.parts ?? [next.word];
+    parts[parts.length - 1] += head;
+    parts.push(...rest);
+    to = start + needle.length;
+    const n = next.last - next.first + 1;
+    score += next.score * n;
+    weight += n;
+    last = next.last;
+    count++;
+  }
+
+  const s = startMap[from] as number;
+  const before = UNKNOWN_BEFORE.exec(text.slice(Math.max(0, s - UNKNOWN_LOOK), s));
+  if (before) {
+    const i = lowerBound(startMap, s - before[0].length);
+    glue(i, from, "start");
+    from = i;
+  }
+  const e = extendOverMarks(text, endMap[to - 1] as number);
+  const after = UNKNOWN_AFTER.exec(text.slice(e, e + UNKNOWN_LOOK));
+  if (after) {
+    const i = lowerBound(startMap, e + after[0].length);
+    glue(to, i, "end");
+  }
+  if (count === 1 && !before && !after) return null;
+  return {
+    group: { label: g.label, word: parts.join(" "), parts, score: score / weight },
+    found: from,
+    count,
+  };
+}
+
 /**
  * Retrouve les positions des groupes dans `text`. Transformers.js ne fournit ni `start` ni `end` :
  * le mot décodé (casse, accents et espaces possiblement altérés) est cherché à partir de la fin du
@@ -285,6 +390,7 @@ function splitAtLineBreaks(
  * écarté et compté dans `unlocated`, plutôt que de couper le mot. Un groupe qui couvre un saut de
  * ligne du texte original est recoupé à ce saut : deux personnes de part et d'autre d'un paragraphe
  * ne forment pas une seule entité. Un mot à trait d'union renvoyé à la ligne (« Jean-⏎Pierre ») n'est pas recoupé.
+ * Un mot coupé par une lettre que le modèle ne connaît pas est recomposé (`bridgeUnknownLetters`).
  *
  * Tous les groupes, même ceux d'un type ignoré (MISC…), sont localisés pour faire avancer le curseur :
  * sans cela, un « Marc » ignoré ferait attribuer au « Marc » suivant la position du premier.
@@ -295,7 +401,8 @@ export function locateGroups(text: string, groups: readonly TokenGroup[]): Locat
   let cursor = 0;
   let folded: FoldedSearchText | null = null;
 
-  for (const g of groups) {
+  for (let at = 0; at < groups.length; at++) {
+    let g = groups[at] as TokenGroup;
     const entityType = mapLabel(g.label);
     folded ??= foldForSearch(text);
     const { norm, startMap, endMap } = folded;
@@ -306,19 +413,30 @@ export function locateGroups(text: string, groups: readonly TokenGroup[]): Locat
     }
     const from = lowerBound(startMap, cursor);
     let found = -1;
+    let length = needle.length;
+    const aligned = (i: number, n: number): boolean =>
+      !isWordChar(text[(startMap[i] as number) - 1]) &&
+      !isWordChar(text[extendOverMarks(text, endMap[i + n - 1] as number)]);
     for (let i = norm.indexOf(needle, from); i !== -1; i = norm.indexOf(needle, i + 1)) {
-      const s = startMap[i] as number;
-      const e = extendOverMarks(text, endMap[i + needle.length - 1] as number);
-      if (!isWordChar(text[s - 1]) && !isWordChar(text[e])) {
+      if (aligned(i, needle.length)) {
         found = i;
         break;
       }
+      const bridged = bridgeUnknownLetters(text, folded, groups, at, i);
+      if (bridged === null) continue;
+      const n = foldForSearch(bridged.group.word).norm.length;
+      if (!aligned(bridged.found, n)) continue;
+      found = bridged.found;
+      length = n;
+      g = bridged.group;
+      at += bridged.count - 1;
+      break;
     }
     if (found === -1) {
       if (entityType !== null) unlocated++;
       continue;
     }
-    cursor = extendOverMarks(text, endMap[found + needle.length - 1] as number);
+    cursor = extendOverMarks(text, endMap[found + length - 1] as number);
     if (entityType !== null) {
       for (const [start, end] of splitAtLineBreaks(text, folded, found, g)) {
         spans.push({ start, end, entityType, score: g.score, approximate: false });

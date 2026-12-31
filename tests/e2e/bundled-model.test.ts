@@ -84,6 +84,36 @@ describe("modèle fourni (e2e)", { skip }, () => {
     assert.deepEqual(s.foreign, []);
   });
 
+  it("ne laisse aucun prénom en clair et sépare deux personnes du même nom (#98)", async () => {
+    // Scores propres à ONNX Runtime Web : le même modèle sous Node ne montrait pas le défaut.
+    const cases: [string, string][] = [
+      [
+        "Claire Martin et Paul Martin arrivent. Mme Martin signe.",
+        "PERSONNE_a et PERSONNE_b arrivent. Mme PERSONNE_c signe.",
+      ],
+      [
+        "Rose Müller et Chinwe Müller arrivent. Mme Müller repart.",
+        "PERSONNE_a et PERSONNE_b arrivent. Mme PERSONNE_c repart.",
+      ],
+    ];
+    for (const [text, expected] of cases) {
+      const last = text.slice(text.lastIndexOf(" ") + 1);
+      await s.type("#source-text", text);
+      await s.waitFor(
+        `document.querySelector(${JSON.stringify(RESULT_PREVIEW)})?.innerText.includes(${JSON.stringify(last)})`,
+        "analyse des homonymes",
+        60_000,
+      );
+      const names = new Map<string, string>();
+      const shape = (await s.text(RESULT_PREVIEW)).trim().replace(/PERSONNE_\d{3}/g, (token) => {
+        if (!names.has(token)) names.set(token, `PERSONNE_${"abc"[names.size] ?? "?"}`);
+        return names.get(token) as string;
+      });
+      assert.equal(shape, expected);
+    }
+    assert.deepEqual(s.foreign, []);
+  });
+
   it("lit la fin d'un morceau dense qui dépasse la fenêtre de 512 jetons du modèle", async () => {
     // Données inventées : 900 caractères de références (plus de 512 jetons), puis un nom que seul
     // le modèle reconnaît. Le pipeline tronquait ce morceau en silence (audit, constat 1).

@@ -398,6 +398,78 @@ describe("locateGroups", () => {
   });
 });
 
+describe("locateGroups : lettres inconnues du modèle (#98)", () => {
+  const locate = (text: string, tokens: RawToken[]) => locateGroups(text, groupRawTokens(tokens));
+
+  it("recompose un nom coupé par un jeton sauté (« Müller » → « M », « ller »)", () => {
+    const text = "Rose Müller et Chinwe Müller.";
+    const { spans, unlocated } = locate(text, [
+      tok("I-PER", "Rose", 1, 0.8),
+      tok("I-PER", "M", 2, 0.8),
+      tok("I-PER", "ller", 4, 0.5),
+      tok("I-PER", "Chin", 6),
+      tok("I-PER", "we", 7),
+      tok("I-PER", "M", 8),
+      tok("I-PER", "ller", 10),
+    ]);
+    expect(slices(text, spans)).toEqual(["Rose Müller", "Chinwe Müller"]);
+    // Moyenne sur les jetons des deux groupes.
+    expect(spans[0]?.score).toBeCloseTo(0.7);
+    expect(unlocated).toBe(0);
+  });
+
+  it("plusieurs lettres inconnues, en début, au milieu et en fin de mot", () => {
+    const text = "Vu : Öztürk, Mehmet Kayaö.";
+    const { spans } = locate(text, [
+      tok("I-PER", "zt", 5),
+      tok("I-PER", "rk", 7),
+      tok("I-PER", "Mehmet", 9),
+      tok("I-PER", "Kaya", 10),
+    ]);
+    expect(slices(text, spans)).toEqual(["Öztürk", "Mehmet Kayaö"]);
+  });
+
+  it("texte NFD : la lettre et ses marques sont reprises entières", () => {
+    const text = "Rose Mu\u0308ller arrive.";
+    const { spans } = locate(text, [
+      tok("I-PER", "Rose", 1),
+      tok("I-PER", "M", 2),
+      tok("I-PER", "ller", 4),
+    ]);
+    expect(slices(text, spans)).toEqual(["Rose Mu\u0308ller"]);
+  });
+
+  it("coupe toujours aux sauts de ligne", () => {
+    const text = "Rose Müller\n\nPaul";
+    const { spans } = locate(text, [
+      tok("I-PER", "Rose", 1),
+      tok("I-PER", "M", 2),
+      tok("I-PER", "ller", 4),
+      tok("I-PER", "Paul", 5),
+    ]);
+    expect(slices(text, spans)).toEqual(["Rose Müller", "Paul"]);
+  });
+
+  it("ne réunit ni deux mots séparés, ni un mot coupé par des lettres ASCII", () => {
+    const two = "Claire et Paul";
+    expect(
+      slices(two, locate(two, [tok("I-PER", "Claire", 1), tok("I-PER", "Paul", 3)]).spans),
+    ).toEqual(["Claire", "Paul"]);
+    const spaced = "Clair ü Paul";
+    expect(
+      slices(spaced, locate(spaced, [tok("I-PER", "Clair", 1), tok("I-PER", "Paul", 3)]).spans),
+    ).toEqual(["Clair", "Paul"]);
+    const ascii = "JPLAMBERT";
+    expect(locate(ascii, [tok("I-PER", "JP", 1), tok("I-PER", "BERT", 3)]).spans).toEqual([]);
+    expect(locate(ascii, [tok("I-PER", "BERT", 3)]).spans).toEqual([]);
+  });
+
+  it("ne réunit pas deux étiquettes différentes", () => {
+    const text = "Müller";
+    expect(locate(text, [tok("I-PER", "M", 1), tok("I-LOC", "ller", 3)]).spans).toEqual([]);
+  });
+});
+
 describe("segmentText", () => {
   it("renvoie un seul segment identique au texte quand il est court", () => {
     expect(segmentText("Bonjour Marie.")).toEqual([{ offset: 0, text: "Bonjour Marie." }]);
