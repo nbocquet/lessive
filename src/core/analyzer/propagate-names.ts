@@ -224,6 +224,12 @@ function precededByTitle(text: string, start: number): boolean {
   return m !== null && TITLE_WORDS.has(m[1] as string);
 }
 
+/** Vrai si `raw` ne contient que des titres de civilité (« Mme », « Pr. Dr »). */
+export function isOnlyTitles(raw: string): boolean {
+  const words = foldString(raw).split(/\s+/u).filter(Boolean);
+  return words.length > 0 && words.every((w) => TITLE_WORDS.has(w.replace(/\.$/u, "")));
+}
+
 function startsWithTitle(raw: string): boolean {
   const m = /^\s*(\p{L}+)\.?\s+\S/u.exec(foldString(raw));
   return m !== null && TITLE_WORDS.has(m[1] as string);

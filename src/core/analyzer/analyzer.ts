@@ -32,7 +32,7 @@ import {
 import { getValidator } from "../validators/index.ts";
 import { mergeAddressParts } from "./merge-addresses.ts";
 import { corroborateCapitalized } from "./corroborate-capitalized.ts";
-import { mergeAdjacentPersons } from "./merge-persons.ts";
+import { mergeAdjacentPersons, preferFullNames } from "./merge-persons.ts";
 import { joinPersonParts } from "./join-persons.ts";
 import { collectAmbiguousNames, createPersonNamePropagator } from "./propagate-names.ts";
 import { urlQueryView } from "./url-query-view.ts";
@@ -337,7 +337,7 @@ export function createAnalyzer(activeRules: readonly ActiveRule[]): Analyzer {
       });
       const toOriginal = (d: Detection): Detection =>
         view ? { ...d, ...view.originalRange(d) } : d;
-      let candidates = [...known, ...propagated].map(toOriginal);
+      let candidates = preferFullNames(text, [...known, ...propagated]).map(toOriginal);
       if (view) {
         // Le décodage d'un espace ne doit pas découper une URL absolue que sa règle protège
         // déjà en entier. Les ajouts manuels restent prioritaires, comme dans le texte ordinaire.

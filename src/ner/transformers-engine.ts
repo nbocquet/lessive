@@ -63,7 +63,8 @@ interface TokenClassificationPipeline {
   dispose?: () => Promise<void>;
   /** Tokeniseur du modèle : sert à ne jamais dépasser sa fenêtre (le pipeline tronque en silence). */
   tokenizer?: {
-    (text: string): { input_ids: { dims: readonly number[] } };
+    (text: string): { input_ids: { dims: readonly number[]; data?: ArrayLike<bigint | number> } };
+    decode?: (ids: number[], options: { skip_special_tokens: boolean }) => string;
     model_max_length?: number;
   };
 }
@@ -93,6 +94,18 @@ function defaultWasmPaths(): NerWasmPaths | undefined {
   const file = (ext: string) =>
     new URL(`/ort/ort-wasm-simd-threaded.asyncify.${ext}`, loc.origin).href;
   return { mjs: file("mjs"), wasm: file("wasm") };
+}
+
+/** Morceaux de texte des jetons, décodés comme par le pipeline (vides s'ils sont inconnus). */
+function tokenPieces(pipe: TokenClassificationPipeline): Pick<SegmentedOptions, "tokenPieces"> {
+  const tokenizer = pipe.tokenizer;
+  if (!tokenizer?.decode) return {};
+  return {
+    tokenPieces: (text) =>
+      Array.from(tokenizer(text).input_ids.data ?? [], (id) =>
+        tokenizer.decode!([Number(id)], { skip_special_tokens: true }),
+      ),
+  };
 }
 
 export class TransformersNerEngine implements NerEngine {
@@ -206,6 +219,7 @@ export class TransformersNerEngine implements NerEngine {
       minScore: this.options.minScore ?? DEFAULT_MIN_SCORE,
       signal: ctx.signal,
       ...tokenWindow(pipe),
+      ...tokenPieces(pipe),
     });
     return buildDetections(spans, this.options.modelLabel ?? this.modelId, ctx.nextId);
   }

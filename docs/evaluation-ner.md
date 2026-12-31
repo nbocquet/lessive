@@ -64,6 +64,41 @@ Nature de l'erreur : une organisation ou un produit est remplacé comme une pers
 
 Les tests (`capitalized-recognizer.test.ts`, `corroborate-capitalized.test.ts`, `analyzer.test.ts`, cas du pack `lang-fr-en`, `run.test.ts` pour le CLI) couvrent l'exemple du ticket, les particules, les élisions, les espaces insécables, les emoji, l'exécution seulement sans NER ou en cas d'échec du NER, et l'absence de propagation depuis ces détections.
 
+## Prénom en clair avec le modèle (#98) — 31 décembre 2026
+
+`Xenova/camembert-ner` q8, toutes les règles des packs, `corpus/ner-{fr,en}.jsonl` et `corpus/orgs-prenoms-{fr,en}.jsonl`.
+Le navigateur (ONNX Runtime Web, WASM) et Node (ONNX Runtime natif, processeur Apple) ne donnent pas les mêmes
+scores avec les mêmes poids : « Claire Martin » vaut 0,72 dans le premier cas, 0,98 dans le second. Les deux sont
+donc mesurés. Correspondance exacte, vrais positifs / faux positifs / manqués :
+
+| Jeu | Type | WASM avant | WASM après | Natif avant | Natif après |
+|---|---|---|---|---|---|
+| ner-fr | PERSON | 109 / 1 / 23 | 111 / 1 / 21 | 117 / 1 / 15 | 119 / 1 / 13 |
+| ner-en | PERSON | 107 / 4 / 26 | 110 / 3 / 23 | 111 / 3 / 22 | 113 / 3 / 20 |
+| ner-fr | LOCATION | 36 / 6 / 4 | 37 / 6 / 3 | 38 / 7 / 2 | 39 / 7 / 1 |
+| ner-en | LOCATION | 31 / 4 / 9 | 32 / 4 / 8 | 32 / 7 / 8 | 33 / 7 / 7 |
+
+Les organisations, les deux jeux `orgs-prenoms` et la configuration sans modèle ne changent pas. Sur 512 phrases
+construites pour l'occasion (deux personnes du même nom, 16 prénoms, 8 noms, 4 tournures), un prénom restait en
+clair dans 37 phrases en WASM et 23 en natif ; aucune après la correction. Ces phrases ont servi à trouver la
+seconde cause (lettres inconnues du modèle) : ce n'est pas une mesure à l'aveugle.
+
+Ces scores agrégés ne voient pas tout : une première version recomposait « Ådelval » et laissait alors en clair
+« Delval », masqué avant elle, dans « Le code Ådelval est valide. Delval signe. ». La version retenue a donc été
+comparée à l'ancienne texte par texte, sur les mêmes sorties du modèle, en cherchant chaque lettre ou chiffre
+masqué avant et laissé en clair après :
+
+| Textes | Nombre | WASM | Natif | Sans modèle |
+|---|---|---|---|---|
+| Corpus d'évaluation | 413 | 0 | 0 | 0 |
+| `docs/exemples/` et courriels de régression | 13 | 0 | 0 | 0 |
+| Phrases nouvelles (noms, sociétés et lieux absents des essais précédents) | 700 | 0 | 0 | 0 |
+| Mot entier et mot voisin plus long d'une lettre accentuée, deux ordres, répétitions | 720 | 0 | 0 | 0 |
+
+Sur ces textes, la première version perdait 87 passages en WASM et 33 en natif. L'absence de faux positif
+supplémentaire n'est établie que pour les corpus annotés du premier tableau : les phrases nouvelles ne sont pas
+annotées. Un code voisin d'un nom (« Ådelval ») peut être masqué en plus quand la position du jeton n'est pas sûre.
+
 ## Vérification des faux positifs NER (#15, #32) — 25 novembre 2026
 
 Le filtre intervient après localisation, segmentation et dédoublonnage du NER. Il retire les titres seuls pris pour des personnes dans les formules d'appel, les sigles AVS/NIR/IBAN/IDE employés comme libellés de numéro, « IT » dans une ligne « IT support, … » et « Ingénieur/Ingénieure systèmes » sur une ligne de fonction. Il conserve les raisons sociales plus longues et les titres suivis d'un nom. Un sigle suivi de deux-points n'est pas exclu à lui seul : il faut un contexte « numéro » ou un début de ligne suivi d'une valeur d'identifiant plausible.

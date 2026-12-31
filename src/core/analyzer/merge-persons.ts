@@ -11,6 +11,7 @@
  * permet de retenir un prénom et un nom qui, seuls, resteraient sous le seuil.
  */
 import type { AnalysisContext, Detection } from "../types/index.ts";
+import { isOnlyTitles } from "./propagate-names.ts";
 
 /** Bonus appliqué à une suite d'au moins deux noms adjacents. */
 export const ADJACENT_PERSON_BOOST = 0.35;
@@ -76,4 +77,57 @@ export function mergeAdjacentPersons(
     i = Math.max(i + 1, j);
   }
   return merged;
+}
+
+const NAME_WORD = "[\\p{L}\\p{M}][\\p{L}\\p{M}'’.\\-\\u2010\\u2011]*";
+/** Au moins deux mots séparés par des espaces : ni ponctuation, ni chiffre, ni saut de ligne. */
+const FULL_NAME = new RegExp(
+  `^${NAME_WORD}(?:[ \\u00A0\\u202F\\u2007\\u2009\\u200A\\u3000]{1,2}${NAME_WORD})+$`,
+  "u",
+);
+/** « Claire et Paul Martin » : peut-être deux personnes, jamais renforcé d'un bloc. */
+const CONNECTOR = /\s(?:et|ou|and|or)\s/iu;
+
+/**
+ * Nom complet du modèle NER contre son propre morceau (#98).
+ *
+ * Dans le navigateur, le modèle donne « Claire Martin » avec 0,72 ; le dictionnaire donne « Martin »
+ * seul avec 0,80. Le morceau l'emportait : « Claire » restait en clair et « Martin », sans son
+ * prénom, rejoignait une autre personne du même nom (« Paul Martin »).
+ *
+ * Un nom complet du modèle reçoit donc au moins le score des détections PERSON qu'il contient
+ * strictement : à score égal, la résolution des conflits garde l'intervalle le plus large. Sans
+ * effet si seul un titre les sépare (« Mme Martin » contre « Martin » : le titre reste lisible), ni
+ * face à un ajout manuel. L'entrée n'est pas modifiée ; aucune explication ne cite de valeur (R5).
+ */
+export function preferFullNames(text: string, detections: readonly Detection[]): Detection[] {
+  const persons = detections
+    .filter((d) => d.entityType === "PERSON" && d.source !== "manual")
+    .sort((a, b) => a.start - b.start);
+  return detections.map((d) => {
+    if (d.entityType !== "PERSON" || d.source !== "ner") return d;
+    const value = text.slice(d.start, d.end);
+    if (!FULL_NAME.test(value) || CONNECTOR.test(value)) return d;
+    // Premier morceau possible : recherche dichotomique, les détections sont triées par début.
+    let lo = 0;
+    let hi = persons.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if ((persons[mid] as Detection).start < d.start) lo = mid + 1;
+      else hi = mid;
+    }
+    let score = d.score;
+    for (let i = lo; i < persons.length && (persons[i] as Detection).start < d.end; i++) {
+      const part = persons[i] as Detection;
+      if (part.score <= score || part.end > d.end) continue;
+      if (part.end === d.end && isOnlyTitles(text.slice(d.start, part.start))) continue;
+      score = part.score;
+    }
+    if (score === d.score) return d;
+    return {
+      ...d,
+      score,
+      explanation: [...d.explanation, "nom complet préféré à un morceau mieux noté"],
+    };
+  });
 }
