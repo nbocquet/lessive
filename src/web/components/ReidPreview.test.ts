@@ -164,18 +164,21 @@ describe("prepareBalance", () => {
   });
 
   /** Envoie les deux formes dans deux entités distinctes ; seule la seconde est retrouvée. */
-  function compare(absent: string, found: string) {
-    const token = (pseudonym: string, form: string): SentToken => ({
-      pseudonym,
-      value: form,
-      name: personName({
-        id: pseudonym,
-        entityType: "PERSON",
+  function compare(absent: string | readonly string[], found: string | readonly string[]) {
+    const token = (pseudonym: string, form: string | readonly string[]): SentToken => {
+      const surfaceForms = typeof form === "string" ? [form] : [...form];
+      return {
         pseudonym,
-        surfaceForms: [form],
-        needsReview: false,
-      }),
-    });
+        value: surfaceForms[0]!,
+        name: personName({
+          id: pseudonym,
+          entityType: "PERSON",
+          pseudonym,
+          surfaceForms,
+          needsReview: false,
+        }),
+      };
+    };
     return prepareBalance(
       {
         ...empty,
@@ -217,11 +220,36 @@ describe("prepareBalance", () => {
     ["Claire", "Claire Martin"],
     ["Claire Martinet", "Mme Martin"],
     ["Claire Marchiset-Dubosson", "Claire Dubosson-Favre"],
+    // Un mot isolé, sans civilité, peut être un prénom.
+    ["Jean", "Paul Jean"],
+    ["Martin", "Claire Martin"],
+    ["Claire García López", "Mme García"],
+    ["García López", "Claire García López"],
   ])("laisse « %s » à vérifier face à « %s »", (absent, found) => {
     const view = compare(absent, found);
     expect(view.maybeSame).toEqual([]);
     expect(view.persons.map((t) => t.value)).toEqual([absent]);
     expect(view.summary).toBe(`${LEAD}2 repères envoyés, 1 retrouvé, 1 à vérifier.`);
+  });
+
+  it("traite le trait d'union insécable comme un trait d'union", () => {
+    const view = compare("Anne\u2011Marie Martin", "Anne-Marie Martin");
+    expect(view.maybeSame).toHaveLength(1);
+  });
+
+  it("laisse à vérifier une entrée aux civilités contradictoires", () => {
+    for (const [absent, found] of [
+      [["Mme Martin", "M. Martin"], ["Claire Martin"]],
+      [["Mme Martin"], ["Claire Martin", "Mme Martin", "M. Martin"]],
+    ] as const) {
+      const view = compare(absent, found);
+      expect(view.maybeSame).toEqual([]);
+      expect(view.persons).toHaveLength(1);
+    }
+  });
+
+  it("tient pour patronyme un mot isolé qu'une autre forme montre avec une civilité", () => {
+    expect(compare(["Martin", "Mme Martin"], "Claire Martin").maybeSame).toHaveLength(1);
   });
 
   it("ne signale rien sans envoi connu ou sûr", () => {

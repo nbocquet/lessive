@@ -35,10 +35,21 @@ export interface CopiedText {
   document: number;
 }
 
-/** Vrai si les deux envois portent sur les mêmes repères avec les mêmes valeurs. */
+/** Vrai si les deux envois donneraient le même bilan : repères, valeurs et noms figés. */
 export function sameTokens(a: readonly SentToken[], b: readonly SentToken[]): boolean {
+  const sorted = (words: readonly string[]) => [...words].sort();
   const key = (tokens: readonly SentToken[]) =>
-    JSON.stringify(tokens.map((t) => [t.pseudonym, t.value]).sort());
+    JSON.stringify(
+      tokens
+        .map(({ pseudonym, value, name }) =>
+          JSON.stringify([
+            pseudonym,
+            value,
+            name && [sorted(name.families), sorted(name.givens), sorted(name.civilities)],
+          ]),
+        )
+        .sort(),
+    );
   return key(a) === key(b);
 }
 

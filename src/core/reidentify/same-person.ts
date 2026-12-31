@@ -3,7 +3,13 @@
  * le bilan du retour : rien n'est jamais fusionné, et la réponse n'est jamais dite certaine.
  */
 import type { Entity } from "../types/index.ts";
-import { entityCivilities, nameParts, type Civility } from "../mapping/resolution.ts";
+import {
+  civilityOf,
+  entityCivilities,
+  nameParts,
+  withoutTitles,
+  type Civility,
+} from "../mapping/resolution.ts";
 
 /** Ce qu'il faut retenir du nom d'une personne pour la comparer, en mots normalisés. */
 export interface PersonName {
@@ -13,11 +19,19 @@ export interface PersonName {
   civilities: readonly Civility[];
 }
 
+/** Traits d'union typographiques (dont l'insécable) ramenés au trait d'union, pour comparer. */
+const plainHyphens = (form: string): string => form.replace(/[\u2010\u2011]/gu, "-");
+
 export function personName(entity: Entity): PersonName {
-  const parts = entity.surfaceForms.map(nameParts);
+  const forms = entity.surfaceForms.map(plainHyphens);
+  const parts = forms.map((form) => ({
+    ...nameParts(form),
+    // Un mot isolé peut être un prénom : il faut une civilité pour y lire un nom de famille.
+    // Plusieurs mots sans prénom : un nom à particule (« de La Tour »).
+    proven: civilityOf(form) !== undefined || /\s/u.test(withoutTitles(form)),
+  }));
   const full = parts.filter((p) => p.given.length > 0);
-  // Une forme d'un seul mot (« Claire ») n'est prise pour un nom de famille que faute de mieux.
-  const families = (full.length > 0 ? full : parts).map((p) => p.family);
+  const families = (full.length > 0 ? full : parts.filter((p) => p.proven)).map((p) => p.family);
   return {
     families: [...new Set(families)],
     givens: [...new Set(full.map((p) => p.given.join(" ")))],
@@ -35,15 +49,17 @@ const sameGiven = (a: string, b: string): boolean =>
 
 /**
  * Vrai si le nom de famille est partagé et que rien ne les distingue : ni deux prénoms connus et
- * différents, ni des civilités contraires.
+ * différents, ni des civilités contraires. Une entrée qui porte les deux civilités mêle peut-être
+ * deux personnes : jamais rapprochée.
  */
 export function maybeSamePerson(a: PersonName, b: PersonName): boolean {
+  if (a.civilities.length > 1 || b.civilities.length > 1) return false;
   if (!a.families.some((x) => b.families.some((y) => sameFamily(x, y)))) return false;
   if (a.givens.length > 0 && b.givens.length > 0) {
     if (!a.givens.some((x) => b.givens.some((y) => sameGiven(x, y)))) return false;
   }
   if (a.civilities.length > 0 && b.civilities.length > 0) {
-    return a.civilities.some((c) => b.civilities.includes(c));
+    return a.civilities[0] === b.civilities[0];
   }
   return true;
 }

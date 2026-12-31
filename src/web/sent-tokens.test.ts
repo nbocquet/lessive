@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { nextSent, type CopiedText, type SentSnapshot } from "./sent-tokens.ts";
+import { nextSent, sameTokens, type CopiedText, type SentSnapshot } from "./sent-tokens.ts";
+import type { PersonName } from "../core/index.ts";
 
 const copy = (tokens: string[], extra: Partial<CopiedText> = {}): CopiedText => ({
   tokens: tokens.map((pseudonym) => ({ pseudonym })),
@@ -38,5 +39,25 @@ describe("nextSent", () => {
     expect(ids(chain(full, copy([], { document: 2, word: true })))).toEqual([A]);
     expect(ids(chain(full, copy([], { document: 2 })))).toBe("incertain");
     expect(chain(copy([]))).toBeNull();
+  });
+});
+
+describe("sameTokens", () => {
+  const name: PersonName = { families: ["martin"], givens: ["claire"], civilities: ["f"] };
+  const sent = (extra: Partial<PersonName> = {}) => [
+    { pseudonym: A, value: "Claire Martin", name: { ...name, ...extra } },
+  ];
+
+  it("distingue deux envois dont le nom ou la civilité figés diffèrent", () => {
+    expect(sameTokens(sent(), sent())).toBe(true);
+    expect(sameTokens(sent(), sent({ civilities: ["f", "m"] }))).toBe(false);
+    expect(sameTokens(sent(), sent({ families: ["martin", "favre"] }))).toBe(false);
+    expect(sameTokens(sent(), sent({ givens: [] }))).toBe(false);
+  });
+
+  it("ignore l'ordre des repères, des formes et des civilités", () => {
+    const two = sent({ civilities: ["f", "m"], families: ["martin", "favre"] });
+    const reordered = sent({ civilities: ["m", "f"], families: ["favre", "martin"] });
+    expect(sameTokens(two, reordered)).toBe(true);
   });
 });
