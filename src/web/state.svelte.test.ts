@@ -970,3 +970,100 @@ describe("AppState : analyse automatique (#38)", () => {
     app.dispose();
   });
 });
+
+describe("bilan des repères : le texte envoyé (#96)", () => {
+  async function pseudonymized() {
+    const { app, calls } = await analyzed();
+    app.setMode("pseudonymization");
+    const result = app.refreshTransform()!;
+    return { app, calls, result };
+  }
+
+  it("n'est pas connu tant que rien n'est parti", async () => {
+    const { app } = await pseudonymized();
+    app.setLlmResponse("EMAIL_001");
+    expect(app.reidentification).not.toBeNull();
+    expect(app.balance).toBeNull();
+  });
+
+  it("reste celui de la dernière copie quand le résultat change sans être recopié", async () => {
+    const { app, result } = await pseudonymized();
+    app.noteSent(result);
+    app.removeDetection("d2");
+    app.refreshTransform();
+    app.setLlmResponse("EMAIL_001");
+    expect(app.balance?.sent).toEqual(["EMAIL_001", "EMAIL_002"]);
+    expect(app.balance?.missing).toEqual(["EMAIL_002"]);
+    app.noteSent(app.transformed!);
+    expect(app.balance?.sent).toEqual(["EMAIL_001"]);
+    expect(app.balance?.missing).toEqual([]);
+  });
+
+  it("porte sur le second document après sa copie, pas sur toute la session", async () => {
+    const { app, calls, result } = await pseudonymized();
+    app.noteSent(result);
+    app.reset();
+    app.setText("Écrire à paul.test@example.org.");
+    const p = app.analyze();
+    calls[1]!.resolve({ detections: [det("d1", 9, 30)], discarded: [], warnings: [] });
+    await p;
+    const second = app.refreshTransform()!;
+    app.setLlmResponse("EMAIL_003");
+    // Second document pas encore copié : l'instantané reste celui du premier.
+    expect(app.balance?.sent).toEqual(["EMAIL_001", "EMAIL_002"]);
+    app.noteSent(second);
+    expect(app.balance?.sent).toEqual(["EMAIL_003"]);
+    expect(app.balance?.missing).toEqual([]);
+  });
+
+  it("est oublié quand la session est remplacée, pas quand elle est corrigée en place", async () => {
+    const { app, result } = await pseudonymized();
+    const session = app.session;
+    app.noteSent(result);
+    app.replaceSession(session!);
+    expect(app.sent).not.toBeNull();
+    const pending = app.prepareSend(result);
+    const reopened = createSession();
+    reopened.resolve("jean.test@example.org", "EMAIL");
+    app.replaceSession(reopened);
+    app.setLlmResponse("rien");
+    expect(app.reidentification).not.toBeNull();
+    expect(app.balance).toBeNull();
+    // Une copie qui aboutit après le remplacement ne fait pas revenir l'ancien texte.
+    app.commitSend(pending);
+    expect(app.sent).toBeNull();
+    app.newSession();
+    expect(app.sent).toBeNull();
+  });
+});
+
+describe("bilan des repères : valeurs retenues à l'envoi (#96)", () => {
+  it("ne relit pas la table après une fusion ou une séparation", async () => {
+    const { service, calls } = fakeService();
+    const app = new AppState({ service });
+    app.setText("Alexandra Fictive et Bob Exemple.");
+    const p = app.analyze();
+    calls[0]!.resolve({
+      detections: [
+        det("d1", 0, 17, { entityType: "PERSON" }),
+        det("d2", 21, 32, { entityType: "PERSON" }),
+      ],
+      discarded: [],
+      warnings: [],
+    });
+    await p;
+    app.setMode("pseudonymization");
+    app.noteSent(app.refreshTransform()!);
+    const values = () => app.sent!.tokens.map((t) => t.value);
+    expect(values()).toEqual(["Alexandra Fictive", "Bob Exemple"]);
+    const [a, b] = app.session!.entities();
+    app.session!.merge(a!.id, b!.id);
+    app.replaceSession(app.session!);
+    expect(values()).toEqual(["Alexandra Fictive", "Bob Exemple"]);
+    app.session!.split(a!.id, "Alexandra Fictive");
+    app.replaceSession(app.session!);
+    expect(values()).toEqual(["Alexandra Fictive", "Bob Exemple"]);
+    app.newSession();
+    expect(app.sent).toBeNull();
+  });
+});

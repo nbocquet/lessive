@@ -33,3 +33,34 @@ export function downloadTextFile(
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+/**
+ * Partie de `root` couverte par la sélection courante, en positions UTF-16 de `expected` (le texte
+ * que `root` affiche). `null` si la sélection ne le touche pas ; `"unreadable"` si elle le touche
+ * mais ne peut pas être située à coup sûr.
+ */
+export function selectedRange(
+  root: Node,
+  expected: string,
+): { start: number; end: number } | "unreadable" | null {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed) return null;
+  const ranges = Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i));
+  const range = ranges.find((r) => r.intersectsNode(root));
+  if (!range) return null;
+  if (ranges.length !== 1 || root.textContent !== expected) return "unreadable";
+  const whole = document.createRange();
+  whole.selectNodeContents(root);
+  const clipped = range.cloneRange();
+  if (clipped.compareBoundaryPoints(Range.START_TO_START, whole) < 0) {
+    clipped.setStart(whole.startContainer, whole.startOffset);
+  }
+  if (clipped.compareBoundaryPoints(Range.END_TO_END, whole) > 0) {
+    clipped.setEnd(whole.endContainer, whole.endOffset);
+  }
+  const before = whole.cloneRange();
+  before.setEnd(clipped.startContainer, clipped.startOffset);
+  const start = before.toString().length;
+  const length = clipped.toString().length;
+  return length === 0 ? null : { start, end: start + length };
+}

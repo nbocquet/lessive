@@ -62,7 +62,11 @@
       return;
     }
     const text = buildCopyText(result.text, { withNotice, language });
+    // Figé avant l'attente : la table et le document peuvent changer pendant la copie.
+    const pending = app.prepareSend(result);
     const copied = await copyToClipboard(text);
+    // Le texte est parti, même si le résultat a changé entre-temps.
+    if (copied) app.commitSend(pending);
     // Le navigateur peut répondre après une modification du résultat ou le retrait de la validation.
     if (app.transformed !== result || !app.canCopy) return;
     if (copied) {
@@ -81,10 +85,33 @@
     fallbackField?.select();
   }
 
+  /** Copie à la main depuis le champ de repli : seule la sélection part (#96). */
+  function onFallbackCopy(event: ClipboardEvent & { currentTarget: HTMLTextAreaElement }): void {
+    const result = app.transformed;
+    // Même condition que les autres sorties : rien ne part d'un résultat non validé ou périmé.
+    if (!app.canCopy || result === null || fallbackText === null) {
+      event.preventDefault();
+      return;
+    }
+    const { value, selectionStart, selectionEnd } = event.currentTarget;
+    if (selectionStart === selectionEnd) return;
+    if (value !== fallbackText) {
+      app.noteUnreadableCopy();
+      return;
+    }
+    // Le champ commence par la consigne, dont les exemples ne sont pas des repères envoyés.
+    const offset = fallbackText.length - result.text.length;
+    const start = Math.max(0, selectionStart - offset);
+    const end = selectionEnd - offset;
+    if (end > start) app.noteSent(result, { start, end });
+  }
+
   function download(): void {
     const result = app.transformed;
     if (!app.canCopy || result === null) return;
+    const pending = app.prepareSend(result);
     downloadTextFile(resultFileName(), result.text);
+    app.commitSend(pending);
     message = "Fichier du résultat téléchargé (aucun envoi : tout reste dans ce navigateur).";
   }
 </script>
@@ -134,7 +161,12 @@
   {#if fallbackText !== null}
     <label class="fallback">
       <span class="visually-hidden">Texte à copier</span>
-      <textarea readonly rows="8" bind:this={fallbackField} value={fallbackText}></textarea>
+      <textarea
+        readonly
+        rows="8"
+        bind:this={fallbackField}
+        value={fallbackText}
+        oncopy={onFallbackCopy}></textarea>
     </label>
   {/if}
 </section>

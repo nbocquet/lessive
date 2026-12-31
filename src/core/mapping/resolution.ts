@@ -312,6 +312,27 @@ function parseName(form: string): ParsedName {
   };
 }
 
+/** Mot tout en capitales, comme le nom de famille dans « MARTIN Claire ». */
+const isCapitals = (word: string): boolean =>
+  /\p{Lu}{2}/u.test(word) && word === word.toUpperCase();
+
+/**
+ * Prénoms et nom d'une forme de personne, sans titre, en mots normalisés : pour comparer deux
+ * personnes sans les regrouper. Des capitales désignent le nom quand le reste n'en est pas.
+ */
+export function nameParts(form: string): { given: string[]; family: string } {
+  const raw = withoutTitles(form).split(/\s+/u);
+  const capitals = raw.filter(isCapitals);
+  if (capitals.length > 0 && capitals.length < raw.length) {
+    return {
+      given: words(raw.filter((w) => !isCapitals(w)).join(" ")),
+      family: parseName(capitals.join(" ")).core,
+    };
+  }
+  const { given, core } = parseName(form);
+  return { given, family: core };
+}
+
 /** Résultat de la résolution d'une forme. */
 export type ResolutionMatch =
   /** Forme déjà connue de cette entité (aucun changement de `needsReview`). */

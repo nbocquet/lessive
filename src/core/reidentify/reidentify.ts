@@ -106,6 +106,13 @@ function pickForm(entity: Entity, choice: SurfaceFormChoice): string | undefined
   return best;
 }
 
+/** Forme remise par défaut, sans titre devant le repère : sert aussi à l'affichage du bilan. */
+export function restoredForm(entity: Entity): string | undefined {
+  return entity.entityType === "PERSON"
+    ? untitledForm(entity, "longest")
+    : pickForm(entity, "longest");
+}
+
 /**
  * Remet les valeurs d'origine dans la réponse d'un LLM. Fonction explicite :
  * jamais appelée automatiquement. Les jetons inconnus, ambigus ou déjà présents

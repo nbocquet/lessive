@@ -31,9 +31,14 @@ import {
   createSession,
   findPseudonymsInOriginal,
   reidentify,
+  restoredForm,
+  sentPseudonyms,
+  personName,
+  tokenBalance,
   transform,
   type AnalysisResult,
   type ReidentifyResult,
+  type TokenBalance,
   type Detection,
   type EntityType,
   type Language,
@@ -65,6 +70,13 @@ import {
 } from "./model-store.ts";
 import { fetchBundledModel, probeBundledModel, type BundledManifest } from "./bundled-model.ts";
 import { loadBundledRegistry } from "./packs.ts";
+import {
+  nextSent,
+  sameTokens,
+  uncertainSend,
+  type CopiedText,
+  type SentSnapshot,
+} from "./sent-tokens.ts";
 import { remapCorrections } from "./remap-corrections.ts";
 import { applyOccurrenceAssignments } from "./occurrence-assignments.ts";
 
@@ -128,6 +140,14 @@ export interface AppStateOptions {
   autoAnalysisDelayMs?: number | null;
   /** Stockage des préférences mémorisées sur demande ; absent : rien n'est lu ni écrit. */
   preferences?: PreferenceStore | null;
+}
+
+/** Ce qu'une copie ou un téléchargement emporte, figé à son déclenchement (#96). */
+export interface PendingSend {
+  copy: CopiedText;
+  session: Session | null;
+  /** Rang de déclenchement : une copie peut aboutir après une sortie plus récente. */
+  order: number;
 }
 
 export interface SetTextOptions {
@@ -225,6 +245,12 @@ export class AppState {
    * ce compteur signale aux dérivés (réidentification) qu'elle a changé.
    */
   sessionRevision = $state(0);
+
+  /**
+   * Dernier envoi à l'assistant (#96), `null` tant que rien n'est parti. Contient des valeurs
+   * d'origine : en mémoire seulement, oublié avec la session (voir `sent-tokens.ts`).
+   */
+  sent = $state.raw<SentSnapshot | null>(null);
 
   // ---- Dérivés ----
   readonly registry: PackRegistry;
@@ -325,6 +351,14 @@ export class AppState {
     return reidentify(this.llmResponse, session);
   });
 
+  /** Bilan des repères de la réponse ; `null` sans réponse réidentifiée ou sans texte envoyé connu. */
+  balance = $derived.by<TokenBalance | null>(() => {
+    const result = this.reidentification;
+    if (!result || !this.sent || this.sent.uncertain) return null;
+    const sent = this.sent.tokens.map((t) => t.pseudonym);
+    return tokenBalance(sent, this.llmResponse, result);
+  });
+
   readonly #given: AnalysisService | undefined;
   readonly #preferences: PreferenceStore | null;
   readonly #autoDelay: number | null;
@@ -332,6 +366,11 @@ export class AppState {
   #service: AnalysisService | undefined;
   #job: AnalysisJob | null = null;
   #runId = 0;
+  /** Change à chaque nouveau texte source : distingue les documents copiés. */
+  #document = 0;
+  /** Rang du dernier déclenchement, et de celui retenu dans `sent`. */
+  #sendOrder = 0;
+  #sentOrder = 0;
   /** Un modèle choisi ou déjà utilisé ne doit pas disparaître par un repli implicite. */
   #modelExpected = false;
 
@@ -373,6 +412,7 @@ export class AppState {
     if (text === this.text) return;
     this.#cancelScheduled();
     this.#abortRun();
+    this.#document++;
     this.text = text;
     this.analysis = null;
     this.analysisStatus = "idle";
@@ -959,6 +999,7 @@ export class AppState {
    */
   newSession(): void {
     this.corrections = { ...this.corrections, entityAssignments: {} };
+    this.sent = null;
     this.session = createSession();
     this.sessionRevision++;
     this.#invalidateOutput();
@@ -967,11 +1008,64 @@ export class AppState {
   /** Remplace la session (import chiffré, T5.5). Efface texte transformé et validation. */
   replaceSession(session: Session): void {
     if (session !== this.session) {
+      this.sent = null;
       this.corrections = { ...this.corrections, entityAssignments: {} };
     }
     this.session = session;
     this.sessionRevision++;
     this.#invalidateOutput();
+  }
+
+  /**
+   * À appeler au déclenchement d'une sortie, avant toute attente : repères, valeurs et document
+   * sont lus maintenant. `range` : partie de `result.text` copiée à la main ; absent, tout part.
+   * Rien n'est retenu avant `commitSend`.
+   */
+  prepareSend(result: TransformResult, range?: { start: number; end: number }): PendingSend {
+    const session = this.session;
+    const all = session ? sentPseudonyms(result, session) : [];
+    const picked = session && range ? sentPseudonyms(result, session, range) : all;
+    const copied = range ? result.text.slice(range.start, range.end).trim() : result.text.trim();
+    const tokens = picked.map((pseudonym) => {
+      const entity = session?.byPseudonym(pseudonym);
+      const value = entity && restoredForm(entity);
+      if (value === undefined) return { pseudonym };
+      return entity?.entityType === "PERSON"
+        ? { pseudonym, value, name: personName(entity) }
+        : { pseudonym, value };
+    });
+    const copy = {
+      tokens,
+      complete: copied === result.text.trim() || (all.length > 0 && picked.length === all.length),
+      word: !/\s/.test(copied),
+      document: this.#document,
+    };
+    return { copy, session, order: ++this.#sendOrder };
+  }
+
+  /** À appeler quand la sortie a réussi. Une session remplacée entre-temps n'est pas retenue. */
+  commitSend({ copy, session, order }: PendingSend): void {
+    if (session !== this.session) return;
+    if (order < this.#sentOrder) {
+      // Elle aboutit après une sortie plus récente : on ne sait pas laquelle est partie.
+      if (this.sent && !sameTokens(this.sent.tokens, copy.tokens)) {
+        this.sent = uncertainSend(this.sent.document);
+      }
+      return;
+    }
+    this.#sentOrder = order;
+    this.sent = nextSent(this.sent, copy);
+  }
+
+  /** Sortie immédiate (téléchargement, copie à la main) : figée et retenue d'un coup. */
+  noteSent(result: TransformResult, range?: { start: number; end: number }): void {
+    this.commitSend(this.prepareSend(result, range));
+  }
+
+  /** Une copie a eu lieu sans qu'on puisse lire ce qu'elle contient : plus de bilan. */
+  noteUnreadableCopy(): void {
+    this.#sentOrder = ++this.#sendOrder;
+    this.sent = uncertainSend(this.#document);
   }
 
   // ======================================================================
@@ -991,6 +1085,7 @@ export class AppState {
   reset(): void {
     this.#cancelScheduled();
     this.#abortRun();
+    this.#document++;
     this.text = "";
     this.analysis = null;
     this.analysisStatus = "idle";

@@ -4,16 +4,38 @@
 -->
 <script lang="ts">
   import { ENTITY_LABELS, type TransformResult } from "../../core/index.ts";
+  import { app } from "../state.svelte.ts";
+  import { selectedRange } from "./ResultDom.ts";
   import { outputSegments } from "./ResultLogic.ts";
 
   let { result }: { result: TransformResult } = $props();
 
   const segments = $derived(outputSegments(result));
+  let preview: HTMLElement | undefined = $state();
+
+  /** Copie faite à la main (Ctrl+C, menu) : la sélection de l'aperçu est ce qui part (#96). */
+  function onCopy(event: ClipboardEvent): void {
+    // La sélection d'un champ de saisie n'est pas celle de la page.
+    if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) {
+      return;
+    }
+    const range = preview && selectedRange(preview, result.text);
+    if (range === "unreadable") app.noteUnreadableCopy();
+    else if (range) app.noteSent(result, range);
+  }
 </script>
+
+<svelte:document oncopy={onCopy} />
 
 <!-- Région défilante en lecture seule : le focus clavier permet de la faire défiler. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div class="text" tabindex="0" role="region" aria-label="Aperçu du texte transformé">
+<div
+  class="text"
+  bind:this={preview}
+  tabindex="0"
+  role="region"
+  aria-label="Aperçu du texte transformé"
+>
   {#each segments as seg, i (i)}{#if seg.marked}<mark
         class="token"
         title={seg.entityType ? ENTITY_LABELS[seg.entityType] : ""}>{seg.text}</mark
