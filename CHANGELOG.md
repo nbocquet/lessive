@@ -11,16 +11,20 @@ Cette version ajoute un bilan des repères au retour de la réponse et corrige d
 ### Compatibilité avec la 0.3.0
 
 - Le format des tables de correspondance exportées ne change pas.
-- **Avec le modèle de noms, un même texte peut donner un résultat différent de la 0.3.0**, puisque des noms auparavant coupés sont maintenant remplacés en entier. Si vous rouvrez une table de la 0.3.0, relisez la liste des correspondances avant de copier.
+- **Avec le modèle de noms, un même texte peut donner un résultat différent de la 0.3.0**, puisque certains noms auparavant laissés en clair, en tout ou en partie, sont maintenant remplacés, et que des personnes du même nom peuvent recevoir des repères distincts. Si vous rouvrez une table de la 0.3.0, relisez la liste des correspondances avant de copier.
 
 ### Ajouté
 
-- **Bilan des repères au retour** : au-dessus de la réponse restituée, les repères envoyés, retrouvés, déformés, à vérifier et inconnus. Ceux à vérifier n'apparaissent pas dans la réponse : les personnes sont listées avec leur valeur d'origine, les autres types repliés, et une personne qui partage son nom de famille avec une personne retrouvée est signalée à part, sans rien fusionner. Il porte sur le dernier texte copié ou téléchargé, y compris à la main depuis l'aperçu, gardé en mémoire seulement (#96).
+- **Bilan des repères au retour** : au-dessus de la réponse restituée, les repères envoyés, retrouvés, déformés, à vérifier et inconnus. Ceux à vérifier n'apparaissent pas dans la réponse : les personnes sont listées avec leur valeur d'origine, les autres types repliés, et une personne qui partage son nom de famille avec une personne retrouvée est signalée à part, sans rien fusionner ; un prénom connu différent ou une civilité incompatible écarte ce rapprochement. Il porte sur le dernier texte copié ou téléchargé, y compris à la main depuis l'aperçu, gardé en mémoire seulement (#96).
 
 ### Corrigé
 
-- **Avec le modèle de noms, un prénom pouvait rester en clair et deux personnes du même nom partager un repère** : « Claire Martin et Paul Martin arrivent » donnait « Claire PERSONNE_001 et PERSONNE_001 arrivent ». Le nom complet trouvé par le modèle n'est plus remplacé par son seul nom de famille (#98).
-- **Noms avec une lettre que le modèle ne connaît pas** (« Müller », « Sträuli », « LEFÈVRE », « Zürich ») : le modèle les trouvait, mais Lessive perdait leur position. Ils sont maintenant remplacés en entier (#98).
+- **Avec le modèle de noms, un prénom pouvait rester en clair et deux personnes du même nom partager un repère** : dans une session vierge, « Claire Martin et Paul Martin arrivent. Mme Martin signe. » donnait « Claire PERSONNE_001 et PERSONNE_001 arrivent. Mme PERSONNE_001 signe. » et donne maintenant « PERSONNE_001 et PERSONNE_002 arrivent. Mme PERSONNE_003 signe. » (#98).
+- **Noms coupés par une lettre que le modèle ne connaît pas** : certains, restés en clair ou remplacés en partie, sont maintenant remplacés, par exemple « Müller », « Sträuli » ou « Zürich » (#98).
+
+### Sécurité
+
+- Mise à jour de `minimatch` (11.0.8 → 11.0.25) pour corriger des failles signalées. C'est un outil de développement, utilisé par ESLint : il ne fait partie ni du site publié ni de la ligne de commande (#95).
 
 ### Limites qui restent
 
